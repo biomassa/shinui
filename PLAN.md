@@ -117,6 +117,10 @@ rules), never the design for the UI or the API.
       changes a result, content-hashed inputs (~3.2 GB/s), envelopes keyed by shape, bypass
       shares its input's key; disk store (staged commits, no index file, LRU eviction, pins,
       clear); in-memory LRU. 14 tests
+- [x] Step 6 (2026-12-07): explicit spectral nodes. New planners `plan_analyse`,
+      `plan_spectral_node`, `plan_resynthesise`; runner reads binary `.ana` results;
+      `engine::spectral`. Bit-exact against `plan_job`, `plan_ana_chain` and `plan_dual_ana` with
+      the real CDP binaries (incl. window-count params, mono reuse, `spec grab`)
 - [ ] Scheduler: parallel topological render over the graph and the cache
 - [ ] Converter pass: flag Praat scripts that write to shared places (`praat_shared_writes`);
       the scheduler puts flagged scripts in the pool's `PRAAT_SHARED_LANE` (lane support done in

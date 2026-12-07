@@ -116,6 +116,8 @@ pub struct JobOutput {
     /// data in the right channel only"), so the UI names it in the command label instead of
     /// leaving it to be discovered in the waveform.
     pub lane_pad_samples: usize,
+    /// The files named by `PlannedJob::output_binary_files`, in the same order.
+    pub binary_outputs: Vec<Vec<u8>>,
 }
 
 #[derive(Debug)]
@@ -551,8 +553,9 @@ fn resolve_deferred_window_param(
             path: ana_path.display().to_string(),
             message: "could not find decfactor in .ana header".into(),
         })?;
-        let len_samples =
-            job.inputs.first().and_then(|chs| chs.first()).map(|c| c.len()).unwrap_or(0);
+        let len_samples = job.planned.source_len_samples.unwrap_or_else(|| {
+            job.inputs.first().and_then(|chs| chs.first()).map(|c| c.len()).unwrap_or(0)
+        });
         let window_count = window_count_from_decfactor(len_samples, decfactor);
         let scale_percent = |percent: f64| (f64::from(window_count) * percent / 100.0).max(1.0).round();
 
@@ -729,7 +732,7 @@ fn load_outputs(job: &Job, temp_dir: &Path) -> Result<JobOutput, CdpError> {
             }
             None => None,
         };
-        return Ok(JobOutput {
+        return Ok(JobOutput { binary_outputs: Vec::new(),
             clip_headroom_reduction_db: None,
             results: Vec::new(),
             sample_rate: job.input_sample_rate,
@@ -740,13 +743,34 @@ fn load_outputs(job: &Job, temp_dir: &Path) -> Result<JobOutput, CdpError> {
             lane_pad_samples: 0,
         });
     }
+    if !job.planned.output_binary_files.is_empty() {
+        let mut binary_outputs = Vec::with_capacity(job.planned.output_binary_files.len());
+        for relative_name in &job.planned.output_binary_files {
+            let path = temp_dir.join(relative_name);
+            binary_outputs.push(std::fs::read(&path).map_err(|e| CdpError::OutputRead {
+                path: path.display().to_string(),
+                message: e.to_string(),
+            })?);
+        }
+        return Ok(JobOutput {
+            clip_headroom_reduction_db: None,
+            results: Vec::new(),
+            sample_rate: job.input_sample_rate,
+            curve_points: None,
+            curve_binary_template: None,
+            formant_buffer_bytes: None,
+            sidecar_bytes: None,
+            lane_pad_samples: 0,
+            binary_outputs,
+        });
+    }
     if let Some(relative_name) = &job.planned.output_formant_buffer {
         let path = temp_dir.join(relative_name);
         let bytes = std::fs::read(&path).map_err(|e| CdpError::OutputRead {
             path: path.display().to_string(),
             message: e.to_string(),
         })?;
-        return Ok(JobOutput {
+        return Ok(JobOutput { binary_outputs: Vec::new(),
             clip_headroom_reduction_db: None,
             results: Vec::new(),
             sample_rate: job.input_sample_rate,
@@ -804,7 +828,7 @@ fn load_outputs(job: &Job, temp_dir: &Path) -> Result<JobOutput, CdpError> {
         None => None,
     };
 
-    Ok(JobOutput { clip_headroom_reduction_db: None, results: vec![channels], sample_rate, curve_points: None, curve_binary_template: None, formant_buffer_bytes: None, sidecar_bytes, lane_pad_samples })
+    Ok(JobOutput { binary_outputs: Vec::new(), clip_headroom_reduction_db: None, results: vec![channels], sample_rate, curve_points: None, curve_binary_template: None, formant_buffer_bytes: None, sidecar_bytes, lane_pad_samples })
 }
 
 /// Loads every `<prefix>N.wav` (N = 0, 1, 2, …) found in `temp_dir`, in numeric order, as
@@ -834,7 +858,7 @@ fn load_glob_outputs(
     if results.is_empty() {
         return Err(CdpError::NoOutput { step: format!("{}0.wav", glob.prefix) });
     }
-    Ok(JobOutput { clip_headroom_reduction_db: None, results, sample_rate, curve_points: None, curve_binary_template: None, formant_buffer_bytes: None, sidecar_bytes: None, lane_pad_samples: 0 })
+    Ok(JobOutput { binary_outputs: Vec::new(), clip_headroom_reduction_db: None, results, sample_rate, curve_points: None, curve_binary_template: None, formant_buffer_bytes: None, sidecar_bytes: None, lane_pad_samples: 0 })
 }
 
 #[cfg(test)]
@@ -941,7 +965,7 @@ mod tests {
     }
 
     fn empty_planned_job(steps: Vec<Invocation>, output_relative_name: &str) -> PlannedJob {
-        PlannedJob {
+        PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
             output_files: vec![OutputWavSpec {
@@ -1007,7 +1031,7 @@ mod tests {
             label: "fake distcut".into(),
             expected_output: "cutout0.wav".into(),
         }];
-        let planned = PlannedJob {
+        let planned = PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files: vec![TempWavSpec {
                 relative_name: "in.wav".into(),
@@ -1061,7 +1085,7 @@ mod tests {
             label: "fake repitch invert".into(),
             expected_output: "curve_out.txt".into(),
         }];
-        let planned = PlannedJob {
+        let planned = PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files: Vec::new(),
             output_files: Vec::new(),

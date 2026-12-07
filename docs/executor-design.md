@@ -270,19 +270,26 @@ If any of these fails, that backend gets a lower concurrency cap. Because that w
 | `Output` | §7 |
 
 **What `plan_ana`, `plan_ana_chain` and `plan_dual_ana` do besides anal/synth, and which node now
-owns each duty.** These must be read line by line when this is built; the list below is from
-their documentation and types.
+owns each duty.** Read line by line when built (step 6, 2026-12-07):
 - **Per-lane analysis and channel split:** Analyse.
 - **Deferred window parameters.** Values counted in analysis windows are computed from the real
   `.ana` header (`parse_ana_decfactor`): the spectral process node.
 - **`brk_index_base` per step.** This kept the breakpoint files of different processes from
   overwriting each other in one shared job directory. With one node per job it isn't needed.
-- **Clip-headroom restore and matrix gain calibration:** the node whose `PlannedJob` sets them.
-  Usually that is the resynthesis side, so it becomes a field passed from the spectral node to
-  Resynthesise inside `SpectralValue`.
+- **Clip-headroom restore and matrix gain calibration:** none of the three spectral planners
+  sets them (checked when built, step 6), so spectral nodes don't carry them. Audio processes
+  keep them as part of `plan_job`.
 - **Lane padding:** Resynthesise, which reports the notice.
 - **Dual-input analysis.** `plan_dual_ana` analysed both inputs with the same settings. Now two
   Analyse nodes do it, and validation enforces matching settings (§4.3).
+- **Duration and rate for scaled parameters** come from the analysed source (input A for two
+  inputs) and are carried unchanged through spectral nodes, as `plan_ana_chain` resolves every
+  step against the original selection. A spectral process that changes length doesn't update
+  them; that matches tui-wave.
+- **Built as:** `pipeline::plan_analyse`, `plan_spectral_node`, `plan_resynthesise`;
+  `engine::spectral` (value type and job builders). Equivalence with `plan_job`,
+  `plan_ana_chain` and `plan_dual_ana` (mono reuse, `spec grab`) is bit-exact against the real
+  binaries.
 
 **Rate and channel rules** (copied behaviour):
 - Extra inputs of a multi-input audio process are resampled to the main input's rate.

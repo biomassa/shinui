@@ -188,7 +188,7 @@ pub struct GlobOutputSpec {
     pub prefix: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlannedJob {
     pub steps: Vec<Invocation>,
     pub input_files: Vec<TempWavSpec>,
@@ -255,6 +255,14 @@ pub struct PlannedJob {
     /// measurements this came from, and `cdp::runner`'s `restore_clip_headroom` for what
     /// happens when the restored peak still exceeds full scale.
     pub clip_headroom_restore: Option<f64>,
+    /// Binary result files to read back as bytes, in order (`JobOutput::binary_outputs`). Used
+    /// by the engine's explicit spectral nodes, whose results are `.ana` files, one per lane.
+    /// When non-empty, `output_files` is empty.
+    pub output_binary_files: Vec<String>,
+    /// The source length in frames, for jobs that have no audio input to measure it from (an
+    /// explicit spectral node reads `.ana` files). `resolve_deferred_window_param` uses it to
+    /// turn a percentage of the analysis window count into a number.
+    pub source_len_samples: Option<usize>,
 }
 
 /// How far a `CLIP_HEADROOM_PROCESSES` entry's input is attenuated before it reaches CDP.
@@ -1404,7 +1412,7 @@ fn plan_wav_glob(
         expected_output: format!("{prefix}0.wav"),
     });
 
-    Ok(PlannedJob {
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
         output_files: Vec::new(),
@@ -1433,7 +1441,7 @@ fn plan_synthesis(
     debug_assert!(deferred.is_empty(), "synthesis processes have no ana-window-count params");
 
     let dest_channels = if def.output_is_stereo { vec![0, 1] } else { vec![0] };
-    Ok(PlannedJob {
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps: vec![Invocation {
             bin: def.bin.clone(),
             args,
@@ -1607,7 +1615,7 @@ fn plan_matrix_with_gain_calibration(
             output_files.push(OutputWavSpec { relative_name: outfile, dest_channels: vec![ch] });
         }
 
-        Ok(PlannedJob {
+        Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files,
             output_files,
@@ -1731,7 +1739,7 @@ fn plan_matrix_apply_with_gain_calibration(
             output_files.push(OutputWavSpec { relative_name: outfile, dest_channels: vec![ch] });
         }
 
-        Ok(PlannedJob {
+        Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files,
             output_files,
@@ -1814,7 +1822,7 @@ fn plan_wav(
             None if def.output_is_stereo => vec![0, 1],
             None => source_channels.clone(),
         };
-        return Ok(PlannedJob {
+        return Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
             steps: vec![Invocation {
                 bin: def.bin.clone(),
                 args,
@@ -1890,7 +1898,7 @@ fn plan_wav(
         }
     }
 
-    Ok(PlannedJob { steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 /// Dual-input time-domain process: `bin subprog [mode] inA inB out params...`. Lanes work
@@ -1923,7 +1931,7 @@ fn plan_dual_wav(
             0,
         )?;
         debug_assert!(deferred.is_empty());
-        return Ok(PlannedJob {
+        return Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
             steps: vec![Invocation {
                 bin: def.bin.clone(),
                 args,
@@ -1987,7 +1995,7 @@ fn plan_dual_wav(
         output_files.push(OutputWavSpec { relative_name: outfile, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob { steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 /// Variadic-input time-domain process: `bin subprog [mode] in_1.wav in_2.wav … out.wav
@@ -2049,7 +2057,7 @@ fn plan_variadic_wav(
         .collect();
 
     let is_glob = def.output == IoKind::WavGlob;
-    Ok(PlannedJob {
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps: vec![Invocation {
             bin: def.bin.clone(),
             args,
@@ -2227,7 +2235,7 @@ fn plan_dual_ana(
         output_files.push(OutputWavSpec { relative_name: wav_out, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob { steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 fn plan_ana(
@@ -2304,7 +2312,7 @@ fn plan_ana(
         output_files.push(OutputWavSpec { relative_name: wav_out, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob { steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params, needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params, needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 /// Plans a run of 2+ consecutive single-input spectral (`IoKind::Ana`-in/`IoKind::Ana`-out)
@@ -2408,7 +2416,7 @@ pub fn plan_ana_chain(
         output_files.push(OutputWavSpec { relative_name: wav_out, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob {
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps: invocations,
         input_files,
         output_files,
@@ -2516,7 +2524,7 @@ pub fn plan_curve_transform_job(
         },
     ];
 
-    Ok(PlannedJob {
+    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: Vec::new(),
         output_files: Vec::new(),
@@ -2591,7 +2599,7 @@ pub fn plan_extract_pitch_curve(pvoc: &PvocSettings) -> PlannedJob {
             expected_output: "pitch.txt".into(),
         },
     ];
-    PlannedJob {
+    PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
         output_files: Vec::new(),
@@ -2674,7 +2682,7 @@ pub fn plan_extract_formants(pvoc: &PvocSettings, mode: FormantExtractionMode) -
             expected_output: "out.for".into(),
         },
     ];
-    PlannedJob {
+    PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
         output_files: Vec::new(),
@@ -2708,7 +2716,7 @@ pub fn plan_oneform_get(formant_buffer_bytes: &[u8], time_secs: f64) -> PlannedJ
         label: "oneform get".into(),
         expected_output: "moment.1f.wav".into(),
     }];
-    PlannedJob {
+    PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: Vec::new(),
         output_files: Vec::new(),
@@ -2721,6 +2729,213 @@ pub fn plan_oneform_get(formant_buffer_bytes: &[u8], time_secs: f64) -> PlannedJ
         deferred_window_params: Vec::new(),
         needs_simple_wav_input: false, clip_headroom_restore: None,
     }
+}
+
+// ------------------------------------------------------------------ explicit spectral nodes
+//
+// The engine's node graph has explicit Analyse and Resynthesise nodes (design note §4.2), so a
+// spectral process there reads `.ana` files and writes `.ana` files, with no `pvoc anal`/`synth`
+// around it. These three planners split what `plan_ana`, `plan_ana_chain` and `plan_dual_ana`
+// do in one job into one job per node. Each step runs the same command line as in those
+// planners, so Analyse → P → Resynthesise gives the same audio as `plan_ana(P)`, and
+// Analyse → P1 → P2 → Resynthesise the same as `plan_ana_chain([P1, P2])`; the engine's tests
+// check both against the real binaries.
+//
+// `.ana` inputs travel in `binary_input_files`. The planners name them (`in{inlet}_c{lane}.ana`,
+// lanes counted from 1) with empty contents, and the caller fills the bytes in
+// (`fill_spectral_inputs`). Results come back in `output_binary_files` order, one per lane.
+
+/// What a spectral planner needs to know about one spectral input.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpectralInputSpec {
+    /// `.ana` files, one per channel of the analysed audio.
+    pub lanes: usize,
+    /// The analysed audio's sample rate.
+    pub sample_rate: u32,
+    /// The analysed audio's length in frames. Parameters scaled by duration and by analysis
+    /// window count are resolved against it, exactly as `plan_ana_chain` resolves every step
+    /// against the original selection.
+    pub len_samples: usize,
+}
+
+impl SpectralInputSpec {
+    fn duration_secs(&self) -> f64 {
+        if self.sample_rate == 0 { 0.0 } else { self.len_samples as f64 / f64::from(self.sample_rate) }
+    }
+}
+
+/// The name of inlet `inlet`'s `.ana` file for `lane` (0-based) inside a spectral job.
+pub fn spectral_input_name(inlet: usize, lane: usize) -> String {
+    format!("in{inlet}_c{}.ana", lane + 1)
+}
+
+/// Fills the bytes of a spectral job's `.ana` inputs: `inputs[inlet][lane]`.
+pub fn fill_spectral_inputs(planned: &mut PlannedJob, inputs: &[&[Vec<u8>]]) {
+    for (name, contents) in &mut planned.binary_input_files {
+        for (inlet, lanes) in inputs.iter().enumerate() {
+            for (lane, bytes) in lanes.iter().enumerate() {
+                if *name == spectral_input_name(inlet, lane) {
+                    contents.clone_from(bytes);
+                }
+            }
+        }
+    }
+}
+
+/// An Analyse node: `pvoc anal` on every channel of the input. Returns one `.ana` per channel.
+pub fn plan_analyse(input: &InputSpec, pvoc: &PvocSettings) -> PlannedJob {
+    let channels = input.channels.max(1);
+    let mut steps = Vec::new();
+    let mut input_files = Vec::new();
+    let mut outputs = Vec::new();
+    for ch in 0..channels {
+        let label_suffix = channel_label(ch, channels);
+        let wav_in = format!("in_c{}.wav", ch + 1);
+        let ana = format!("a{}.ana", ch + 1);
+        input_files.push(TempWavSpec { relative_name: wav_in.clone(), input_index: 0, source_channels: vec![ch], gain: None });
+        steps.push(Invocation {
+            bin: "pvoc".into(),
+            args: vec!["anal".into(), "1".into(), wav_in, ana.clone(), format!("-c{}", pvoc.points), format!("-o{}", pvoc.overlap)],
+            label: format!("pvoc anal{label_suffix}"),
+            expected_output: ana.clone(),
+        });
+        outputs.push(ana);
+    }
+    PlannedJob { steps, input_files, output_binary_files: outputs, ..PlannedJob::default() }
+}
+
+/// A Resynthesise node: `pvoc synth` on every lane. Returns audio, one channel per lane; lanes
+/// of different lengths are padded by the runner as for any multi-lane job.
+pub fn plan_resynthesise(lanes: usize) -> PlannedJob {
+    let lanes = lanes.max(1);
+    let mut steps = Vec::new();
+    let mut output_files = Vec::new();
+    let mut binary_input_files = Vec::new();
+    for ch in 0..lanes {
+        let label_suffix = channel_label(ch, lanes);
+        let ana = spectral_input_name(0, ch);
+        let wav_out = format!("out_c{}.wav", ch + 1);
+        binary_input_files.push((ana.clone(), Vec::new()));
+        steps.push(Invocation {
+            bin: "pvoc".into(),
+            args: vec!["synth".into(), ana, wav_out.clone()],
+            label: format!("pvoc synth{label_suffix}"),
+            expected_output: wav_out.clone(),
+        });
+        output_files.push(OutputWavSpec { relative_name: wav_out, dest_channels: vec![ch] });
+    }
+    PlannedJob { steps, output_files, binary_input_files, ..PlannedJob::default() }
+}
+
+/// A spectral process node (`IoKind::Ana` or `DualAna` in, `Ana` out) on existing `.ana` files.
+///
+/// - One input: per lane, the process reads that lane's file (as in `plan_ana`).
+/// - Two inputs: `max(lanes)` lanes, a mono input reused against every lane, the duration and
+///   rate of input A, and the `spec grab` pre-pass for `spec_grab_prepass` processes (as in
+///   `plan_dual_ana`).
+///
+/// `pvoc` must be the settings the inputs were analysed with: parameters capped to the analysis
+/// range and window-count percentages depend on them.
+pub fn plan_spectral_node(
+    def: &ProcessDef,
+    values: &[ParamValue],
+    inputs: &[SpectralInputSpec],
+    pvoc: &PvocSettings,
+) -> Result<PlannedJob, PlanError> {
+    let expected = match def.input {
+        IoKind::Ana => 1,
+        IoKind::DualAna => 2,
+        _ => return Err(PlanError::UnsupportedInV1 { reason: format!("{} is not a spectral process", def.key) }),
+    };
+    if inputs.len() != expected {
+        return Err(PlanError::InputCountMismatch { expected, actual: inputs.len() });
+    }
+    let a = inputs[0];
+    let lanes = inputs.iter().map(|i| i.lanes).max().unwrap_or(1).max(1);
+    let duration = a.duration_secs();
+
+    // The `spec grab` pre-pass consumes the first two parameters (grab positions in percent of
+    // each input's own duration); the process gets the rest. Same split as `plan_dual_ana`.
+    let grab_times = if def.spec_grab_prepass && expected == 2 {
+        if def.params.len() < 2 || values.len() < 2 {
+            return Err(PlanError::ParamCountMismatch { expected: 2, actual: values.len() });
+        }
+        let percent = |v: &ParamValue| match v {
+            ParamValue::Number(n) => Ok(*n),
+            _ => Err(PlanError::ParamCountMismatch { expected: 2, actual: values.len() }),
+        };
+        Some((percent(&values[0])? / 100.0 * a.duration_secs(), percent(&values[1])? / 100.0 * inputs[1].duration_secs()))
+    } else {
+        None
+    };
+    let trimmed_def;
+    let (def, values) = if grab_times.is_some() {
+        trimmed_def = ProcessDef { params: def.params[2..].to_vec(), ..def.clone() };
+        (&trimmed_def, &values[2..])
+    } else {
+        (def, values)
+    };
+
+    let mut brk_files = Vec::new();
+    let mut steps = Vec::new();
+    let mut binary_input_files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut outputs = Vec::new();
+    let mut deferred_window_params = Vec::new();
+    for ch in 0..lanes {
+        let label_suffix = channel_label(ch, lanes);
+        // A mono input is reused against every lane of a wider one.
+        let mut infiles: Vec<String> = inputs
+            .iter()
+            .enumerate()
+            .map(|(inlet, spec)| spectral_input_name(inlet, ch.min(spec.lanes.max(1) - 1)))
+            .collect();
+        for f in &infiles {
+            if !binary_input_files.iter().any(|(n, _)| n == f) {
+                binary_input_files.push((f.clone(), Vec::new()));
+            }
+        }
+        if let Some((time_a, time_b)) = grab_times {
+            let mut grabbed = Vec::new();
+            for (i, (src, time, which)) in [(&infiles[0], time_a, "A"), (&infiles[1], time_b, "B")].into_iter().enumerate() {
+                let dest = format!("g{i}_c{}.ana", ch + 1);
+                steps.push(Invocation {
+                    bin: "spec".into(),
+                    args: vec!["grab".into(), src.clone(), dest.clone(), format_number(time)],
+                    label: format!("spec grab {which}{label_suffix}"),
+                    expected_output: dest.clone(),
+                });
+                grabbed.push(dest);
+            }
+            infiles = grabbed;
+        }
+        let ana_out = format!("out_c{}.ana", ch + 1);
+        let refs: Vec<&str> = infiles.iter().map(String::as_str).collect();
+        let process_step_index = steps.len();
+        let (args, deferred) =
+            build_process_args(def, values, &refs, &ana_out, duration, pvoc, a.sample_rate, &[], &mut brk_files, 0)?;
+        deferred_window_params.extend(deferred.into_iter().map(|target| DeferredWindowParam {
+            ana_relative_name: infiles[0].clone(),
+            step_index: process_step_index,
+            target,
+        }));
+        steps.push(Invocation {
+            bin: def.bin.clone(),
+            args,
+            label: format!("{}{label_suffix}", process_label(def)),
+            expected_output: ana_out.clone(),
+        });
+        outputs.push(ana_out);
+    }
+    Ok(PlannedJob {
+        steps,
+        brk_files,
+        binary_input_files,
+        deferred_window_params,
+        output_binary_files: outputs,
+        source_len_samples: Some(a.len_samples),
+        needs_simple_wav_input: def.requires_simple_wav_input,
+        ..PlannedJob::default()
+    })
 }
 
 #[cfg(test)]
