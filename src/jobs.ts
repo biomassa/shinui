@@ -31,6 +31,8 @@ export const jobs = state;
 
 /** Called when the UI starts a job, so the list and cards can name it. */
 export function track(job: number, title: string, fileName: string, preview: boolean) {
+  const ended = early.get(job);
+  early.delete(job);
   setState(
     produce((s) => {
       if (s.jobs.some((j) => j.job === job)) return;
@@ -48,6 +50,8 @@ export function track(job: number, title: string, fileName: string, preview: boo
       });
     }),
   );
+  // It ended before the UI learned its id (a cached result can): replay that now.
+  if (ended) deliver(ended);
 }
 
 const find = (s: { jobs: Job[] }, job: number) => s.jobs.find((j) => j.job === job);
@@ -59,7 +63,20 @@ export function subscribe(fn: (ev: EngineEvent) => void): () => void {
   return () => listeners.delete(fn);
 }
 
+/** Events that ended a job the UI hasn't tracked yet. `applyProcess` resolves after the
+ * engine may already have finished the job, so `track` replays these. */
+const early = new Map<number, EngineEvent>();
+const ENDING = new Set(["jobFinished", "jobCancelled", "jobFailed", "jobRefused"]);
+
 export function onEngineEvent(ev: EngineEvent) {
+  if (ENDING.has(ev.kind) && "job" in ev && !find(state, ev.job)) {
+    early.set(ev.job, ev);
+    if (early.size > 200) early.delete(early.keys().next().value!);
+  }
+  deliver(ev);
+}
+
+function deliver(ev: EngineEvent) {
   for (const fn of listeners) fn(ev);
   setState(
     produce((s) => {

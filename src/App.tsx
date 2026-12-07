@@ -8,7 +8,8 @@ import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
 import Browser from "./Browser";
 import Palette from "./Palette";
-import ProcessPanel from "./ProcessPanel";
+import ProcessPanel, { type AutomationResult } from "./ProcessPanel";
+import AutomationEditor, { type AutomationSpec } from "./AutomationEditor";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
 import { Cards, JobsButton } from "./Jobs";
@@ -44,6 +45,23 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = createSignal<"files" | "processes">("files");
   const [selectedProcess, setSelectedProcess] = createSignal<string | null>(null);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
+  const [autoEdit, setAutoEdit] = createSignal<{ spec: AutomationSpec; done: (r: AutomationResult) => void } | null>(null);
+  const editAutomation = (spec: AutomationSpec) =>
+    new Promise<AutomationResult>((resolve) =>
+      setAutoEdit({
+        spec,
+        done: (r) => {
+          setAutoEdit(null);
+          resolve(r);
+        },
+      }),
+    );
+  /** What a process will run on: the selection, or the whole file (frames). */
+  const processRange = () => {
+    const f = file();
+    const sel = selection();
+    return sel ? [sel.start, sel.end] : [0, f?.frames ?? 0];
+  };
   void loadProcesses();
   const [viewStart, setViewStart] = createSignal(0); // frames, fractional
   const [fpp, setFpp] = createSignal(1); // frames per CSS pixel
@@ -895,6 +913,21 @@ export default function App() {
         <Show when={!file()}>
           <div class="empty">Drop an audio file here, or press Ctrl+O</div>
         </Show>
+        <Show when={autoEdit()}>
+          {(a) => (
+            <AutomationEditor
+              spec={a().spec}
+              x0={GUTTER + xOfFrame(processRange()[0])}
+              x1={GUTTER + xOfFrame(processRange()[1])}
+              width={area().w}
+              height={area().h}
+              tick={niceStep((80 * fpp()) / (file()?.sampleRate ?? 48000))}
+              onDone={(points) => a().done({ kind: "done", points })}
+              onCancel={() => a().done({ kind: "cancel" })}
+              onRemove={() => a().done({ kind: "remove" })}
+            />
+          )}
+        </Show>
       </div>
       </div>
       <Show when={selectedProcess()}>
@@ -906,6 +939,8 @@ export default function App() {
             selection={selection()}
             stopEditorPlayback={stop}
             playDry={playDry}
+            editAutomation={editAutomation}
+            duration={(processRange()[1] - processRange()[0]) / (file()?.sampleRate ?? 48000)}
             onClose={() => setSelectedProcess(null)}
           />
         )}

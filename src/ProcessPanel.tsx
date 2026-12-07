@@ -9,6 +9,9 @@ import { Play, Square, X } from "lucide-solid";
 import * as api from "./api";
 import type { BufferInfo, ParamDef, ParamValue, ProcessDef, UserPreset } from "./api";
 import { subscribe, track } from "./jobs";
+import { CurveThumb, type AutomationSpec } from "./AutomationEditor";
+
+export type AutomationResult = { kind: "done"; points: [number, number][] } | { kind: "cancel" } | { kind: "remove" };
 import { BACKEND_LABEL, byKey, markUsed } from "./processes";
 
 const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
@@ -26,6 +29,10 @@ export default function ProcessPanel(props: {
   /** Stops the editor's own playback before the preview plays, and plays the dry selection for A/B. */
   stopEditorPlayback: () => Promise<void>;
   playDry: (from: number) => Promise<void>;
+  /** Opens the big automation editor over the waveform; resolves when it closes. */
+  editAutomation: (spec: AutomationSpec) => Promise<AutomationResult>;
+  /** Length of what will be processed (the selection, or the whole file), in seconds. */
+  duration: number;
   onClose: () => void;
 }) {
   const [def, setDef] = createSignal<ProcessDef | null>(null);
@@ -50,6 +57,8 @@ export default function ProcessPanel(props: {
   })();
   const [newBuffer, setNewBuffer] = createSignal(storedDest);
   let previewJob: number | null = null;
+  /** The number a parameter had before it was automated, to return to when automation is removed. */
+  const lastNumber = new Map<number, number>();
   let applyJobs = new Set<number>();
 
   const summary = () => byKey(props.processKey);
@@ -83,7 +92,7 @@ export default function ProcessPanel(props: {
   });
 
   function setValue(i: number, v: ParamValue) {
-    setValues(i, v);
+    setValues(i, reconcile(v)); // replace whole: a store set merges objects, which would mix kinds
     setPresetName(null);
     // A hand edit means the script must use the values, not one of its own presets.
     const d = def();
@@ -100,7 +109,7 @@ export default function ProcessPanel(props: {
     sp?.params.forEach((param, k) => {
       const kind = d.params[param]?.kind;
       const v = sp.values[k];
-      setValues(param, kind === "toggle" ? { Toggle: v !== 0 } : kind === "choice" ? { Choice: Math.round(v) } : { Number: v });
+      setValues(param, reconcile(kind === "toggle" ? { Toggle: v !== 0 } : kind === "choice" ? { Choice: Math.round(v) } : { Number: v }));
     });
   }
 
@@ -159,6 +168,7 @@ export default function ProcessPanel(props: {
     };
   }
 
+  let disposed = false;
   async function run(preview: boolean) {
     const d = def();
     if (!d) return;
@@ -166,11 +176,17 @@ export default function ProcessPanel(props: {
     try {
       if (preview && previewJob !== null) void api.cancelJob(previewJob);
       const job = await api.applyProcess(args(preview));
-      track(job, d.title, readsAudio() ? props.buffer?.name ?? "" : "", preview);
+      if (preview && disposed) {
+        // The panel closed while the job was being started.
+        void api.cancelJob(job);
+        return;
+      }
+      // Note the job before tracking it: `track` replays an end that already arrived.
       if (preview) {
         previewJob = job;
         setStatus({ kind: "rendering" });
       } else applyJobs.add(job);
+      track(job, d.title, readsAudio() ? props.buffer?.name ?? "" : "", preview);
     } catch (reason) {
       if (preview) setStatus({ kind: "failed", reason: String(reason) });
     }
@@ -207,6 +223,7 @@ export default function ProcessPanel(props: {
     }
   });
   onCleanup(() => {
+    disposed = true;
     unsub();
     if (previewJob !== null) void api.cancelJob(previewJob);
     void api.stopResult();
@@ -266,6 +283,35 @@ export default function ProcessPanel(props: {
       const bounded = typeof min === "number" && typeof max === "number" && isFinite(min) && isFinite(max) && max > min;
       const log = bounded && (k.exponential as boolean) && (min as number) > 0;
       const num = () => (v()?.Number as number) ?? (k.default as number);
+      const points = () => v()?.Breakpoints as [number, number][] | undefined;
+      const spec = (pts: [number, number][]): AutomationSpec => ({
+        name: p.name,
+        min: bounded ? min! : 0,
+        max: bounded ? max! : 1,
+        exponential: !!log,
+        integer: !!k.integer,
+        points: pts,
+        duration: Math.max(0.001, props.duration),
+      });
+      /** Opens the editor on `pts`; `fallback` is the value to return to if it's cancelled. */
+      async function edit(pts: [number, number][], fallback: ParamValue) {
+        const r = await props.editAutomation(spec(pts));
+        if (r.kind === "done") setValue(i, { Breakpoints: r.points });
+        else if (r.kind === "remove") setValue(i, { Number: lastNumber.get(i) ?? (k.default as number) });
+        else setValue(i, fallback);
+      }
+      const automate = () => {
+        const cur = points();
+        if (cur) {
+          // ∿ on an automated parameter turns automation off again.
+          setValue(i, { Number: lastNumber.get(i) ?? (k.default as number) });
+          return;
+        }
+        const x = num();
+        lastNumber.set(i, x);
+        const d = Math.max(0.001, props.duration);
+        void edit([[0, x], [d, x]], { Number: x });
+      };
       const toPos = (x: number) => (log ? Math.log(x / min!) / Math.log(max! / min!) : (x - min!) / (max! - min!));
       const fromPos = (t: number) => {
         let x = log ? min! * Math.pow(max! / min!, t) : min! + t * (max! - min!);
@@ -275,7 +321,15 @@ export default function ProcessPanel(props: {
       return (
         <div class="prm">
           <label class="prm-label" title={p.description}>
-            <span>{p.name}</span>
+            <span>
+              {p.name}
+              <Show when={p.automatable && bounded}>
+                <button class="auto-toggle" classList={{ on: !!points() }} aria-label={`Automate ${p.name}`} title="Automate" onClick={(e) => { e.preventDefault(); automate(); }}>
+                  ∿
+                </button>
+              </Show>
+            </span>
+            <Show when={!points()} fallback={<span class="prm-value auto-label">automated</span>}>
             <input
               class="prm-value"
               type="number"
@@ -286,8 +340,12 @@ export default function ProcessPanel(props: {
                 if (!isNaN(x)) setValue(i, { Number: x });
               }}
             />
+            </Show>
           </label>
-          <Show when={bounded}>
+          <Show when={points()}>
+            <CurveThumb spec={spec(points()!)} onClick={() => void edit(points()!, { Breakpoints: points()! })} />
+          </Show>
+          <Show when={bounded && !points()}>
             <input
               class="prm-slider"
               type="range"

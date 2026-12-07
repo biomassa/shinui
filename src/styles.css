@@ -393,3 +393,31 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .preview-status.ready { color: var(--green, #a6e3a1); }
 .preview-status.failed { color: var(--red); }
 .panel-apply { border-bottom: 0; margin-top: auto; }
+
+/* Automation editor (decided 2026-12-07) */
+.auto-editor { position: absolute; inset: 0; z-index: 5; }
+.auto-bar {
+  position: absolute; z-index: 1; top: 0; left: 0; right: 12px; height: 34px; display: flex; align-items: center; gap: 8px;
+  padding: 0 10px; background: var(--mantle); border-bottom: 1px solid var(--surface1); font-size: 12.5px;
+}
+.auto-bar b { font-weight: 600; }
+.auto-range { color: var(--subtext0); font-variant-numeric: tabular-nums; }
+.auto-spacer { flex: 1; }
+.btn.primary-small { background: var(--sky); border-color: var(--sky); color: var(--crust); font-weight: 600; }
+.auto-svg { position: absolute; top: 0; left: 0; cursor: crosshair; }
+.auto-outside { fill: rgba(17, 17, 27, 0.55); }
+.auto-edge { stroke: var(--sky); stroke-dasharray: 4 3; }
+.auto-scale { fill: var(--subtext0); font-size: 11px; }
+.auto-line { fill: none; stroke: var(--peach); stroke-width: 2.5; }
+.auto-point { fill: var(--base); stroke: var(--peach); stroke-width: 2; cursor: grab; }
+.auto-point.on { fill: var(--peach); }
+.auto-tip-bg { fill: var(--text); }
+.auto-tip { fill: var(--crust); font-size: 11px; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.auto-toggle {
+  margin-left: 6px; padding: 0 4px; border: 1px solid transparent; border-radius: 4px; background: none;
+  color: var(--subtext0); font: inherit; cursor: pointer;
+}
+.auto-toggle:hover { border-color: var(--surface1); color: var(--text); }
+.auto-toggle.on { color: var(--peach); border-color: var(--peach); }
+.auto-label { display: inline-flex; align-items: center; justify-content: flex-end; color: var(--peach); }
+.curve-thumb { display: block; width: 100%; padding: 0; border: 1px solid var(--surface1); border-radius: 5px; background: var(--crust); cursor: pointer; }

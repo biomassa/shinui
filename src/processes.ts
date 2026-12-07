@@ -25,18 +25,23 @@ export async function markUsed(key: string) {
 
 export const byKey = (key: string) => all().find((p) => p.key === key);
 
-/** Search: title starting with the query first, then title containing it, then group, key or description. */
+/** Search: every word must match. Ranked: title starting with the query, title containing it, all words in the title, then in group or key, then in the description. */
 export function search(query: string, limit = 50): ProcessSummary[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
+  // Every word must appear somewhere, in any order ("blur av" finds "Spectral Average — blur / average").
+  const words = q.split(/\s+/);
   const scored: [number, ProcessSummary][] = [];
   for (const p of all()) {
     const t = p.title.toLowerCase();
+    const named = `${t} ${(p.group ?? "").toLowerCase()} ${p.key.toLowerCase()}`;
+    const all_ = `${named} ${p.shortDescription.toLowerCase()}`;
     let score = -1;
     if (t.startsWith(q)) score = 0;
     else if (t.includes(q)) score = 1;
-    else if ((p.group ?? "").toLowerCase().includes(q) || p.key.toLowerCase().includes(q)) score = 2;
-    else if (p.shortDescription.toLowerCase().includes(q)) score = 3;
+    else if (words.every((w) => t.includes(w))) score = 2;
+    else if (words.every((w) => named.includes(w))) score = 3;
+    else if (words.every((w) => all_.includes(w))) score = 4;
     if (score >= 0) scored.push([score, p]);
   }
   scored.sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title));
