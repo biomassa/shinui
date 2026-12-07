@@ -246,7 +246,7 @@ impl Default for PraatRunner {
 
 /// Names every Praat job directory, so the sweep below can recognise one. Distinct from the CDP
 /// runner's prefix so neither sweep can delete the other's live working directories.
-const TEMP_DIR_PREFIX: &str = "tui-wave-praat-";
+const TEMP_DIR_PREFIX: &str = "shinui-praat-";
 
 /// Deletes Praat job directories left behind by a previous run of *this* PID — see
 /// `cdp::runner::sweep_stale_temp_dirs` for the PID-recycling hazard this closes.
@@ -273,7 +273,7 @@ impl Drop for TempDirGuard {
     }
 }
 
-fn run_job(
+pub(crate) fn run_job(
     job: &PraatJob,
     cancel: &AtomicBool,
     overdue: &dyn Fn(u64),
@@ -1383,7 +1383,7 @@ mod tests {
     /// pointing at their own unpacked copy is legitimate and must not be nagged.
     #[test]
     fn a_non_git_directory_reports_no_staleness() {
-        let dir = std::env::temp_dir().join(format!("tui-wave-nogit-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("shinui-nogit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         assert!(checkout_staleness(&dir).is_none());
@@ -1585,7 +1585,7 @@ mod tests {
         // annoying outcome — the banner names whichever path won.
         let requested = std::env::var("SHINUI_PRAAT_SMOKE_LOG")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| std::env::temp_dir().join("tui-wave-praat-smoke.log"));
+            .unwrap_or_else(|_| std::env::temp_dir().join("shinui-praat-smoke.log"));
         let open_locked = |path: &Path| {
             let file = std::fs::OpenOptions::new().write(true).create(true).open(path).ok()?;
             file.try_lock().ok()?;
@@ -2838,7 +2838,7 @@ mod venv_tests {
     /// for a missing directory would put a nonexistent entry on `PATH` and mask the real one.
     #[test]
     fn a_missing_venv_is_reported_as_absent() {
-        let empty = std::env::temp_dir().join(format!("tui-wave-venv-probe-{}", std::process::id()));
+        let empty = std::env::temp_dir().join(format!("shinui-venv-probe-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&empty);
         assert_eq!(python_venv_bin(&empty), None);
 

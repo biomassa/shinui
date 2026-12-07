@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn save_then_load_round_trips_and_derives_name_from_filename() {
-        let dir = std::env::temp_dir().join(format!("tui-wave-curve-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("shinui-curve-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("my_curve.txt");
         let curve = PitchCurve::new("my_curve", vec![(0.0, 100.0), (1.0, 200.0)]);

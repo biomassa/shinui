@@ -119,9 +119,13 @@ rules), never the design for the UI or the API.
       clear); in-memory LRU. 14 tests
 - [ ] Scheduler: parallel topological render over the graph and the cache
 - [ ] Converter pass: flag Praat scripts that write to shared places (`praat_shared_writes`);
-      the pool runs flagged scripts one at a time; per-job Praat `--pref-dir`
-- [ ] Worker pool (cores − 1, setting), per-job cancel, progress events; reuse the core's CDP,
-      Praat and Airwindows job bodies
+      the scheduler puts flagged scripts in the pool's `PRAAT_SHARED_LANE` (lane support done in
+      step 5); per-job Praat `--pref-dir`
+- [x] Step 5 (2026-12-07): `engine::pool` (slots = cores − 1, changeable at run time; per-job
+      cancel; exclusive lanes; panics caught; progress/overdue channel) and `engine::backends`
+      (CDP, Praat and Airwindows job bodies on the pool). CDP and Airwindows tested in parallel;
+      the Praat adapter has no test of its own yet (needs a planned job: step 7). Found: reverb
+      plugins like Galactic aren't repeatable between renders (airwindows/CLAUDE.md)
 - [ ] Single-process apply: plan → submit → result → splice (one undo step) or new buffer
 - [ ] Stale-result check and its prompt
 - [ ] Tauri commands + events; frontend Files sidebar, jobs list, undo/redo keys

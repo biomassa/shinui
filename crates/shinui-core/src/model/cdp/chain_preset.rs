@@ -75,7 +75,7 @@ pub(crate) fn translated_vector_chains() -> Option<Vec<CdpChain>> {
         return None;
     }
     let dir = std::env::temp_dir().join(format!(
-        "tui-wave-vector-chains-{}-{}",
+        "shinui-vector-chains-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
     ));

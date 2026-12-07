@@ -182,7 +182,7 @@ impl Default for Runner {
 /// *is* the effect, and rebuilding it per block would restart every reverb tail 94 times a
 /// second. That is also why cancellation discards the partial result rather than returning
 /// it — half a render is not a shorter render, it is a truncated one.
-fn run_job(job: &Job, cancel: &AtomicBool) -> Result<JobOutput, Error> {
+pub(crate) fn run_job(job: &Job, cancel: &AtomicBool) -> Result<JobOutput, Error> {
     let frames = job.input.first().map_or(0, |c| c.len());
     if job.input.is_empty() || frames == 0 {
         return Err(Error::EmptyInput);

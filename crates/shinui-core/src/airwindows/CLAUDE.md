@@ -93,3 +93,9 @@ Tests written with wrong assumptions found two upstream behaviors:
   and a mono source cannot give bit-identical outputs. The difference is ~1e-8, about -145 dBFS, the
   same residue the null tests of airwindows-lv2 accept. So that assertion uses an epsilon, not
   equality.
+- **Feedback plugins are not repeatable at all (measured 2026-12-07).** In a reverb such as
+  `Galactic`, the feedback grows that dither difference: two serial renders of the same input
+  differ by about 0.02 from roughly 50 ms in. The tail detector's end point also moves by a few
+  thousand frames (273513–275696 over six runs). Non-feedback plugins (`Density`,
+  `Console7Channel`, `PurestDrive`) stay at ~1e-8. For shinui's node cache this means a cached
+  reverb render is *a* render, not *the* render; it is reused until something upstream changes.

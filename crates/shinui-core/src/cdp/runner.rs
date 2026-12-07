@@ -189,7 +189,7 @@ impl Default for CdpRunner {
     }
 }
 
-fn run_job(job: &Job, events: &Sender<CdpEvent>, cancel: &AtomicBool) -> Result<JobOutput, CdpError> {
+pub(crate) fn run_job(job: &Job, events: &Sender<CdpEvent>, cancel: &AtomicBool) -> Result<JobOutput, CdpError> {
     // The process-wide counter (not just `job.id`) keeps concurrent runners' temp dirs
     // distinct even when two jobs share an id — job ids are only unique per `App`, and the
     // test suite runs many runners in one process, where two tests reusing an id made each
@@ -3551,7 +3551,7 @@ mod tests {
     #[test]
     fn a_failing_lane_stops_the_others_and_a_cancel_stops_all() {
         use std::os::unix::fs::PermissionsExt;
-        let bin_dir = std::env::temp_dir().join(format!("tui-wave-lane-bins-{}", std::process::id()));
+        let bin_dir = std::env::temp_dir().join(format!("shinui-lane-bins-{}", std::process::id()));
         std::fs::create_dir_all(&bin_dir).unwrap();
         let _bins = TempDirGuard(bin_dir.clone());
         for (name, body) in [("slow", "sleep 5"), ("fail", "exit 3")] {
@@ -3585,7 +3585,7 @@ mod tests {
             }
         };
         let run = |job: &Job, cancel: &AtomicBool| {
-            let dir = std::env::temp_dir().join(format!("tui-wave-lane-fail-{}-{}", std::process::id(), job.planned.steps[0].bin));
+            let dir = std::env::temp_dir().join(format!("shinui-lane-fail-{}-{}", std::process::id(), job.planned.steps[0].bin));
             std::fs::create_dir_all(&dir).unwrap();
             let _guard = TempDirGuard(dir.clone());
             let (tx, _rx) = unbounded();
@@ -3679,7 +3679,7 @@ mod tests {
             };
             let run = |parallel: bool| {
                 let dir = std::env::temp_dir().join(format!(
-                    "tui-wave-lane-parity-{}-{}-{parallel}-{}",
+                    "shinui-lane-parity-{}-{}-{parallel}-{}",
                     std::process::id(),
                     def.key,
                     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
