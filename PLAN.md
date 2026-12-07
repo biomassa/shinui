@@ -350,8 +350,8 @@ Sub-steps:
       point exactly at the end made the whole pan that value (`Formula (part)` with start =
       end applies to the whole Sound); worth reporting to the author.
       Found on the way (all processes): the panel reloaded its form after every splice, undo
-      or redo, resetting every setting; it now reloads only when the buffer id changes (not yet
-      re-checked in the app).
+      or redo, resetting every setting; it now reloads only when the buffer id changes (checked
+      in the app: Range dB kept through an Apply and two undos).
 - [ ] UPIC_Draw_Synthesis
 - [ ] Spatial_Trajectory_Painter
 - [ ] Draw_Intensity_Envelope
