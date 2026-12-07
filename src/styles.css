@@ -152,9 +152,13 @@ html, body, #root {
 .status {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 16px;
-  min-height: 24px;
-  padding: 4px 10px;
+  /* A fixed height: the jobs button comes and goes with every preview, and a bar that grew
+     for it shifted the whole window's layout up and down. */
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
   background: var(--mantle);
   border-top: 1px solid var(--surface0);
   color: var(--subtext0);
@@ -255,7 +259,7 @@ html, body, #root {
 /* Jobs list and cards (wording agreed 2026-12-07) */
 .jobs { position: relative; }
 .jobs-button {
-  display: inline-flex; align-items: center; gap: 6px; height: 18px; padding: 0 8px;
+  display: inline-flex; align-items: center; gap: 6px; height: 20px; box-sizing: border-box; padding: 0 8px; line-height: 1;
   border: 1px solid var(--mauve); border-radius: 5px; background: rgba(203, 166, 247, 0.12);
   color: var(--mauve); font: inherit; font-size: 11.5px; cursor: pointer;
 }
