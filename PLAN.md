@@ -152,7 +152,7 @@ rules), never the design for the UI or the API.
       (`native::mix_automated`). This fixed a tui-wave gap: gains were declared automatable but
       read as numbers, so a curve fell back to the default. Automation per node (projected onto
       the node's own input duration) was already done in step 7. Leg names are placeholders for M3
-- [~] Step 9: engine in the app, Files sidebar, buffer switching, undo/redo. Decided 2026-12-07:
+- [x] Step 9: engine in the app, Files sidebar, buffer switching, undo/redo. Decided 2026-12-07:
   - the jobs list and the decision prompt move to M2, with the process panel that can trigger them;
   - sidebar text as in the mockup ('FILES', 'N open', '48 kHz · 24-bit · 2 ch · 3:12', an orange
     dot with tooltip 'Unsaved changes', '· not saved'), to be refined after seeing it;
@@ -162,10 +162,29 @@ rules), never the design for the UI or the API.
   - Built: `src-tauri` runs on the core `Engine` (open, list, close, undo/redo, selection sync,
     peaks/samples/playback per buffer, engine events forwarded); `src/Files.tsx` sidebar; buffer
     switching keeps each buffer's zoom/scroll/cursor/selection; Undo/Redo toolbar buttons and
-    Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; Ctrl+W. Builds and tests pass. **Hand check by the user
-    pending.** Close-dialog wording is mine: title "Close <name>?", text "<name> has unsaved
+    Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; Ctrl+W. Builds and tests pass. Hand-checked by the user: all works
+    (2026-12-07). Close-dialog wording is mine: title "Close <name>?", text "<name> has unsaved
     changes.", buttons "Close anyway" / "Cancel"; review it
 - [ ] Tests: core executor tests without Tauri; a smoke test per backend
+
+### M1+. Menu bar (user, 2026-12-07)
+- [x] Themed in-window menu bar (`src/MenuBar.tsx`): click, hover-switch, Alt+letter / F10,
+      arrows, Enter, Esc
+- [ ] macOS: native global menu instead (built when macOS can be tested)
+- [x] Menus as in the mockup: File, Edit, View, Play, Process, Window, Help. Items appear only once
+      they work (no greyed future entries)
+- [x] Shortcuts accepted: Ctrl+Q quit, Ctrl+A select all, Esc select none, Ctrl+= / Ctrl+- zoom,
+      Ctrl+E zoom to selection, Ctrl+F fit whole file, Ctrl+B Files sidebar, Home / End,
+      Ctrl+Tab / Ctrl+Shift+Tab next / previous file, Ctrl+/ shortcuts list
+- [x] One command table (`src/commands.ts` + `commands` in App.tsx) drives the menu, the keys
+      and the shortcuts list (Help ▸ Keyboard shortcuts)
+- [ ] Hand check by the user. Wording and behaviour I chose, to review:
+  - quit prompt: "Quit shinui?" / "N files have unsaved changes." / "Quit anyway" / "Cancel";
+    closing the window the OS way asks the same
+  - About: "shinui <version>"
+  - zoom in/out steps by 2×, around the cursor (or the view's middle)
+  - Home / End clear the selection and move the cursor (as in Audacity)
+  - shortcuts list layout
 
 ### M1½. Rendering performance test (before M2; user, 2026-12-07)
 Tauri's weak spot is canvas speed in WebKitGTK (Linux), which is what shinui draws most. A one-

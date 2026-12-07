@@ -1,12 +1,15 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { message, open } from "@tauri-apps/plugin-dialog";
+import { ask, message, open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Pause, Play, Redo2, Square, Undo2 } from "lucide-solid";
 import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
+import MenuBar from "./MenuBar";
+import type { Command, MenuDef } from "./commands";
+import { matches, showKey } from "./commands";
+import { getVersion } from "@tauri-apps/api/app";
 import { hms, niceStep, rulerLabel } from "./format";
 import { C, ROLE } from "./theme";
 
@@ -30,6 +33,8 @@ export default function App() {
   const [active, setActive] = createSignal<BufferId | null>(null);
   const file = createMemo(() => buffers().find((b) => b.buffer === active()) ?? null);
   const views = new Map<BufferId, ViewState>();
+  const [sidebar, setSidebar] = createSignal(true);
+  const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   const [viewStart, setViewStart] = createSignal(0); // frames, fractional
   const [fpp, setFpp] = createSignal(1); // frames per CSS pixel
   const [cursor, setCursor] = createSignal(0);
@@ -260,27 +265,19 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      if (mod && key === "o") {
-        e.preventDefault();
-        void openDialog();
-      } else if (mod && key === "z") {
-        e.preventDefault();
-        void stepHistory(e.shiftKey);
-      } else if (mod && key === "y") {
-        e.preventDefault();
-        void stepHistory(true);
-      } else if (mod && key === "w") {
-        e.preventDefault();
-        const id = active();
-        if (id !== null) void closeBuffer(id);
-      } else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        e.preventDefault();
-        void playOrStop();
-      } else if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        e.preventDefault();
-        void togglePause();
+      if (shortcutsOpen()) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setShortcutsOpen(false);
+        }
+        return;
+      }
+      for (const c of Object.values(commands)) {
+        if (c.keys?.some((k) => matches(k, e))) {
+          e.preventDefault();
+          if (!c.enabled || c.enabled()) c.run();
+          return;
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -691,6 +688,110 @@ export default function App() {
     }
   }
 
+  // ---- commands and menus -------------------------------------------------------------------
+
+  const hasFile = () => file() !== null;
+
+  /** Zooms by `factor` around the cursor if it's in view, else around the middle of the view. */
+  function zoomBy(factor: number) {
+    if (!file()) return;
+    const visible = waveW() * fpp();
+    const c = cursor();
+    const anchor = c >= viewStart() && c <= viewStart() + visible ? c : viewStart() + visible / 2;
+    const px = (anchor - viewStart()) / fpp();
+    const nf = Math.min(maxFpp(), Math.max(1 / MAX_PX_PER_SAMPLE, fpp() * factor));
+    clampView(anchor - px * nf, nf);
+  }
+
+  function goTo(frame: number) {
+    setSelection(null);
+    setCursor(frame);
+    const visible = waveW() * fpp();
+    if (frame < viewStart() || frame > viewStart() + visible) clampView(frame - visible / 2, fpp());
+  }
+
+  function cycleFile(dir: 1 | -1) {
+    const list = buffers();
+    if (list.length < 2) return;
+    const i = list.findIndex((b) => b.buffer === active());
+    void switchTo(list[(i + dir + list.length) % list.length].buffer);
+  }
+
+  async function requestQuit() {
+    const dirty = buffers().filter((b) => b.dirty).length;
+    if (dirty > 0) {
+      const ok = await ask(dirty === 1 ? "1 file has unsaved changes." : `${dirty} files have unsaved changes.`, {
+        title: "Quit shinui?",
+        kind: "warning",
+        okLabel: "Quit anyway",
+        cancelLabel: "Cancel",
+      });
+      if (!ok) return;
+    }
+    await getCurrentWindow().destroy();
+  }
+
+  async function about() {
+    const version = await getVersion();
+    await message(`shinui ${version}`, { title: "About shinui", kind: "info" });
+  }
+
+  const commands: Record<string, Command> = {
+    open: { label: "Open…", keys: ["Ctrl+O"], run: () => void openDialog() },
+    close: { label: "Close", keys: ["Ctrl+W"], run: () => { const id = active(); if (id !== null) void closeBuffer(id); }, enabled: hasFile },
+    quit: { label: "Quit", keys: ["Ctrl+Q"], run: () => void requestQuit() },
+    undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => void stepHistory(false), enabled: () => !!file()?.canUndo },
+    redo: { label: "Redo", keys: ["Ctrl+Shift+Z", "Ctrl+Y"], run: () => void stepHistory(true), enabled: () => !!file()?.canRedo },
+    selectAll: { label: "Select all", keys: ["Ctrl+A"], run: () => { const f = file(); if (f && f.frames > 0) { setSelection({ start: 0, end: f.frames }); setCursor(0); } }, enabled: hasFile },
+    selectNone: { label: "Select none", keys: ["Esc"], run: () => setSelection(null), enabled: () => selection() !== null },
+    zoomIn: { label: "Zoom in", keys: ["Ctrl+="], run: () => zoomBy(0.5), enabled: hasFile },
+    zoomOut: { label: "Zoom out", keys: ["Ctrl+-"], run: () => zoomBy(2), enabled: hasFile },
+    zoomSel: { label: "Zoom to selection", keys: ["Ctrl+E"], run: () => { const sel = selection(); if (sel) clampView(sel.start, (sel.end - sel.start) / waveW()); }, enabled: () => selection() !== null },
+    fit: { label: "Fit whole file", keys: ["Ctrl+F"], run: () => { const f = file(); if (f) clampView(0, f.frames / waveW()); }, enabled: hasFile },
+    sidebar: { label: "Files sidebar", keys: ["Ctrl+B"], run: () => setSidebar((v) => !v), checked: sidebar },
+    playStop: { label: "Play / stop", keys: ["Space"], run: () => void playOrStop(), enabled: () => !!file()?.playbackAvailable },
+    pause: { label: "Pause / resume", keys: ["P"], run: () => void togglePause(), enabled: () => playState() !== "stopped" },
+    goStart: { label: "Go to start", keys: ["Home"], run: () => goTo(0), enabled: hasFile },
+    goEnd: { label: "Go to end", keys: ["End"], run: () => goTo(file()?.frames ?? 0), enabled: hasFile },
+    nextFile: { label: "Next file", keys: ["Ctrl+Tab"], run: () => cycleFile(1), enabled: () => buffers().length > 1 },
+    prevFile: { label: "Previous file", keys: ["Ctrl+Shift+Tab"], run: () => cycleFile(-1), enabled: () => buffers().length > 1 },
+    shortcuts: { label: "Keyboard shortcuts", keys: ["Ctrl+/"], run: () => setShortcutsOpen(true) },
+    about: { label: "About shinui", run: () => void about() },
+  };
+
+  // Menus as in the mockup (2026-12-07). Items appear only once they work; Process comes with M2.
+  const menus: MenuDef[] = [
+    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "close" }, { command: "quit" }] },
+    { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "selectAll" }, { command: "selectNone" }] },
+    { label: "View", mnemonic: "v", items: [{ command: "zoomIn" }, { command: "zoomOut" }, { command: "zoomSel" }, { command: "fit" }, { separator: true }, { command: "sidebar" }] },
+    { label: "Play", mnemonic: "p", items: [{ command: "playStop" }, { command: "pause" }, { separator: true }, { command: "goStart" }, { command: "goEnd" }] },
+    {
+      label: "Window",
+      mnemonic: "w",
+      items: [
+        { command: "nextFile" },
+        { command: "prevFile" },
+        { separator: true },
+        { dynamic: () => buffers().map((b) => ({ label: b.name, run: () => void switchTo(b.buffer), checked: b.buffer === active() })) },
+      ],
+    },
+    { label: "Help", mnemonic: "h", items: [{ command: "shortcuts" }, { command: "about" }] },
+  ];
+
+  // Closing the window the OS way asks about unsaved changes too.
+  onMount(() => {
+    let unlistenClose: (() => void) | undefined;
+    void getCurrentWindow()
+      .onCloseRequested((e) => {
+        if (buffers().some((b) => b.dirty)) {
+          e.preventDefault();
+          void requestQuit();
+        }
+      })
+      .then((u) => (unlistenClose = u));
+    onCleanup(() => unlistenClose?.());
+  });
+
   // ---- view ---------------------------------------------------------------------------------
 
   const isPlaying = () => playState() === "playing";
@@ -698,6 +799,7 @@ export default function App() {
 
   return (
     <div class="app">
+      <MenuBar menus={menus} commands={commands} />
       <header class="toolbar">
         <button title="Open (Ctrl+O)" onClick={() => void openDialog()}>
           <FolderOpen size={16} /> <span>Open</span>
@@ -724,7 +826,9 @@ export default function App() {
       </header>
 
       <div class="body">
-      <Files buffers={buffers()} active={active()} onSelect={(id) => void switchTo(id)} onClose={(id) => void closeBuffer(id)} />
+      <Show when={sidebar()}>
+        <Files buffers={buffers()} active={active()} onSelect={(id) => void switchTo(id)} onClose={(id) => void closeBuffer(id)} />
+      </Show>
       <div class="main">
       <div class="overview" onMouseDown={onOverviewDown}>
         <canvas ref={overviewCanvas} />
@@ -768,6 +872,31 @@ export default function App() {
           )}
         </Show>
       </footer>
+      <Show when={shortcutsOpen()}>
+        <div class="overlay-backdrop" onMouseDown={() => setShortcutsOpen(false)}>
+          <div class="shortcuts" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
+            <h2>Keyboard shortcuts</h2>
+            <div class="shortcuts-grid">
+              <For each={menus}>
+                {(m) => (
+                  <section>
+                    <h3>{m.label}</h3>
+                    <For each={m.items.flatMap((it) => ("command" in it && commands[it.command]?.keys ? [commands[it.command]] : []))}>
+                      {(c) => (
+                        <div class="shortcut-row">
+                          <span>{c.label}</span>
+                          <span class="menu-keys">{c.keys!.map(showKey).join(", ")}</span>
+                        </div>
+                      )}
+                    </For>
+                  </section>
+                )}
+              </For>
+            </div>
+            <button class="shortcuts-close" onClick={() => setShortcutsOpen(false)}>Close</button>
+          </div>
+        </div>
+      </Show>
     </div>
   );
 }
