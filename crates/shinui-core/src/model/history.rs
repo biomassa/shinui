@@ -37,10 +37,12 @@ impl History {
         !self.undo_stack.is_empty()
     }
 
-    pub fn apply(&mut self, mut cmd: Box<dyn Command>, doc: &mut Document) {
+    /// Runs `cmd` and keeps it for undo. Returns `false` when it changed nothing
+    /// (`Command::is_noop`), in which case it is not kept.
+    pub fn apply(&mut self, mut cmd: Box<dyn Command>, doc: &mut Document) -> bool {
         cmd.execute(doc);
         if cmd.is_noop() {
-            return;
+            return false;
         }
         self.undo_stack.push(cmd);
         self.redo_stack.clear();
@@ -48,6 +50,7 @@ impl History {
             self.undo_stack.remove(0);
         }
         self.enforce_byte_limit();
+        true
     }
 
     /// Drops the oldest undo steps until the stored sample data fits `byte_limit`. The newest

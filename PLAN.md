@@ -105,8 +105,10 @@ rules), never the design for the UI or the API.
       the start and a single process is a one-node graph. The user reviews it before any code.
 - [x] Step 1, concurrency checks (2026-12-07): CDP and Praat are safe in parallel; some
       praatAudioTools scripts write to shared places (design note §5.3)
-- [ ] Buffer registry with stable IDs, per-buffer `History`, edit generation counter (for the
-      stale-result check)
+- [x] Step 2 (2026-12-07): `shinui-core::engine::buffers` (stable IDs, per-buffer `History`,
+      generation counting sample changes only); `src-tauri` keeps one `BufferStore`; commands take
+      a buffer ID; `Command` is now `Send`. Opening a file still replaces the shown one until the
+      Files sidebar exists. Hand-checked in the app by the user
 - [ ] Graph model in core (nodes, typed ports, edges, I/O nodes, Mixer, Analyse/Resynth),
       validation (cycles, port types)
 - [ ] Scheduler: parallel topological render, per-node disk cache (content hashes, catalog and
@@ -119,6 +121,18 @@ rules), never the design for the UI or the API.
 - [ ] Stale-result check and its prompt
 - [ ] Tauri commands + events; frontend Files sidebar, jobs list, undo/redo keys
 - [ ] Tests: core executor tests without Tauri; a smoke test per backend
+
+### M1½. Rendering performance test (before M2; user, 2026-12-07)
+Tauri's weak spot is canvas speed in WebKitGTK (Linux), which is what shinui draws most. A one-
+to-two-day test, before the UI-heavy milestones:
+- [ ] A 56-channel take at HiDPI with a 60 fps playhead, zoom and scroll: frame times on
+      WebKitGTK (the user's machine: Wayland, Intel Iris Xe, WebKitGTK 2.54) and on Windows
+      (WebView2)
+- [ ] A node canvas with ~150 nodes and cables: pan, zoom, drag a node
+- [ ] If WebKitGTK struggles: try WebGL for waveforms and cables inside Tauri
+- [ ] Only if that also fails: reconsider the frontend (egui with wgpu, Electron). The core
+      is UI-independent, so only `src/` and `src-tauri` would change
+- [ ] Report results and a recommendation to the user
 
 ### M2. Process browser + parameter forms (editor side)
 - [ ] Process browser for all processes (catalogs: 422 CDP, 510 Praat, 514 Airwindows =
@@ -150,8 +164,19 @@ CI build kits), the Ableton/Live bridge scripts (`Vector Chain/Send_to_Ableton`,
 - [ ] Survey: what each Max/MSP and Live piece does, and what it needs from a host (Max
       runtime, Ableton, a DAW). Then ask the user what "included in shinui" should mean for
       each (launch, bridge, embed, or document)
-- [ ] Plan the excluded-script categories one by one (hardcoded paths, out-of-scope Python
-      deps, never_planned, not_a_sound_process)
+- [ ] **Every excluded script gets implemented** (user, 2026-12-07), whatever the reason it is
+      excluded today. Each one gets the scaffold it needs and convenient shinui editors, so users
+      never see Praat's outdated UI patterns but still reach every feature the scripts need:
+  - `gui_blocking` (31): shinui canvases and dialogs replace Praat editors, pause windows and
+    demo windows (M2′ does the drawing ones first)
+  - `folder_chooser`, `hardcoded_path`: real file and folder pickers; rewrite hardcoded paths
+  - `out_of_scope` (Python deps: pandas, PySide6, matplotlib, ddsp, basic_pitch, mediapipe…):
+    venv management in shinui (install on demand); Qt/matplotlib windows replaced by shinui views
+  - `never_planned` (batch/folder I/O, HRIR library, webcam control, VST hosting, corpus maps):
+    folder-in/folder-out nodes, a managed HRIR library, a camera input, a plugin host panel
+  - `not_a_sound_process` (Ableton bridge, Live Lab): covered with the Max/MSP and Live survey above
+  - `broken_upstream`: fix or report upstream, then include
+  - Order and per-script UI decisions are asked one script at a time
 
 ### M3. Node window
 - [ ] Patch file format (save/load)

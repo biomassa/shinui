@@ -5,32 +5,40 @@
 //! only ever return one value pair per screen column, so the cost is bounded by the window
 //! width, not by the file length.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
 use serde::Serialize;
 use shinui_core::audio::engine::AudioEngine;
 use shinui_core::config::Config;
-use shinui_core::model::document::Document;
+use shinui_core::engine::{BufferId, BufferStore};
 use shinui_core::model::waveform_cache::WaveformCache;
 use tauri::ipc::Response;
 
-/// The open file. One document for now; multiple buffers come with a later milestone.
-struct Loaded {
-    doc: Document,
+/// What the GUI keeps per open buffer besides the buffer itself: its waveform pyramid and its
+/// playback engine. The buffers (samples, undo, generation) live in the core's `BufferStore`.
+struct View {
     caches: Vec<WaveformCache>,
     /// `None` when no output device is available: viewing must still work.
     engine: Option<AudioEngine>,
 }
 
 #[derive(Default)]
+struct Session {
+    buffers: BufferStore,
+    views: HashMap<BufferId, View>,
+}
+
+#[derive(Default)]
 struct AppState {
-    loaded: Mutex<Option<Loaded>>,
+    session: Mutex<Session>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FileInfo {
+    buffer: BufferId,
     name: String,
     path: String,
     channels: usize,
@@ -72,7 +80,9 @@ fn open_file(path: String, state: tauri::State<'_, AppState>) -> Result<FileInfo
     let doc = shinui_core::model::io::load_audio(p).map_err(|e| e.to_string())?;
     let caches = WaveformCache::build_all(&doc.channels[..]);
     let engine = AudioEngine::try_new_lazy(doc.sample_rate);
+    let mut session = state.session.lock().unwrap();
     let info = FileInfo {
+        buffer: BufferId(0),
         name,
         path: path.clone(),
         channels: doc.channel_count(),
@@ -82,8 +92,22 @@ fn open_file(path: String, state: tauri::State<'_, AppState>) -> Result<FileInfo
         peaks: caches.iter().map(|c| c.peak()).collect(),
         playback_available: engine.is_some(),
     };
-    *state.loaded.lock().unwrap() = Some(Loaded { doc, caches, engine });
-    Ok(info)
+    let buffer = session.buffers.insert(doc);
+    session.views.insert(buffer, View { caches, engine });
+    Ok(FileInfo { buffer, ..info })
+}
+
+/// Closes a buffer and drops its waveform pyramid and playback engine. Closing a buffer that is
+/// already gone is not an error.
+#[tauri::command]
+fn close_buffer(buffer: BufferId, state: tauri::State<'_, AppState>) {
+    let mut session = state.session.lock().unwrap();
+    if let Some(view) = session.views.remove(&buffer) {
+        if let Some(engine) = view.engine.as_ref() {
+            engine.pause();
+        }
+    }
+    session.buffers.remove(buffer);
 }
 
 /// `4096` MB reads as "4 GB"; a budget that is not a whole number of GB stays in MB.
@@ -95,19 +119,19 @@ fn format_budget(mb: u64) -> String {
 /// covering `frames_per_column` frames each. Columns past the end of the file are NaN.
 #[tauri::command]
 fn peaks(
+    buffer: BufferId,
     channel: usize,
     start: f64,
     frames_per_column: f64,
     columns: usize,
     state: tauri::State<'_, AppState>,
 ) -> Result<Response, String> {
-    let guard = state.loaded.lock().unwrap();
-    let loaded = guard.as_ref().ok_or("no file open")?;
-    let doc = &loaded.doc;
+    let session = state.session.lock().unwrap();
+    let (doc, view) = session.buffer(buffer)?;
     if channel >= doc.channel_count() {
         return Err("channel out of range".into());
     }
-    let cache = &loaded.caches[doc.source_channel(channel)];
+    let cache = &view.caches[doc.source_channel(channel)];
     let len = doc.len_samples();
     let columns = columns.min(16384);
     let mut out = Vec::with_capacity(columns * 8);
@@ -129,10 +153,15 @@ fn peaks(
 
 /// Raw samples of `channel` from `start`, at most `count` of them, for sample-level zoom.
 #[tauri::command]
-fn samples(channel: usize, start: usize, count: usize, state: tauri::State<'_, AppState>) -> Result<Response, String> {
-    let guard = state.loaded.lock().unwrap();
-    let loaded = guard.as_ref().ok_or("no file open")?;
-    let doc = &loaded.doc;
+fn samples(
+    buffer: BufferId,
+    channel: usize,
+    start: usize,
+    count: usize,
+    state: tauri::State<'_, AppState>,
+) -> Result<Response, String> {
+    let session = state.session.lock().unwrap();
+    let (doc, _) = session.buffer(buffer)?;
     if channel >= doc.channel_count() {
         return Err("channel out of range".into());
     }
@@ -149,11 +178,11 @@ fn samples(channel: usize, start: usize, count: usize, state: tauri::State<'_, A
 
 /// Starts playback at `from`, stopping at `end` when given (a selection).
 #[tauri::command]
-fn play(from: usize, end: Option<usize>, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let guard = state.loaded.lock().unwrap();
-    let loaded = guard.as_ref().ok_or("no file open")?;
-    let engine = loaded.engine.as_ref().ok_or("no audio output device")?;
-    engine.load_if_needed(&loaded.doc.channels);
+fn play(buffer: BufferId, from: usize, end: Option<usize>, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let session = state.session.lock().unwrap();
+    let (doc, view) = session.buffer(buffer)?;
+    let engine = view.engine.as_ref().ok_or("no audio output device")?;
+    engine.load_if_needed(&doc.channels);
     match end {
         Some(end) => engine.play_bounded(from, end),
         None => engine.play(from),
@@ -164,20 +193,21 @@ fn play(from: usize, end: Option<usize>, state: tauri::State<'_, AppState>) -> R
 /// Halts playback where it is. Used for both Pause and Stop; what happens to the playhead
 /// afterwards is the frontend's decision.
 #[tauri::command]
-fn halt(state: tauri::State<'_, AppState>) {
-    if let Some(engine) = state.loaded.lock().unwrap().as_ref().and_then(|l| l.engine.as_ref()) {
+fn halt(buffer: BufferId, state: tauri::State<'_, AppState>) {
+    let session = state.session.lock().unwrap();
+    if let Some(engine) = session.views.get(&buffer).and_then(|v| v.engine.as_ref()) {
         engine.pause();
     }
 }
 
 /// Where playback is, polled by the frontend once per animation frame while playing.
 #[tauri::command]
-fn transport(state: tauri::State<'_, AppState>) -> Transport {
-    let guard = state.loaded.lock().unwrap();
-    let Some(loaded) = guard.as_ref() else { return Transport { playing: false, position: 0 } };
-    let Some(engine) = loaded.engine.as_ref() else { return Transport { playing: false, position: 0 } };
+fn transport(buffer: BufferId, state: tauri::State<'_, AppState>) -> Transport {
+    let session = state.session.lock().unwrap();
+    let Ok((doc, view)) = session.buffer(buffer) else { return Transport { playing: false, position: 0 } };
+    let Some(engine) = view.engine.as_ref() else { return Transport { playing: false, position: 0 } };
     let playing = engine.playing.load(Ordering::Relaxed);
-    let position = engine.position.load(Ordering::Relaxed).min(loaded.doc.len_samples().saturating_sub(1));
+    let position = engine.position.load(Ordering::Relaxed).min(doc.len_samples().saturating_sub(1));
     if !playing {
         // Drops the engine's copy of the audio once playback has really ended.
         engine.release_if_finished();
@@ -185,12 +215,21 @@ fn transport(state: tauri::State<'_, AppState>) -> Transport {
     Transport { playing, position }
 }
 
+impl Session {
+    /// A buffer's document and its view, or the error the frontend shows.
+    fn buffer(&self, id: BufferId) -> Result<(&shinui_core::model::document::Document, &View), String> {
+        let buf = self.buffers.get(id).ok_or("that buffer is no longer open")?;
+        let view = self.views.get(&id).ok_or("that buffer is no longer open")?;
+        Ok((buf.doc(), view))
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![open_file, peaks, samples, play, halt, transport])
+        .invoke_handler(tauri::generate_handler![open_file, close_buffer, peaks, samples, play, halt, transport])
         .run(tauri::generate_context!())
         .expect("error while running shinui");
 }

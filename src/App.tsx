@@ -77,7 +77,11 @@ export default function App() {
     await stop();
     try {
       const info = await api.openFile(path);
+      // One buffer is shown at a time until the Files sidebar exists (M1 step 9), so opening a
+      // file still replaces the current one, as before.
+      const previous = file();
       setFile(info);
+      if (previous) void api.closeBuffer(previous.buffer);
       setCursor(0);
       setSelection(null);
       setLaneScroll(0);
@@ -112,7 +116,7 @@ export default function App() {
     const from = sel ? sel.start : cursor();
     runEnd = sel ? sel.end : null;
     if (from >= f.frames) return;
-    await api.play(from, runEnd);
+    await api.play(f.buffer, from, runEnd);
     startedAt = performance.now();
     setPlayhead(from);
     setFollow(true);
@@ -122,18 +126,21 @@ export default function App() {
 
   async function stop() {
     if (playState() === "stopped") return;
-    await api.halt();
+    const f = file();
+    if (f) await api.halt(f.buffer);
     setPlayState("stopped");
     setPlayhead(null);
   }
 
   async function togglePause() {
+    const f = file();
+    if (!f) return;
     if (playState() === "playing") {
-      await api.halt();
+      await api.halt(f.buffer);
       setPlayState("paused");
     } else if (playState() === "paused") {
       const from = playhead() ?? cursor();
-      await api.play(from, runEnd);
+      await api.play(f.buffer, from, runEnd);
       startedAt = performance.now();
       setPlayState("playing");
       poll();
@@ -144,8 +151,9 @@ export default function App() {
 
   function poll() {
     const tick = async () => {
-      if (playState() !== "playing") return;
-      const t = await api.transport();
+      const f = file();
+      if (playState() !== "playing" || !f) return;
+      const t = await api.transport(f.buffer);
       if (playState() !== "playing") return;
       // The engine flips `playing` only once its thread picks up the command, so a "not
       // playing" right after a start is the command still in flight, not the end of the run.
@@ -263,17 +271,23 @@ export default function App() {
     const r = dpr();
     let data: { ch: number; kind: "peaks" | "samples"; values: Float32Array }[] = [];
     if (f) {
+      try {
       data = await Promise.all(
         lanes.map(async (ch) => {
           if (perPx < 1) {
             const first = Math.floor(start);
             const count = Math.ceil(ww * perPx) + 2;
-            return { ch, kind: "samples" as const, values: await api.samples(ch, first, count) };
+            return { ch, kind: "samples" as const, values: await api.samples(f.buffer, ch, first, count) };
           }
           const cols = Math.round(ww * r);
-          return { ch, kind: "peaks" as const, values: await api.peaks(ch, start, perPx / r, cols) };
+          return { ch, kind: "peaks" as const, values: await api.peaks(f.buffer, ch, start, perPx / r, cols) };
         }),
       );
+      } catch (err) {
+        // The buffer was closed while this draw was in flight (another file was opened).
+        if (file() !== f) return;
+        throw err;
+      }
     }
     if (token !== drawToken) return; // a newer view superseded this one
 
@@ -429,7 +443,13 @@ export default function App() {
     setOverviewData(null);
     if (!f || w === 0) return;
     const cols = Math.round(w * dpr());
-    const per = await Promise.all(Array.from({ length: f.channels }, (_, ch) => api.peaks(ch, 0, f.frames / cols, cols)));
+    let per: Float32Array[];
+    try {
+      per = await Promise.all(Array.from({ length: f.channels }, (_, ch) => api.peaks(f.buffer, ch, 0, f.frames / cols, cols)));
+    } catch (err) {
+      if (file() !== f) return; // closed while in flight
+      throw err;
+    }
     const merged = new Float32Array(cols * 2);
     for (let i = 0; i < cols; i++) {
       let mn = 0, mx = 0;

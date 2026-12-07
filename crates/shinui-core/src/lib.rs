@@ -8,6 +8,7 @@ pub mod audio;
 pub mod cdp;
 pub mod commands;
 pub mod config;
+pub mod engine;
 pub mod model;
 pub mod praat;
 
