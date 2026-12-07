@@ -10,6 +10,47 @@ the first day.
 
 ---
 
+## 0. State at the end of 2026-12-07 (read first; newer than everything below)
+
+Everything is committed on `main` (last: `be5de66`), nothing pushed. **`PLAN.md` is the detailed,
+current record** of decisions and progress; sections 4 and 11 below are from 2026-12-02 and
+partly outdated.
+
+**Done today:** the engine (steps 2-9), the app on the engine, menu bar, and all of **M2**:
+process browser and palette (word-by-word search), the process panel with every parameter kind
+(automation editor; lists as bars + text; time lists and Freeze a/b/plain markers on the
+waveform; tables as a grid + wide editor; Hilite Band; Crystal; curve-only, own-time and
+pitch-track curves with seeded starting values; selection stretch), preview/A/B/Apply, jobs list
+and failure cards (CDP's/Praat's own error text as the reason), Praat pictures (thumbnail →
+large view) and settings pages as collapsible sections. **M2′ pilot done:** Draw Intensity
+Envelope runs with curves drawn in shinui (two-lane editor, "Play after Apply").
+
+**Open next (ask the user which):**
+- the user's own hand check of Play preview, A/B and Apply (needs sound; not done by Claude);
+- M2′: the same `INPUT LOOP` pattern for UPIC Draw Synthesis, Spatial Trajectory Painter,
+  Peephole Montage (each needs its own design questions and mockups);
+- M3: the node window.
+- Worth reporting upstream (Shai Cohen): Draw Intensity Envelope's pan is wrong when the last
+  pan point is exactly at the end (`Formula (part)` with start = end covers the whole Sound);
+  worked around in the catalog entry's `lines_after`.
+
+**Findings to keep in mind:**
+- Run the dev app for checks as `PIPEWIRE_NODE=shinui_test_null PULSE_SINK=shinui_test_null bun run
+  tauri dev` (create the null sink first). A stray click once played a preview through the user's
+  speakers. Never click in the panel without a fresh screenshot.
+- `/tmp` is a 7.7 GB tmpfs and also holds Claude Code's temp dir. On 2026-12-07 it filled up
+  (cause not identified); every command then lost its output. If that happens, ask the user to
+  free space or restart Claude Code with `CLAUDE_CODE_TMPDIR` elsewhere.
+- Under computer use: the user is often in lessons or Zoom meetings (Zoom on the other monitor);
+  if another app comes to the front, stop. The keyboard layout may be RU: check typed text
+  before confirming.
+- Catalog regeneration: `python3 scripts/convert_praat_audiotools.py` (now writes shinui's path);
+  at the pinned submodule commit the diff must contain only the intended lines.
+- Full CDP check: `SHINUI_CDP_SMOKE=1` with the silent env vars runs every CDP process at the
+  panel's starting values (`engine::forms::form_for`).
+
+---
+
 ## 1. Working rules from the user (they override defaults)
 
 The user's global instructions (`~/.claude/CLAUDE.md`) say:
