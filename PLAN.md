@@ -61,6 +61,18 @@ rules), never the design for the UI or the API.
 - The interface will be refined **after a working version exists**. The user judges
   SoundThread's pain points hands-on.
 
+**Engine details** (settled 2026-12-07, see `docs/executor-design.md` §13)
+- The cache recognizes input audio by a content hash. The in-memory budget is 2 GB
+  (adjustable). Cached audio is stored as 32-bit float WAV.
+- Nodes have a bypass toggle where their input and output types match.
+- The editor's process panel always shows FFT size and overlap for spectral processes.
+- A saved patch whose Input is an unsaved buffer: shinui offers to save the buffer. If you
+  decline, the Input is stored as unassigned.
+- Glob outputs in graphs are a set. Downstream nodes run once per item, and the set ends at an
+  Output or a Mixer.
+- A buffer with a running job shows progress in the sidebar and an overlay over the range being
+  processed.
+
 **Engine**
 - A **new graph engine** goes in `shinui-core`. From tui-wave it copies the per-backend job
   preparation and the measured rules, not the tree-walking chain engine. `reference/` stays
@@ -86,7 +98,7 @@ rules), never the design for the UI or the API.
 - [ ] Hand-check the waveform view (HANDOFF §8 list)
 
 ### M1. Headless executor + buffers + undo
-- [ ] Design note `docs/executor-design.md`: ONE note for the executor **and** the graph
+- [~] Design note `docs/executor-design.md` (drafted 2026-12-07, awaiting review): ONE note for the executor **and** the graph
       model (graph, typed ports, scheduler, per-node cache), so the executor runs graphs from
       the start and a single process is a one-node graph. The user reviews it before any code.
 - [ ] Buffer registry with stable IDs, per-buffer `History`, edit generation counter (for the
@@ -123,6 +135,18 @@ rules), never the design for the UI or the API.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 
+### M2″. Full praatAudioTools coverage (user, 2026-12-07)
+The user wants **everything the author ships** to be usable from shinui. That includes the
+Max/MSP integration (`Max-MSP/`: `.amxd` devices, packaged zips, a Windows `PraatPlugin.vst3`,
+CI build kits), the Ableton/Live bridge scripts (`Vector Chain/Send_to_Ableton`,
+`Clean_Ableton_Bridge`, `py/Live_Lab`), and every script that is excluded today (56; see
+`docs/praat-excluded-scripts.md`).
+- [ ] Survey: what each Max/MSP and Live piece does, and what it needs from a host (Max
+      runtime, Ableton, a DAW). Then ask the user what "included in shinui" should mean for
+      each (launch, bridge, embed, or document)
+- [ ] Plan the excluded-script categories one by one (hardcoded paths, out-of-scope Python
+      deps, never_planned, not_a_sound_process)
+
 ### M3. Node window
 - [ ] Patch file format (save/load)
 - [ ] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes)
@@ -148,7 +172,7 @@ licensing FAQ confirm it before a public release.
 |---|---|---|---|
 | **CDP** (CDP8) | LGPL-2.1-or-later (repo `LICENSE` is the 2.1 text; 384 source files say "or any later version"; "Copyright (c) 1983-2013 Trevor Wishart and Composers Desktop Project Ltd") | Yes. shinui runs the binaries as separate programs, so shinui's own code stays MIT. | Ship the LGPL text and the copyright notices. Give access to the **exact source** of the shipped binaries. For a download, LGPL-2.1 §4 means offering that source "from the same place" (e.g. the same release page). Just linking upstream is weaker. A 3-year written offer is the §6(c) route. Any changes you make to CDP stay LGPL. |
 | **Praat** | GPL-3.0-or-later (README §2.1; it bundles libraries by others) | Yes, as a **separate program in the same package**. GPL-3 §5 explicitly allows this kind of "aggregate". shinui talks to it at arm's length (generated scripts, WAV files, command line), so shinui stays MIT. | Ship the GPL-3 text. Provide the **Corresponding Source** of the exact Praat build. For downloads, GPL-3 §6(d) applies: the source is available from the same or an equivalent place, kept up as long as the binary is. The 3-year written offer, §6(b), is for physical media. Don't modify it, or publish any modifications under the GPL. |
-| **praatAudioTools** | MIT (README "License: MIT"; about 540 scripts carry a `License: MIT` header, 19 have none; **no top-level LICENSE file**) | Yes. | Keep the copyright and licence notice. |
+| **praatAudioTools** | MIT (README "License: MIT"; about 540 scripts carry a `License: MIT` header, 19 have none; **no top-level LICENSE file**) | **Decided: not vendored.** Users pull the author's repo themselves, whole (2026-12-07). | Nothing for shinui to redistribute. shinui only reads and runs the user's checkout. |
 
 **What to watch for**
 1. **CDP provenance.** The binaries in `shinui/cdp/` were built from a **clean clone of upstream CDP8 `main` at `28bc42c`**
@@ -157,7 +181,7 @@ licensing FAQ confirm it before a public release.
    any release, or better, build in CI from a pinned commit. praatAudioTools'
    own bundled Windows CDP `.exe` files have **unknown source provenance** (their notice says
    so). Don't ship those.
-2. **Don't vendor praatAudioTools whole.** Besides the MIT scripts, it carries 19 CDP Windows
+2. **(Moot: praatAudioTools is not vendored.)** For the record: besides the MIT scripts, it carries 19 CDP Windows
    binaries, Max/MSP packages (zip files), a **VST3 plugin binary**, CI payloads, and 32 WAV files
    (`Spatial & Surround/Kemar_HRIR`, KEMAR head-related impulse responses, whose licence and
    attribution aren't stated in the repo), with no licences stated. Vendor only what shinui runs: `.praat`, `.py`, `.tsv` and the
@@ -176,17 +200,17 @@ licensing FAQ confirm it before a public release.
 **Options**
 - **A. Keep everything external** (as now). This is the simplest legally, but users have to
   install Praat and CDP and fetch the scripts.
-- **B. Bundle CDP + praatAudioTools scripts, Praat stays external.** CDP builds from a pinned
-  tag in CI, and the scripts are vendored with their notices. This needs little more than
-  LGPL compliance, and only Praat is left for users to install.
-- **C. Bundle all three.** Fully self-contained. Adds GPL source-offer duties, and on macOS
+- **B. Bundle CDP, Praat stays external.** CDP builds from a pinned commit in CI. This
+  needs little more than LGPL compliance.
+- **C. Bundle CDP and Praat.** Fully self-contained. Adds GPL source-offer duties, and on macOS
   the work of re-signing Praat.
 
 ---
 
 ## 4. Open decisions (ask before the related work starts)
-- §3: which bundling option (A/B/C), and when (packaging is "not now").
+- §3: bundle CDP and/or Praat, or keep them external, and when (packaging is "not now").
+  praatAudioTools is settled: users pull it themselves.
 - M0 housekeeping questions.
-- M1: user-facing text in the jobs list, the stale-result prompt, and the Files sidebar
+- M1 step 9: user-facing text in the jobs list, the stale-result prompt, and the Files sidebar
   (mockups show placeholders).
 - M3: patch file extension and name; node visual design (judged hands-on).
