@@ -238,7 +238,7 @@ Sub-steps:
     Delete for yours.
   - **Apply to** (Selection / New buffer) is remembered globally.
   - Wording: the mockup's, as starting text.
-- [~] 2e Process panel: built: numbers/toggles/choices/text/file/folder, notes as group
+- [x] 2e Process panel: built: numbers/toggles/choices/text/file/folder, notes as group
       headings, factory + your presets, FFT size/overlap, second/extra inputs, image, auto-preview,
       Play preview loop, A/B, Apply to, Apply, recents on Apply, the automation editor (checked
       in the app 2026-12-07: add/drag points, Done, curve thumbnail, preview with a curve).
@@ -287,8 +287,11 @@ Sub-steps:
       Checked in the app 2026-12-07: lists, time lists, Freeze markers, Tap Delay and
       Repeater (grid and wide editor), Hilite Band, Rotor's own-time curve (Length, last-point
       drag), Psow's detected pitch track, Crystal (point grid, red outside the sphere,
-      envelope). Not yet seen in the app: the selection stretch, the formant note, the
-      "No pitch" message, Fractal's curve, Tesselate's rows following the inputs.
+      envelope); later the same day also the selection stretch, the formant note, the
+      "No pitch" message, Fractal Distort's curve and Tesselate's rows following the inputs.
+      M2 cleanups (2026-12-07): toggles sit beside their label again (`.prm` had stacked
+      them); the jobs button shows only while something runs (decided: failures have their
+      own cards); overlay bars no longer wrap in a narrow window.
       Built 2026-12-07: seeded values (`forms.rs`, `curve_axis`
       catalog field), stretch on selection change, `ListEditor`, `MarkerEditor`, `TableGrid` +
       `TableEditor`, `HiliteBands`, Crystal (point grid + own-time envelope pinned to 0),

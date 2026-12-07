@@ -363,6 +363,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 }
 .prm-slider { width: 100%; accent-color: var(--sky); }
 .prm-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.prm.prm-check { flex-direction: row; } /* .prm stacks its children; a toggle sits beside its label */
 .prm-check input { accent-color: var(--sky); }
 .prm-select, .prm-text, .prm-pick {
   height: 28px; padding: 0 8px; border: 1px solid var(--surface1); border-radius: 6px;
@@ -400,8 +401,9 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
   position: absolute; z-index: 1; top: 0; left: 0; right: 12px; height: 34px; display: flex; align-items: center; gap: 8px;
   padding: 0 10px; background: var(--mantle); border-bottom: 1px solid var(--surface1); font-size: 12.5px;
 }
-.auto-bar b { font-weight: 600; }
-.auto-range { color: var(--subtext0); font-variant-numeric: tabular-nums; }
+.auto-bar b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.auto-range { color: var(--subtext0); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.auto-bar .btn, .auto-length { white-space: nowrap; flex-shrink: 0; }
 .auto-spacer { flex: 1; }
 .btn.primary-small { background: var(--sky); border-color: var(--sky); color: var(--crust); font-weight: 600; }
 .auto-svg { position: absolute; top: 0; left: 0; cursor: crosshair; }

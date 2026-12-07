@@ -18,7 +18,8 @@ export function JobsButton() {
   onCleanup(() => clearInterval(timer));
   const count = () => running().length;
   return (
-    <Show when={jobs.jobs.length > 0}>
+    // Only while something runs (decided 2026-12-07): failures have their own cards.
+    <Show when={count() > 0}>
       <div class="jobs">
         <button class="jobs-button" onClick={() => setOpen((v) => !v)}>
           <span class="jobs-dot" />
