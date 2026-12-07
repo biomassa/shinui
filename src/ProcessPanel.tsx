@@ -10,6 +10,10 @@ import * as api from "./api";
 import type { BufferInfo, ParamDef, ParamValue, ProcessDef, UserPreset } from "./api";
 import { subscribe, track } from "./jobs";
 import { CurveThumb, type AutomationSpec } from "./AutomationEditor";
+import ListEditor from "./ListEditor";
+import { MarkerStrip, type MarkerSpec } from "./MarkerEditor";
+import { newRow, TableGrid, type TableColumn, type TableSpec } from "./TableEditor";
+import HiliteBands from "./HiliteBands";
 
 export type AutomationResult = { kind: "done"; points: [number, number][] } | { kind: "cancel" } | { kind: "remove" };
 import { BACKEND_LABEL, byKey, markUsed } from "./processes";
@@ -31,6 +35,10 @@ export default function ProcessPanel(props: {
   playDry: (from: number) => Promise<void>;
   /** Opens the big automation editor over the waveform; resolves when it closes. */
   editAutomation: (spec: AutomationSpec) => Promise<AutomationResult>;
+  /** Opens the marker editor over the waveform; null when cancelled. */
+  editMarkers: (spec: MarkerSpec) => Promise<[string | null, number][] | null>;
+  /** Opens the wide table editor over the waveform; null when cancelled. */
+  editTable: (spec: TableSpec) => Promise<number[][] | null>;
   /** Length of what will be processed (the selection, or the whole file), in seconds. */
   duration: number;
   onClose: () => void;
@@ -75,9 +83,113 @@ export default function ProcessPanel(props: {
       setDef(form.def);
       setDefaults(form.values);
       setValues(reconcile(structuredClone(form.values)));
+      formDuration = props.duration;
+      void seedPitchTracks(key, buffer ?? null, form.def);
       setPresetName(null);
       setUserList(await api.userPresets(key));
     }),
+  );
+
+  /** How many sounds go in: the buffer plus the extra inputs of a variadic process. */
+  const inputCount = () => (def()?.input === "variadic_wav" ? 1 + extras().length : 1);
+  // Tables whose rows are one per input (Tesselate) and Crystal's vertices (with more than one
+  // input) follow the number of inputs: rows are added at their defaults or dropped from the end.
+  createEffect(
+    on([inputCount, def], ([n]) => {
+      const ps = def()?.params;
+      if (!ps) return;
+      ps.forEach((p, i) => {
+        const k = p as unknown as Record<string, unknown>;
+        const val = values[i] as Record<string, unknown> | undefined;
+        if (k.kind === "table" && k.rows_match_input_count && Array.isArray(val?.Table)) {
+          const rows = (val!.Table as number[][]).map((r) => [...r]);
+          while (rows.length < n) rows.push(newRow(k.columns as TableColumn[], rows));
+          if (rows.length !== (val!.Table as number[][]).length || rows.length > n) setValues(i, reconcile({ Table: rows.slice(0, n) }));
+        }
+        if (k.kind === "crystal_vdat" && n > 1 && val?.CrystalVdat) {
+          const c = val.CrystalVdat as { vertices: number[][]; envelope: [number, number][] };
+          if (c.vertices.length === n) return;
+          const vs = c.vertices.slice(0, n).map((r) => [...r]);
+          while (vs.length < n) vs.push([0, 0, 0]);
+          setValues(i, reconcile({ CrystalVdat: { vertices: vs, envelope: c.envelope.map(([t, x]) => [t, x]) } }));
+        }
+      });
+    }),
+  );
+
+  // Pitch-track curves start from the selection's detected pitch (decided 2026-12-07); the
+  // preview waits for it. If none is found, the flat curve stays and the row says why.
+  const [detecting, setDetecting] = createSignal(0);
+  const [pitchError, setPitchError] = createSignal<Record<number, string>>({});
+  /** What each pitch track was detected as, to tell an untouched one from an edited one. */
+  const detected = new Map<number, string>();
+  async function seedPitchTracks(key: string, buffer: number | null, d: ProcessDef, only?: number[]) {
+    if (!only) {
+      setPitchError({});
+      detected.clear();
+    }
+    if (buffer === null) return;
+    const wanted = d.params
+      .map((p, i) => [p as unknown as Record<string, unknown>, i] as const)
+      .filter(([k, i]) => k.curve_axis === "pitch_track" && (!only || only.includes(i)));
+    if (!wanted.length) return;
+    setDetecting((n) => n + 1);
+    try {
+      await Promise.all(
+        wanted.map(async ([k, i]) => {
+          try {
+            const pts = await api.detectPitch(key, buffer, k.min as number, k.max as number);
+            if (key !== props.processKey) return;
+            setValues(i, reconcile({ Breakpoints: pts }));
+            detected.set(i, JSON.stringify(pts));
+            setPitchError((m) => {
+              const { [i]: _, ...rest } = m;
+              return rest;
+            });
+          } catch (e) {
+            setPitchError((m) => ({ ...m, [i]: String(e) }));
+          }
+        }),
+      );
+    } finally {
+      setDetecting((n) => n - 1);
+    }
+  }
+
+  // Time-based values follow the selection: when its length changes, curves, time lists,
+  // markers and table positions stretch to the new length, keeping their shape (decided
+  // 2026-12-07). Curves with their own time and delays aren't positions, so they stay.
+  let formDuration = 0;
+  let redetectTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(redetectTimer));
+  createEffect(
+    on(
+      () => props.duration,
+      (d) => {
+        const ps = def()?.params;
+        if (!ps || !(formDuration > 0) || !(d > 0) || Math.abs(d - formDuration) < 1e-9) return;
+        const k = d / formDuration;
+        formDuration = d;
+        // An untouched pitch track is detected again for the new selection instead (decided
+        // 2026-12-07); an edited one stretches like any curve.
+        const redetect: number[] = [];
+        ps.forEach((p, i) => {
+          const kp = p as unknown as Record<string, unknown>;
+          if (kp.curve_axis === "pitch_track" && detected.get(i) === JSON.stringify((values[i] as Record<string, unknown>).Breakpoints)) {
+            redetect.push(i);
+            return;
+          }
+          const next = stretched(kp, values[i], k);
+          if (next) setValues(i, reconcile(next));
+        });
+        if (redetect.length) {
+          clearTimeout(redetectTimer);
+          // After the selection has settled (and reached the engine).
+          redetectTimer = setTimeout(() => void seedPitchTracks(props.processKey, props.buffer?.buffer ?? null, def()!, redetect), PREVIEW_DELAY_MS);
+        }
+      },
+      { defer: true },
+    ),
   );
 
   const presetParam = () => def()?.preset_param ?? null;
@@ -169,10 +281,13 @@ export default function ProcessPanel(props: {
   }
 
   let disposed = false;
+  /** A process this panel can't run yet (formant data comes with the node window). */
+  const unavailable = () => !!def()?.params.some((p) => p.kind === "formant_buffer_ref");
   async function run(preview: boolean) {
     const d = def();
-    if (!d) return;
+    if (!d || unavailable()) return;
     if (readsAudio() && !props.buffer) return;
+    if (preview && detecting() > 0) return; // waits for the pitch track
     try {
       if (preview && previewJob !== null) void api.cancelJob(previewJob);
       const job = await api.applyProcess(args(preview));
@@ -196,7 +311,7 @@ export default function ProcessPanel(props: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   createEffect(
     on(
-      [() => JSON.stringify(values), pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def],
+      [() => JSON.stringify(values), detecting, pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def],
       () => {
         if (!def()) return;
         clearTimeout(timer);
@@ -278,12 +393,145 @@ export default function ProcessPanel(props: {
     // serde flattens the parameter's kind into it: { name, kind: "number", min, max, … }.
     const k = p as unknown as Record<string, unknown> & { kind: string };
     const v = () => values[i] as Record<string, unknown>;
+    // Lists of values: Praat's number lists and CDP's required value lists.
+    if (k.kind === "number_list" || (k.kind === "number" && k.required_list && !k.list_is_time_sequence)) {
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <ListEditor
+            name={p.name}
+            values={(v()?.List as number[]) ?? []}
+            min={(k.min as number | null) ?? null}
+            max={(k.max as number | null) ?? null}
+            integer={!!k.integer}
+            separator={k.kind === "number_list" ? (k.separator as string) : " "}
+            onChange={(list) => setValue(i, { List: list })}
+          />
+        </div>
+      );
+    }
+    if (k.kind === "table") {
+      const columns = k.columns as TableColumn[];
+      const timeColumn = (k.time_column as number | null) ?? null;
+      const fixedRows = !!k.rows_match_input_count;
+      const rows = () => (v()?.Table as number[][]) ?? [];
+      const openWide = async () => {
+        const r = await props.editTable({ name: p.name, columns, rows: rows(), timeColumn, fixedRows, duration: Math.max(0.001, props.duration) });
+        if (r) setValue(i, { Table: r });
+      };
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+            <button class="btn small" onClick={() => void openWide()}>
+              Edit
+            </button>
+          </div>
+          <TableGrid name={p.name} columns={columns} rows={rows()} timeColumn={timeColumn} fixedRows={fixedRows} onChange={(r) => setValue(i, { Table: r })} />
+        </div>
+      );
+    }
+    if (k.kind === "hilite_band") {
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <HiliteBands
+            name={p.name}
+            kind={k as never}
+            rows={(v()?.HiliteBand as never[]) ?? []}
+            onChange={(r) => setValue(i, { HiliteBand: r })}
+          />
+        </div>
+      );
+    }
+    if (k.kind === "crystal_vdat") {
+      const cv = () => (v()?.CrystalVdat as { vertices: number[][]; envelope: [number, number][] }) ?? { vertices: [], envelope: [] };
+      const axis = (name: string): TableColumn => ({ name, min: -1, max: 1, step: 0.01, default: 0, scale: "plain" });
+      const columns = [axis("X"), axis("Y"), axis("Z")];
+      const envSpec = (pts: [number, number][]): AutomationSpec => ({
+        name: p.name,
+        min: 0,
+        max: 1,
+        exponential: false,
+        integer: false,
+        points: pts,
+        duration: pts[pts.length - 1]?.[0] ?? 1,
+        removable: false,
+        ownTime: true,
+        pinEnds: 0,
+      });
+      const editEnv = async () => {
+        const r = await props.editAutomation(envSpec(cv().envelope));
+        if (r.kind === "done") setValue(i, { CrystalVdat: { vertices: cv().vertices, envelope: r.points } });
+      };
+      // A vertex outside the unit sphere is refused by CDP.
+      const outside = () => cv().vertices.findIndex((vx) => vx.reduce((a, c) => a + c * c, 0) > 1);
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <TableGrid
+            name={p.name}
+            columns={columns}
+            rows={cv().vertices}
+            timeColumn={null}
+            fixedRows={inputCount() > 1}
+            selected={outside() >= 0 ? outside() : null}
+            onChange={(r) => setValue(i, { CrystalVdat: { vertices: r, envelope: cv().envelope } })}
+          />
+          <CurveThumb spec={envSpec(cv().envelope)} onClick={() => void editEnv()} />
+        </div>
+      );
+    }
+    if (k.kind === "formant_buffer_ref") {
+      // Deferred to the node window's data types (decided 2026-12-07).
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <div class="prm-note-line">Needs formant data, which comes with the node window.</div>
+        </div>
+      );
+    }
+    // Times in the sound: CDP's time lists and Focus Freeze's a/b markers.
+    const timeList = k.kind === "number" && !!k.required_list && !!k.list_is_time_sequence;
+    if (timeList || k.kind === "marker_time_list") {
+      const markers = (): [string | null, number][] =>
+        timeList ? ((v()?.List as number[]) ?? []).map((t) => [null, t]) : ((v()?.MarkerTimeList as [string, number][]) ?? []);
+      const open = async () => {
+        const r = await props.editMarkers({
+          name: p.name,
+          markers: markers(),
+          letters: timeList ? [] : (k.markers as string[]),
+          duration: Math.max(0.001, props.duration),
+        });
+        if (!r) return;
+        setValue(i, timeList ? { List: r.map(([, t]) => t) } : { MarkerTimeList: r.map(([m, t]) => [m ?? "a", t]) });
+      };
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <MarkerStrip markers={markers()} duration={Math.max(0.001, props.duration)} name={p.name} onClick={() => void open()} />
+        </div>
+      );
+    }
     if (k.kind === "number") {
       const min = k.min as number | null, max = k.max as number | null;
       const bounded = typeof min === "number" && typeof max === "number" && isFinite(min) && isFinite(max) && max > min;
       const log = bounded && (k.exponential as boolean) && (min as number) > 0;
       const num = () => (v()?.Number as number) ?? (k.default as number);
       const points = () => v()?.Breakpoints as [number, number][] | undefined;
+      // A curve-only parameter is always a curve; some keep their own time (a pattern, one event).
+      const curveOnly = !!k.required_envelope;
+      const ownTime = k.curve_axis === "own";
       const spec = (pts: [number, number][]): AutomationSpec => ({
         name: p.name,
         min: bounded ? min! : 0,
@@ -291,7 +539,9 @@ export default function ProcessPanel(props: {
         exponential: !!log,
         integer: !!k.integer,
         points: pts,
-        duration: Math.max(0.001, props.duration),
+        duration: ownTime ? pts[pts.length - 1]?.[0] ?? 1 : Math.max(0.001, props.duration),
+        removable: !curveOnly,
+        ownTime,
       });
       /** Opens the editor on `pts`; `fallback` is the value to return to if it's cancelled. */
       async function edit(pts: [number, number][], fallback: ParamValue) {
@@ -302,6 +552,7 @@ export default function ProcessPanel(props: {
       }
       const automate = () => {
         const cur = points();
+        if (cur && curveOnly) return void edit(cur, { Breakpoints: cur });
         if (cur) {
           // ∿ on an automated parameter turns automation off again.
           setValue(i, { Number: lastNumber.get(i) ?? (k.default as number) });
@@ -344,6 +595,9 @@ export default function ProcessPanel(props: {
           </label>
           <Show when={points()}>
             <CurveThumb spec={spec(points()!)} onClick={() => void edit(points()!, { Breakpoints: points()! })} />
+          </Show>
+          <Show when={pitchError()[i]}>
+            <div class="prm-error">{pitchError()[i]}</div>
           </Show>
           <Show when={bounded && !points()}>
             <input
@@ -594,7 +848,9 @@ export default function ProcessPanel(props: {
 
             <div class="panel-sec">
               <div class="preview-status" classList={{ failed: status().kind === "failed", ready: status().kind === "ready" }}>
-                {status().kind === "rendering"
+                {detecting() > 0
+                  ? "Detecting pitch…"
+                  : status().kind === "rendering"
                   ? "Rendering…"
                   : status().kind === "ready"
                     ? "● Preview ready"
@@ -627,7 +883,7 @@ export default function ProcessPanel(props: {
                   New buffer
                 </button>
               </div>
-              <button class="btn primary" disabled={readsAudio() && !props.buffer} onClick={() => void run(false)}>
+              <button class="btn primary" disabled={unavailable() || (readsAudio() && !props.buffer)} onClick={() => void run(false)}>
                 Apply
               </button>
             </div>
@@ -636,4 +892,24 @@ export default function ProcessPanel(props: {
       </Show>
     </aside>
   );
+}
+
+/** `value` with its positions in the sound scaled by `k`, or null if it has none. */
+function stretched(p: Record<string, unknown>, value: ParamValue, k: number): ParamValue | null {
+  const v = value as Record<string, unknown>;
+  if (Array.isArray(v.Breakpoints) && p.curve_axis !== "own") {
+    return { Breakpoints: (v.Breakpoints as [number, number][]).map(([t, x]) => [t * k, x] as [number, number]) };
+  }
+  if (Array.isArray(v.List) && p.required_list && p.list_is_time_sequence) {
+    return { List: (v.List as number[]).map((t) => t * k) };
+  }
+  if (Array.isArray(v.MarkerTimeList)) {
+    return { MarkerTimeList: (v.MarkerTimeList as [string, number][]).map(([m, t]) => [m, t * k]) };
+  }
+  if (Array.isArray(v.Table) && p.kind === "table") {
+    const cols = (p.columns as { scale: string }[]).map((c) => c.scale === "capped_at_input_duration");
+    if (!cols.some(Boolean)) return null;
+    return { Table: (v.Table as number[][]).map((row) => row.map((x, c) => (cols[c] ? x * k : x))) };
+  }
+  return null;
 }

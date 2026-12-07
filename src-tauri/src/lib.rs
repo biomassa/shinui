@@ -315,6 +315,24 @@ fn process_form(key: String, buffer: Option<BufferId>, state: tauri::State<'_, A
     Some(ProcessForm { def, values })
 }
 
+/// The selection's pitch track, `(seconds from its start, Hz)`, for a curve-only parameter that
+/// wants the sound's real pitch (`CurveAxis::PitchTrack`). Runs CDP off the UI thread.
+#[tauri::command]
+async fn detect_pitch(key: String, buffer: BufferId, min: f64, max: f64, state: tauri::State<'_, AppState>) -> Result<Vec<(f64, f64)>, String> {
+    let def = state.engine.catalog().process(&key).ok_or("unknown process")?.clone();
+    let (channels, rate) = {
+        let store = state.engine.buffers();
+        let (start, end) = shinui_core::engine::apply::process_range(&store, buffer, &def, false).ok_or("nothing to analyse")?;
+        let doc = store.get(buffer).ok_or("the file is closed")?.doc();
+        let channels: Vec<Vec<f32>> = doc.channels.iter().map(|c| c[start.min(c.len())..end.min(c.len())].to_vec()).collect();
+        (channels, doc.sample_rate)
+    };
+    let cdp_dir = PathBuf::from(&state.config.cdp_dir);
+    tauri::async_runtime::spawn_blocking(move || shinui_core::engine::pitch::detect_pitch(&cdp_dir, &channels, rate, min, max))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Your saved presets for a process (tui-wave's preset files).
 #[tauri::command]
 fn user_presets(key: String, state: tauri::State<'_, AppState>) -> Vec<shinui_core::model::cdp::preset::CdpPreset> {
@@ -702,6 +720,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_file,
+            detect_pitch,
             list_buffers,
             buffer_info,
             close_buffer,

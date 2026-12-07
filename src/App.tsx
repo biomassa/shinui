@@ -10,6 +10,8 @@ import Browser from "./Browser";
 import Palette from "./Palette";
 import ProcessPanel, { type AutomationResult } from "./ProcessPanel";
 import AutomationEditor, { type AutomationSpec } from "./AutomationEditor";
+import MarkerEditor, { type MarkerSpec } from "./MarkerEditor";
+import TableEditor, { type TableSpec } from "./TableEditor";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
 import { Cards, JobsButton } from "./Jobs";
@@ -45,17 +47,51 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = createSignal<"files" | "processes">("files");
   const [selectedProcess, setSelectedProcess] = createSignal<string | null>(null);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
+  // The editor drawn over the waveform: one at a time, a curve or markers.
   const [autoEdit, setAutoEdit] = createSignal<{ spec: AutomationSpec; done: (r: AutomationResult) => void } | null>(null);
+  const [markerEdit, setMarkerEdit] = createSignal<{ spec: MarkerSpec; done: (r: [string | null, number][] | null) => void } | null>(null);
+  const [tableEdit, setTableEdit] = createSignal<{ spec: TableSpec; done: (r: number[][] | null) => void } | null>(null);
+  /** Only one editor is over the waveform at a time: opening one cancels the other. */
+  const closeOverlays = () => {
+    autoEdit()?.done({ kind: "cancel" });
+    markerEdit()?.done(null);
+    tableEdit()?.done(null);
+  };
+  /** Resolves with the edited rows, or null if cancelled. */
+  const editTable = (spec: TableSpec) =>
+    new Promise<number[][] | null>((resolve) => {
+      closeOverlays();
+      setTableEdit({
+        spec,
+        done: (r) => {
+          setTableEdit(null);
+          resolve(r);
+        },
+      });
+    });
   const editAutomation = (spec: AutomationSpec) =>
-    new Promise<AutomationResult>((resolve) =>
+    new Promise<AutomationResult>((resolve) => {
+      closeOverlays();
       setAutoEdit({
         spec,
         done: (r) => {
           setAutoEdit(null);
           resolve(r);
         },
-      }),
-    );
+      });
+    });
+  /** Resolves with the edited markers, or null if cancelled. */
+  const editMarkers = (spec: MarkerSpec) =>
+    new Promise<[string | null, number][] | null>((resolve) => {
+      closeOverlays();
+      setMarkerEdit({
+        spec,
+        done: (r) => {
+          setMarkerEdit(null);
+          resolve(r);
+        },
+      });
+    });
   /** What a process will run on: the selection, or the whole file (frames). */
   const processRange = () => {
     const f = file();
@@ -928,6 +964,33 @@ export default function App() {
             />
           )}
         </Show>
+        <Show when={markerEdit()}>
+          {(m) => (
+            <MarkerEditor
+              spec={m().spec}
+              x0={GUTTER + xOfFrame(processRange()[0])}
+              x1={GUTTER + xOfFrame(processRange()[1])}
+              width={area().w}
+              height={area().h}
+              tick={niceStep((80 * fpp()) / (file()?.sampleRate ?? 48000))}
+              onDone={(list) => m().done(list)}
+              onCancel={() => m().done(null)}
+            />
+          )}
+        </Show>
+        <Show when={tableEdit()}>
+          {(t) => (
+            <TableEditor
+              spec={t().spec}
+              x0={GUTTER + xOfFrame(processRange()[0])}
+              x1={GUTTER + xOfFrame(processRange()[1])}
+              width={area().w}
+              height={area().h}
+              onDone={(rows) => t().done(rows)}
+              onCancel={() => t().done(null)}
+            />
+          )}
+        </Show>
       </div>
       </div>
       <Show when={selectedProcess()}>
@@ -940,6 +1003,8 @@ export default function App() {
             stopEditorPlayback={stop}
             playDry={playDry}
             editAutomation={editAutomation}
+            editMarkers={editMarkers}
+            editTable={editTable}
             duration={(processRange()[1] - processRange()[0]) / (file()?.sampleRate ?? 48000)}
             onClose={() => setSelectedProcess(null)}
           />

@@ -242,7 +242,57 @@ Sub-steps:
       headings, factory + your presets, FFT size/overlap, second/extra inputs, image, auto-preview,
       Play preview loop, A/B, Apply to, Apply, recents on Apply, the automation editor (checked
       in the app 2026-12-07: add/drag points, Done, curve thumbnail, preview with a curve).
-      Still to do: editors for lists, tables, marker times, bands, formant buffers, crystal data.
+      Still to do: editors for lists, tables, marker times, bands, crystal data. Decided
+      2026-12-07 (mockup `shinui_rare_param_editors_options`):
+      - number lists (Praat lists, CDP value lists): draggable bars plus a text field, in sync;
+      - time lists and Focus Freeze's a/b markers: markers on the waveform, an overlay like the
+        automation editor (click adds, drag moves, double-click removes, click a letter toggles
+        a/b); the row shows a count and a small strip;
+      - tables: a compact grid in the panel plus an Edit button opening a wide editor over the
+        waveform, drawn per table (taps as stems, harmonics as bars, segments as spans);
+      - Hilite Band: rows of band (Hz) plus Amp / Ramp / Transpose / Add toggles, "+ band";
+      - Crystal Rotate: x/y/z point table plus the envelope in the automation overlay
+        (pinned to 0 at both ends); a rotatable 3D view later;
+      - curve-only parameters (41) start as a flat curve at the default, no way back to a
+        number; CDP's required lists start seeded (times: 4 evenly spaced across the
+        selection; values: one entry at the default), so the preview runs at once;
+      - wording as in the mockup ("+ row", "+ band", "Edit", Amp/Ramp/Transpose/Add);
+      - formant buffers (Formants Put, Oneform Put): deferred to M3's data types; those 4
+        processes stay unavailable with a note until then.
+      Decided next (2026-12-07):
+      - changing the selection stretches every time-based value (curves, time lists, markers,
+        table times that are positions in the sound) to the new length, keeping its shape;
+      - curves with their own time (Fractal Shape, Rotor Event Envelope, Crystal envelope,
+        Pulsed Distort's impulse envelope and contour): the overlay gets its own ruler and a
+        Length; the last point's drag changes the length;
+      - pitch-track curves (Psow, Pitch Alternate Harmonics / Octave Move, Tweet; 25): on
+        opening, CDP's pitch extraction runs on the selection and seeds the curve; the
+        preview waits for it;
+      - every curve-only parameter starts flat with a one-step bump in the middle (the
+        fractals hang on a straight line).
+      Checked: the CDP catalog smoke test now takes its values from `engine::forms::form_for`
+      (what the panel opens with) and passes for every CDP process.
+      - wording: "Detecting pitch…" (status while detecting), "No pitch was found in the
+        selection." (row, red), "Needs formant data, which comes with the node window."
+        (formant processes; Preview and Apply off);
+      - an untouched pitch track is detected again when the selection changes; an edited one
+        stretches like other curves.
+      - Focus Freeze markers cycle a → b → none (2026-12-07): a plain time ends or starts a
+        freeze (stored as `PLAIN_MARK`, a space, written as the bare time). CDP refuses an "a"
+        directly followed by a "b"; both are shown red. A new marker after an "a" is plain,
+        otherwise "a". Checked in the app: a, plain, b previews.
+      Checked in the app 2026-12-07: lists, time lists, Freeze markers, Tap Delay and
+      Repeater (grid and wide editor), Hilite Band, Rotor's own-time curve (Length, last-point
+      drag), Psow's detected pitch track, Crystal (point grid, red outside the sphere,
+      envelope). Not yet seen in the app: the selection stretch, the formant note, the
+      "No pitch" message, Fractal's curve, Tesselate's rows following the inputs.
+      Built 2026-12-07: seeded values (`forms.rs`, `curve_axis`
+      catalog field), stretch on selection change, `ListEditor`, `MarkerEditor`, `TableGrid` +
+      `TableEditor`, `HiliteBands`, Crystal (point grid + own-time envelope pinned to 0),
+      own-time curves (ruler, Length), pitch detection (`engine::pitch`, `detect_pitch`).
+      Seeds I chose (tell me if they should differ): own-time curves 1 s long; Crystal four
+      points at radius 0.5 and a 0.25 s percussive envelope; a new Freeze marker takes the
+      opposite letter of the one before it.
       Hand check (2026-12-07): the panel was pushed off-screen (fixed: `.main` column
       `minmax(0, 1fr)`) and parameters showed "default" (fixed: serde flattens the kind into
       the parameter); controls now show. Preview, A/B and Apply not yet confirmed. Was: parameter editors, presets, destination, Apply, auto-preview, loop,

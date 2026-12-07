@@ -747,7 +747,10 @@ fn plan_param(
             let relative_name = format!("marktime_{brk_index}.txt");
             let contents = entries
                 .iter()
-                .map(|&(marker, t)| format!("{marker}{}", format_number(scale_number_value(*scale, t, duration_secs, pvoc, sample_rate))))
+                .map(|&(marker, t)| {
+                    let time = format_number(scale_number_value(*scale, t, duration_secs, pvoc, sample_rate));
+                    if marker == super::def::PLAIN_MARK { time } else { format!("{marker}{time}") }
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             brk_files.push((relative_name.clone(), contents));
@@ -2953,6 +2956,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             before_outfile: false,
@@ -3499,6 +3503,7 @@ mod tests {
                 flag: None,
                 automatable: false,
                 required_envelope: false,
+                curve_axis: Default::default(),
                 required_list: false,
                 list_is_time_sequence: false,
                 before_outfile: false,
@@ -3518,6 +3523,7 @@ mod tests {
                 flag: Some("-c".into()),
                 automatable: false,
                 required_envelope: false,
+                curve_axis: Default::default(),
                 required_list: false,
                 list_is_time_sequence: false,
                 before_outfile: false,
@@ -3646,6 +3652,7 @@ mod tests {
                 flag: None,
                 automatable: false,
                 required_envelope: false,
+                curve_axis: Default::default(),
                 required_list: false,
                 list_is_time_sequence: false,
                 before_outfile: false,
@@ -3665,6 +3672,7 @@ mod tests {
                 flag: None,
                 automatable: false,
                 required_envelope: false,
+                curve_axis: Default::default(),
                 required_list: false,
                 list_is_time_sequence: false,
                 before_outfile: false,
@@ -3684,6 +3692,7 @@ mod tests {
                 flag: Some("-c".into()),
                 automatable: false,
                 required_envelope: false,
+                curve_axis: Default::default(),
                 required_list: false,
                 list_is_time_sequence: false,
                 before_outfile: false,
@@ -4155,6 +4164,7 @@ mod tests {
                 flag: Some("-x".into()),
                 automatable: false,
                 required_envelope: false,
+                curve_axis: Default::default(),
                 required_list: false,
                 list_is_time_sequence: false,
             before_outfile: false,
@@ -4174,6 +4184,7 @@ mod tests {
                 flag: None,
                 automatable: false,
                 required_envelope: false,
+                curve_axis: Default::default(),
                 required_list: false,
                 list_is_time_sequence: false,
             before_outfile: false,
@@ -4408,6 +4419,7 @@ mod tests {
             flag: Some("-f".into()),
             automatable: true,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             before_outfile: false,
@@ -5023,6 +5035,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             before_outfile: false,

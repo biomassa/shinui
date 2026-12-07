@@ -2887,6 +2887,29 @@ mod tests {
         assert!(!output.results[0][0].is_empty());
     }
 
+    /// A plain time (no marker) ends a freeze: `a`, plain, `b` runs, where `a` directly
+    /// followed by `b` is refused ("Impossible time sequence").
+    #[test]
+    fn focus_freeze_with_a_plain_time_between_a_and_b_succeeds() {
+        let cdp_dir = require_cdp!();
+        let (channels, sample_rate) = mono_sine_channels();
+        let len_samples = channels[0].len();
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("focus_freeze_1").expect("focus_freeze_1 in catalog");
+        use crate::model::cdp::def::PLAIN_MARK;
+        use crate::model::cdp::ParamValue as V;
+        let values = vec![V::MarkerTimeList(vec![('a', 0.1), (PLAIN_MARK, 0.4), ('b', 0.8)])];
+        let input = crate::model::cdp::InputSpec { channels: 1, sample_rate, len_samples, ..Default::default() };
+        let planned = crate::model::cdp::plan_job(def, &values, std::slice::from_ref(&input), &crate::model::cdp::PvocSettings::default()).unwrap();
+        let (_, datafile_contents) = planned.brk_files.first().expect("a marker-time datafile");
+        assert_eq!(datafile_contents, "a0.1\n0.4\nb0.8");
+        let runner = CdpRunner::new();
+        runner.submit(Job { id: 119, cdp_dir, planned, inputs: vec![channels], input_sample_rate: sample_rate, purpose: JobPurpose::Apply });
+        let CdpEvent::Finished { result, .. } = recv_finished(&runner, Duration::from_secs(30)) else { unreachable!() };
+        let output = result.expect("focus freeze should accept a plain time between a and b");
+        assert!(!output.results[0][0].is_empty());
+    }
+
     /// Exercises `hilite band`'s bitflag-conditional rows end-to-end with several distinct
     /// bit combinations in one table — the smoke test only ever drives it with the single
     /// default row (`amp_bit` alone), which can't catch a datafile-shape bug specific to a
@@ -3862,69 +3885,18 @@ mod tests {
             if KNOWN_FIXTURE_FAILURES.contains(&def.key.as_str()) {
                 continue;
             }
-            // A `required_envelope` param has no meaningful `ParamValue::Number` default —
-            // its argv token must always be a breakpoint textfile path (see
-            // `ParamDef::required_envelope`'s doc comment) — so drive it with a 2-point line
-            // at the param's own default value, spanning this fixture's real duration (an
-            // arbitrary/mismatched duration, e.g. the placeholder `1.0` the UI's own never-
-            // opened-editor state would use, is exactly the kind of thing this smoke test
-            // exists to catch before a real user does). 3 points with a middle bump rather
-            // than a straight 2-point line — mirrors `App::open_cdp_envelope_editor`'s own
-            // starting shape (see that fn's doc comment): at least one real CDP process
-            // (`fractal wave`/`spectrum`'s Shape) hangs indefinitely on *any* straight
-            // 2-point line, so testing with one here would just as easily hang the smoke
-            // test itself.
+            // The catalog also holds Praat, Airwindows and native processes; they have their
+            // own smoke tests and planners.
+            if def.backend() != crate::model::cdp::def::Backend::Cdp {
+                continue;
+            }
+            // The values the app's process panel starts with (`engine::forms::form_for`):
+            // duration-scaled ranges, the DC-offset default, and the seeded curves, lists,
+            // tables, bands and crystal data — so this checks what a user actually gets on
+            // opening a process, not a copy of that seeding that could drift from it.
+            let doc = crate::model::io::load_wav("tests/fixtures/mono_sine.wav").unwrap();
+            let (_, values) = crate::engine::forms::form_for(def, Some(&doc), Some((0, len_samples)));
             let duration_secs = len_samples as f64 / sample_rate as f64;
-            let values: Vec<_> = def
-                .params
-                .iter()
-                .map(|p| {
-                    if p.required_envelope {
-                        let crate::model::cdp::ParamKind::Number { default, min, max, step, .. } = &p.kind else {
-                            panic!("{}: required_envelope param {:?} is not a Number kind", def.key, p.name);
-                        };
-                        let bumped = if default + step <= *max { default + step } else { default - step };
-                        crate::model::cdp::ParamValue::Breakpoints(vec![
-                            (0.0, *default),
-                            (duration_secs / 2.0, bumped.clamp(*min, *max)),
-                            (duration_secs, *default),
-                        ])
-                    } else if p.required_list {
-                        // Mirrors `App::open_cdp_list_editor`'s own never-opened seeding: a
-                        // single entry at the param's own default value — plain lists have
-                        // no known analogue of the required_envelope hang above (no reports,
-                        // no interpolation to go pathological on), so unlike the branch
-                        // above there's no reason to seed more than one entry here.
-                        let crate::model::cdp::ParamKind::Number { default, .. } = &p.kind else {
-                            panic!("{}: required_list param {:?} is not a Number kind", def.key, p.name);
-                        };
-                        crate::model::cdp::ParamValue::List(vec![*default])
-                    } else if p.range_scales_with_input_duration {
-                        // `min`/`max`/`default` are multipliers of the input duration here,
-                        // not seconds — the app scales them in `App::cdp_fields_for`, so the
-                        // harness has to do the same or it would send a raw multiplier as a
-                        // duration and test nothing real.
-                        let crate::model::cdp::ParamKind::Number { default, min, max, .. } = &p.kind
-                        else {
-                            panic!("{}: range_scales_with_input_duration param {:?} is not a Number kind", def.key, p.name);
-                        };
-                        let lo = min * duration_secs + 0.01;
-                        let hi = (max * duration_secs - 0.01).max(lo);
-                        crate::model::cdp::ParamValue::Number((default * duration_secs).clamp(lo, hi))
-                    } else if p.default_from_dc_offset {
-                        // The app pre-fills this with the negated mean of the real selection;
-                        // this fixture is a symmetric sine, so that rounds to zero and the
-                        // fallback (one `step`) is what it would actually send. Zero is the
-                        // one value `housekeep extract 4` refuses outright.
-                        let crate::model::cdp::ParamKind::Number { step, .. } = &p.kind else {
-                            panic!("{}: default_from_dc_offset param {:?} is not a Number kind", def.key, p.name);
-                        };
-                        crate::model::cdp::ParamValue::Number(*step)
-                    } else {
-                        p.kind.default_value()
-                    }
-                })
-                .collect();
             // The declared minimum, which for every non-variadic kind *is* the exact arity
             // (`ProcessDef::input_arity`). Deliberately the minimum and not more for a
             // variadic process: several of them cross-check the file count against a

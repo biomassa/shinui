@@ -9,7 +9,7 @@
 //!   (the median of the selection, per channel when a channel split says so);
 //! - a generator's sample-rate choice starts at the buffer's rate, so its result splices in.
 
-use crate::model::cdp::def::{IoKind, ParamKind, ParamValue, ProcessDef};
+use crate::model::cdp::def::{CrystalVdat, HiliteBandRow, IoKind, ParamDef, ParamKind, ParamValue, ProcessDef};
 use crate::model::document::Document;
 
 /// The definition with ranges and defaults adjusted for `doc`'s `range` (frames), and the
@@ -50,8 +50,65 @@ pub fn form_for(def: &ProcessDef, doc: Option<&Document>, range: Option<(usize, 
             }
         }
     }
-    let values = def.params.iter().map(|p| p.default_value()).collect();
+    let duration = match (doc, range) {
+        (Some(doc), Some((start, end))) if end > start => (end - start) as f64 / f64::from(doc.sample_rate.max(1)),
+        _ => 1.0,
+    };
+    let values = def.params.iter().map(|p| seeded(p, duration)).collect();
     (def, values)
+}
+
+/// A parameter's starting value. Data the catalog has no default for starts with something
+/// that runs, so the preview works at once (decided 2026-12-07): a curve-only parameter a flat
+/// curve at its default (with a one-step bump in the middle), a time list four times evenly spaced across the selection, a value
+/// list one entry at the default, a table one row of column defaults, a band list one band
+/// that raises its level, crystal data four points and a short event envelope.
+fn seeded(p: &ParamDef, duration: f64) -> ParamValue {
+    let value = p.default_value();
+    match (&p.kind, value) {
+        (ParamKind::Number { default, min, max, step, integer, .. }, ParamValue::Number(_)) if p.required_envelope => {
+            // Flat, with a one-step bump in the middle: `fractal wave`/`spectrum` hang on any
+            // straight two-point line (tui-wave's starting shape, for the same reason).
+            let v = if *integer { default.round() } else { *default };
+            // A curve with its own time (a pattern, an event, an impulse) starts 1 s long.
+            let duration = if p.curve_axis == crate::model::cdp::def::CurveAxis::Own { 1.0 } else { duration };
+            let bump = (if v + step <= *max { v + step } else { v - step }).clamp(*min, *max);
+            ParamValue::Breakpoints(vec![(0.0, v), (duration / 2.0, bump), (duration, v)])
+        }
+        (ParamKind::Number { default, min, max, integer, .. }, ParamValue::Number(_)) if p.required_list => {
+            if p.list_is_time_sequence {
+                let hi = max.min(duration);
+                ParamValue::List((1..=4).map(|k| (duration * f64::from(k) / 5.0).clamp(*min, hi)).collect())
+            } else {
+                ParamValue::List(vec![if *integer { default.round() } else { *default }])
+            }
+        }
+        (ParamKind::Table { columns, .. }, ParamValue::Table(rows)) if rows.is_empty() => {
+            ParamValue::Table(vec![columns.iter().map(|c| if c.integer { c.default.round() } else { c.default }).collect()])
+        }
+        (ParamKind::MarkerTimeList { markers, default, .. }, ParamValue::MarkerTimeList(list)) if list.is_empty() => {
+            ParamValue::MarkerTimeList(vec![(*markers.first().unwrap_or(&'a'), default.min(duration))])
+        }
+        (ParamKind::HiliteBand { lofrq, hifrq, amp1, amp2, transpose }, ParamValue::HiliteBand(rows)) if rows.is_empty() => {
+            ParamValue::HiliteBand(vec![HiliteBandRow {
+                lofrq: lofrq.default,
+                hifrq: hifrq.default,
+                amp_bit: true,
+                ramp_bit: false,
+                transpose_bit: false,
+                add_bit: false,
+                amp1: amp1.default,
+                amp2: amp2.default,
+                transpose_value: transpose.default,
+                transpose_additive: false,
+            }])
+        }
+        (ParamKind::CrystalVdat, ParamValue::CrystalVdat(c)) if c.vertices.is_empty() => ParamValue::CrystalVdat(CrystalVdat {
+            vertices: vec![[0.5, 0.0, 0.0], [-0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, -0.5, 0.5]],
+            envelope: vec![(0.0, 0.0), (0.02, 1.0), (0.25, 0.0)],
+        }),
+        (_, value) => value,
+    }
 }
 
 /// The median sample of the range (one channel, or all), as tui-wave measures DC offset.
@@ -89,5 +146,59 @@ mod tests {
         let ParamKind::Number { min: m0, max: x0, .. } = def.params[i].kind else { panic!() };
         assert!((min - (m0 * 2.0 + 0.01)).abs() < 1e-9 && (max - (x0 * 2.0 - 0.01).max(min)).abs() < 1e-9);
         assert!(matches!(values[i], ParamValue::Number(v) if v >= min && v <= max));
+    }
+
+    #[test]
+    fn data_without_a_catalog_default_starts_with_something_that_runs() {
+        let cat = CdpCatalog::load(None).0;
+        let doc = Document { channels: vec![vec![0.0f32; 96_000]].into(), sample_rate: 48_000, ..Document::default() };
+        let mut seen = 0;
+        for def in &cat.processes {
+            let (_, values) = form_for(def, Some(&doc), Some((0, 96_000)));
+            for (p, v) in def.params.iter().zip(&values) {
+                match v {
+                    ParamValue::Breakpoints(b) if p.required_envelope => {
+                        assert_eq!(b.len(), 3);
+                        let own = p.curve_axis == crate::model::cdp::def::CurveAxis::Own;
+                        assert_eq!(b[2].0, if own { 1.0 } else { 2.0 });
+                        seen += 1;
+                    }
+                    ParamValue::List(l) if p.required_list => {
+                        assert!(!l.is_empty());
+                        if p.list_is_time_sequence {
+                            assert!(l.windows(2).all(|w| w[1] > w[0]) && *l.last().unwrap() < 2.0, "{}: {l:?}", def.title);
+                        }
+                        seen += 1;
+                    }
+                    ParamValue::Table(t) => assert!(!t.is_empty(), "{}", def.title),
+                    ParamValue::MarkerTimeList(m) => assert!(!m.is_empty()),
+                    ParamValue::HiliteBand(h) => assert!(!h.is_empty()),
+                    ParamValue::CrystalVdat(c) => assert!(c.validate().is_ok(), "{:?}", c.validate()),
+                    ParamValue::Number(_) => assert!(!p.required_envelope && !p.required_list, "{} :: {}", def.title, p.name),
+                    _ => {}
+                }
+            }
+        }
+        assert!(seen >= 60, "{seen}");
+    }
+
+    #[test]
+    fn curve_axis_is_only_set_on_curve_only_params() {
+        use crate::model::cdp::def::CurveAxis;
+        let cat = CdpCatalog::load(None).0;
+        let (mut own, mut pitch) = (0, 0);
+        for def in &cat.processes {
+            for p in &def.params {
+                match p.curve_axis {
+                    CurveAxis::Selection => {}
+                    CurveAxis::Own => own += 1,
+                    CurveAxis::PitchTrack => pitch += 1,
+                }
+                if p.curve_axis != CurveAxis::Selection {
+                    assert!(p.required_envelope, "{} :: {}", def.key, p.name);
+                }
+            }
+        }
+        assert_eq!((own, pitch), (12, 27));
     }
 }

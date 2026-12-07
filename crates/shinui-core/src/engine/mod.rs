@@ -9,6 +9,7 @@ pub mod buffers;
 pub mod cache;
 pub mod exec;
 pub mod forms;
+pub mod pitch;
 pub mod graph;
 pub mod messages;
 pub mod pool;

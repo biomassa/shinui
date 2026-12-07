@@ -603,6 +603,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             before_outfile: false,

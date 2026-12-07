@@ -177,6 +177,20 @@ pub enum OutputChannels {
     Fixed { count: usize },
 }
 
+/// A `MarkerTimeList` entry with no marker: written as the bare time. A space rather than an
+/// `Option<char>` because TOML presets can't hold a missing value inside a tuple.
+pub const PLAIN_MARK: char = ' ';
+
+/// See `ParamDef::curve_axis`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CurveAxis {
+    #[default]
+    Selection,
+    Own,
+    PitchTrack,
+}
+
 /// How a `Number` parameter's raw slider value (0-100 for percentage-based scales) maps to
 /// the value actually passed on the CDP command line. Resolved at pipeline-planning time,
 /// except `PercentOfAnaWindowCount` — CDP recalculates the true analysis window length from
@@ -307,6 +321,9 @@ pub enum ParamValue {
     /// time flag." Genuinely a different shape from `Table` (which always writes
     /// whitespace-separated columns), so it gets its own variant rather than a special case
     /// bolted onto that one.
+    /// Each entry's marker and time. [`PLAIN_MARK`] is a time with no marker: for `focus
+    /// freeze` it ends or starts a freeze set up by a marked time (an `a` directly followed by
+    /// a `b` is "Impossible time sequence"; `a0.1`, `0.4`, `b1.2` is valid).
     MarkerTimeList(Vec<(char, f64)>),
     /// `hilite band`'s bitflag-conditional per-row shape (CDP-Ext-Plan.md Tier 1b) — see
     /// `HiliteBandRow`'s own doc comment for the row shape.
@@ -798,6 +815,12 @@ pub struct ParamDef {
     /// key is a no-op for it (`App::handle_cdp_envelope_key`).
     #[serde(default)]
     pub required_envelope: bool,
+    /// What a curve's time axis means, for the editor (only set on `required_envelope`
+    /// params): the selection (default), its own time (a pattern, one event or one impulse,
+    /// whose last point sets the length), or the sound's pitch track (seeded by pitch
+    /// extraction, since CDP wants the real detected pitch).
+    #[serde(default)]
+    pub curve_axis: CurveAxis,
     /// True for a parameter whose CDP argument syntax is *always* a plain ordered-list
     /// datafile (one number per line, no time axis) — never a bare constant. Covers two
     /// real shapes that happen to share one file format: a list of *times* (e.g. `grain
@@ -1693,6 +1716,7 @@ mod tests {
             flag: None,
             automatable: true,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             range_scales_with_input_duration: false,
@@ -1765,6 +1789,7 @@ mod tests {
             flag: Some("-x".into()),
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             range_scales_with_input_duration: false,
@@ -1784,6 +1809,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             range_scales_with_input_duration: false,
@@ -1852,6 +1878,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             range_scales_with_input_duration: false,
@@ -1951,6 +1978,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             range_scales_with_input_duration: false,
@@ -2031,6 +2059,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             range_scales_with_input_duration: false,
@@ -2096,6 +2125,7 @@ mod tests {
             flag: None,
             automatable: false,
             required_envelope: false,
+            curve_axis: Default::default(),
             required_list: false,
             list_is_time_sequence: false,
             range_scales_with_input_duration: false,

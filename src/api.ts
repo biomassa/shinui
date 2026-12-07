@@ -121,6 +121,9 @@ export const onEngineEvent = (handler: (e: EngineEvent) => void): Promise<Unlist
 export const invokeGroups = () => invoke<{ backend: string; groups: string[] }[]>("process_groups");
 export const recentProcesses = () => invoke<string[]>("recent_processes");
 export const recordRecent = (key: string) => invoke<void>("record_recent", { key });
+/** The selection's pitch track for a pitch-track curve: (seconds, Hz) pairs. */
+export const detectPitch = (key: string, buffer: BufferId, min: number, max: number) =>
+  invoke<[number, number][]>("detect_pitch", { key, buffer, min, max });
 export const processForm = (key: string, buffer: BufferId | null) =>
   invoke<{ def: ProcessDef; values: ParamValue[] } | null>("process_form", { key, buffer });
 
