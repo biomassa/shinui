@@ -96,6 +96,14 @@ fn declares_a_channel_count(title: &str) -> bool {
     })
 }
 
+/// The name of a result opened as a new buffer: "<source> – <process>", or the process title
+/// for a process that reads no buffer (decided 2026-12-07).
+pub fn result_name(lookup: &dyn ProcessLookup, source_stem: &str, req: &ApplyRequest) -> String {
+    let title = lookup.process(&req.key).map_or_else(|| req.key.clone(), |d| d.title.clone());
+    let reads_audio = lookup.process(&req.key).is_some_and(|d| !matches!(d.input, IoKind::None | IoKind::Photo));
+    if reads_audio && !source_stem.is_empty() { format!("{source_stem} \u{2013} {title}") } else { title }
+}
+
 /// The range an apply runs over (tui-wave's `cdp_process_range`).
 pub fn process_range(store: &BufferStore, buffer: BufferId, def: &ProcessDef, snap: bool) -> Option<(usize, usize)> {
     let doc = store.get(buffer)?.doc();
@@ -212,7 +220,9 @@ impl Engine {
             build_apply(self.catalog(), &store, &req)?
         };
         let purpose = if req.preview { JobPurpose::Preview } else { JobPurpose::Apply };
-        self.render(RenderRequest { graph, targets, purpose, label: req.job_label, splice }).map_err(ApplyError::Render)
+        let stem = req.buffer.and_then(|b| self.buffers().get(b).map(|b| b.stem())).unwrap_or_default();
+        let result_name = result_name(self.catalog(), &stem, &req);
+        self.render(RenderRequest { graph, targets, purpose, label: req.job_label, splice, result_name }).map_err(ApplyError::Render)
     }
 }
 

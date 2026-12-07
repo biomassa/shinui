@@ -80,6 +80,8 @@ pub struct RenderRequest {
     /// Shown in the jobs list. Chosen by the caller (user-visible text).
     pub label: String,
     pub splice: SpliceInfo,
+    /// The name given to a result opened as a new buffer (several results: numbered " 1", " 2"…).
+    pub result_name: String,
 }
 
 #[derive(Debug)]
@@ -160,6 +162,7 @@ struct InputSnapshot {
 }
 
 struct Render {
+    result_name: String,
     /// Set for an apply that splices into this buffer: applies on one buffer run one at a time.
     apply_buffer: Option<BufferId>,
     graph: Graph,
@@ -181,6 +184,7 @@ struct Run {
 }
 
 struct PendingResult {
+    name: String,
     job: JobId,
     value: AudioValue,
     bits_per_sample: u16,
@@ -351,8 +355,13 @@ fn start_apply(sh: &Shared, job: JobId, buffer: BufferId, req: ApplyRequest, ann
         let store = sh.buffers.lock().unwrap();
         build_apply(sh.catalog.as_ref(), &store, &req)?
     };
-    let request = RenderRequest { graph, targets, purpose: JobPurpose::Apply, label: req.job_label, splice };
+    let result_name = crate::engine::apply::result_name(sh.catalog.as_ref(), &store_names(sh, &req), &req);
+    let request = RenderRequest { graph, targets, purpose: JobPurpose::Apply, label: req.job_label, splice, result_name };
     render_in(sh, job, request, Some(buffer), announced).map_err(ApplyError::Render)
+}
+
+fn store_names(sh: &Shared, req: &ApplyRequest) -> String {
+    req.buffer.and_then(|b| sh.buffers.lock().unwrap().get(b).map(|b| b.stem())).unwrap_or_default()
 }
 
 /// The buffer's running apply has ended: let the next one start.
@@ -480,6 +489,7 @@ fn render_in(sh: &Shared, job: JobId, req: RenderRequest, apply_buffer: Option<B
         sched.renders.insert(
             job,
             Render {
+                result_name: req.result_name,
                 apply_buffer,
                 graph: req.graph,
                 purpose: req.purpose,
@@ -528,7 +538,10 @@ impl Engine {
         let p = sh.sched.lock().unwrap().pending.remove(&pending)?;
         match decision {
             Decision::Discard => None,
-            Decision::OpenAsNewBuffer => Some(open_buffer(sh, &p.value, p.bits_per_sample, p.job)),
+            Decision::OpenAsNewBuffer => {
+                let _ = p.job;
+                Some(open_buffer(sh, &p.value, p.bits_per_sample, &p.name))
+            }
         }
     }
 }
@@ -815,11 +828,13 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
         _ => return,
     };
     let bits = render.snapshots.values().next().map_or(32, |s| s.bits_per_sample);
+    let name = render.result_name.clone();
     let delivery = match (dest, value) {
-        (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, job)] },
-        (OutputDest::NewBuffer, Value::AudioSet(items)) => {
-            Delivery::NewBuffers { node: out_node, buffers: items.iter().map(|a| open_buffer(sh, a, bits, job)).collect() }
-        }
+        (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name)] },
+        (OutputDest::NewBuffer, Value::AudioSet(items)) => Delivery::NewBuffers {
+            node: out_node,
+            buffers: items.iter().enumerate().map(|(i, a)| open_buffer(sh, a, bits, &format!("{name} {}", i + 1))).collect(),
+        },
         (OutputDest::File(path), Value::Audio(a)) => match write_file(&path, &a) {
             Ok(()) => Delivery::File { node: out_node, path },
             Err(message) => Delivery::FileFailed { node: out_node, path, message },
@@ -850,7 +865,7 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
                 Err(reason) => {
                     sched.next_pending += 1;
                     let pending = PendingId(sched.next_pending);
-                    sched.pending.insert(pending, PendingResult { job, value: a, bits_per_sample: bits });
+                    sched.pending.insert(pending, PendingResult { name: name.clone(), job, value: a, bits_per_sample: bits });
                     let _ = sh.events.send(EngineEvent::NeedsDecision { job, pending, buffer, reason });
                     Delivery::Pending { node: out_node, pending }
                 }
@@ -883,7 +898,7 @@ fn splice_snapshot(render: &Render, out_node: NodeId, buffer: BufferId) -> Optio
     None
 }
 
-fn open_buffer(sh: &Shared, a: &AudioValue, bits_per_sample: u16, _job: JobId) -> BufferId {
+fn open_buffer(sh: &Shared, a: &AudioValue, bits_per_sample: u16, name: &str) -> BufferId {
     let doc = Document {
         channels: a.channels.as_ref().clone().into(),
         sample_rate: a.sample_rate,
@@ -891,7 +906,14 @@ fn open_buffer(sh: &Shared, a: &AudioValue, bits_per_sample: u16, _job: JobId) -
         dirty: true,
         ..Document::default()
     };
-    let id = sh.buffers.lock().unwrap().insert(doc);
+    let id = {
+        let mut store = sh.buffers.lock().unwrap();
+        let id = store.insert(doc);
+        if let Some(b) = store.get_mut(id) {
+            b.set_name(name);
+        }
+        id
+    };
     let _ = sh.events.send(EngineEvent::BufferOpened { buffer: id });
     id
 }

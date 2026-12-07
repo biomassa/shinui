@@ -269,12 +269,17 @@ fn generators_and_glob_outputs_open_new_buffers() {
     let ev = until_done(&engine, job);
     let Delivery::NewBuffers { buffers, .. } = &delivered(&ev)[0] else { panic!("{ev:?}") };
     assert_eq!(engine.buffers().get(buffers[0]).unwrap().doc().sample_rate, 22_050);
+    let generator_title = catalog().process(GENERATOR).unwrap().title.clone();
+    assert_eq!(engine.buffers().get(buffers[0]).unwrap().display_name(), generator_title, "a generator's result is named after the process");
 
     let b = open(&engine, vec![0.5; 8]);
+    engine.buffers().get_mut(b).unwrap().set_name("take");
     let job = engine.apply_process(apply(Some(b), GLOB, vec![ParamValue::Number(1.0)], false)).unwrap();
     let ev = until_done(&engine, job);
     let Delivery::NewBuffers { buffers, .. } = &delivered(&ev)[0] else { panic!("{ev:?}") };
     assert_eq!(buffers.len(), 3, "one buffer per result");
+    let glob_title = catalog().process(GLOB).unwrap().title.clone();
+    assert_eq!(engine.buffers().get(buffers[1]).unwrap().display_name(), format!("take \u{2013} {glob_title} 2"), "<source> – <process>, numbered");
     assert_eq!(engine.buffers().get(b).unwrap().generation(), 0, "the source is untouched");
 }
 
@@ -291,7 +296,7 @@ fn a_graph_with_an_unrelated_broken_branch_still_renders() {
     g.connect(PortRef { node: p, port: 0 }, PortRef { node: o, port: 0 }, cat.as_ref()).unwrap();
     g.add(NodeKind::Process(ProcessNode { key: WAV.into(), values: vec![], seed: None, inlets: None, files: NodeFiles::default() })); // unconnected
     let job = engine
-        .render(RenderRequest { graph: g, targets: vec![o], purpose: JobPurpose::Apply, label: String::new(), splice: SpliceInfo { label: String::new(), tolerance: 0 } })
+        .render(RenderRequest { graph: g, targets: vec![o], purpose: JobPurpose::Apply, label: String::new(), splice: SpliceInfo { label: String::new(), tolerance: 0 }, result_name: "result".into() })
         .unwrap();
     assert!(matches!(delivered(&until_done(&engine, job))[0], Delivery::NewBuffers { .. }));
 }

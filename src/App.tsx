@@ -1,10 +1,12 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { message, open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Pause, Play, Square } from "lucide-solid";
+import { FolderOpen, Pause, Play, Redo2, Square, Undo2 } from "lucide-solid";
 import * as api from "./api";
-import type { FileInfo } from "./api";
+import type { BufferId, BufferInfo } from "./api";
+import Files from "./Files";
 import { hms, niceStep, rulerLabel } from "./format";
 import { C, ROLE } from "./theme";
 
@@ -20,9 +22,14 @@ const DB_MARKS: [number, string][] = [
 
 type PlayState = "stopped" | "playing" | "paused";
 interface Sel { start: number; end: number }
+/** What the editor remembers per buffer while another one is shown. */
+interface ViewState { viewStart: number; fpp: number; cursor: number; selection: Sel | null; laneScroll: number }
 
 export default function App() {
-  const [file, setFile] = createSignal<FileInfo | null>(null);
+  const [buffers, setBuffers] = createSignal<BufferInfo[]>([]);
+  const [active, setActive] = createSignal<BufferId | null>(null);
+  const file = createMemo(() => buffers().find((b) => b.buffer === active()) ?? null);
+  const views = new Map<BufferId, ViewState>();
   const [viewStart, setViewStart] = createSignal(0); // frames, fractional
   const [fpp, setFpp] = createSignal(1); // frames per CSS pixel
   const [cursor, setCursor] = createSignal(0);
@@ -74,24 +81,90 @@ export default function App() {
   // ---- opening ------------------------------------------------------------------------------
 
   async function openPath(path: string) {
-    await stop();
     try {
       const info = await api.openFile(path);
-      // One buffer is shown at a time until the Files sidebar exists (M1 step 9), so opening a
-      // file still replaces the current one, as before.
-      const previous = file();
-      setFile(info);
-      if (previous) void api.closeBuffer(previous.buffer);
-      setCursor(0);
-      setSelection(null);
-      setLaneScroll(0);
-      setFpp(info.frames / waveW());
-      clampView(0, info.frames / waveW());
+      setBuffers((list) => [...list, info]);
+      await switchTo(info.buffer);
     } catch (err) {
       const name = path.split(/[\\/]/).pop() ?? path;
       await message(`${name}: ${err}`, { title: "Can't open file", kind: "error" });
     }
   }
+
+  // ---- buffers ------------------------------------------------------------------------------
+
+  /** Shows `id`, keeping the view (zoom, scroll, cursor, selection) of the one it replaces. */
+  async function switchTo(id: BufferId) {
+    if (id === active()) return;
+    await stop();
+    const current = active();
+    if (current !== null) {
+      views.set(current, { viewStart: viewStart(), fpp: fpp(), cursor: cursor(), selection: selection(), laneScroll: laneScroll() });
+    }
+    setActive(id);
+    const info = file();
+    if (!info) return;
+    const v = views.get(id);
+    setCursor(v?.cursor ?? 0);
+    setSelection(v?.selection ?? null);
+    setLaneScroll(v?.laneScroll ?? 0);
+    if (v) clampView(v.viewStart, v.fpp);
+    else clampView(0, info.frames / waveW());
+  }
+
+  /** Replaces one buffer's info (after an edit, undo, redo). */
+  function updateInfo(info: BufferInfo) {
+    setBuffers((list) => list.map((b) => (b.buffer === info.buffer ? info : b)));
+  }
+
+  async function refresh(id: BufferId) {
+    try {
+      updateInfo(await api.bufferInfo(id));
+    } catch {
+      // Closed meanwhile.
+    }
+  }
+
+  async function closeBuffer(id: BufferId) {
+    const info = buffers().find((b) => b.buffer === id);
+    if (!info) return;
+    if (info.dirty) {
+      const ok = await ask(`${info.name} has unsaved changes.`, {
+        title: `Close ${info.name}?`,
+        kind: "warning",
+        okLabel: "Close anyway",
+        cancelLabel: "Cancel",
+      });
+      if (!ok) return;
+    }
+    if (id === active()) await stop();
+    const list = buffers();
+    const i = list.findIndex((b) => b.buffer === id);
+    await api.closeBuffer(id);
+    views.delete(id);
+    const rest = list.filter((b) => b.buffer !== id);
+    setBuffers(rest);
+    if (id === active()) {
+      const next = rest[Math.min(i, rest.length - 1)];
+      setActive(null);
+      if (next) await switchTo(next.buffer);
+    }
+  }
+
+  async function stepHistory(redo: boolean) {
+    const f = file();
+    if (!f || (redo ? !f.canRedo : !f.canUndo)) return;
+    await stop();
+    updateInfo(await (redo ? api.redo(f.buffer) : api.undo(f.buffer)));
+    clampView(viewStart(), fpp());
+  }
+
+  // The engine's selection follows the editor's, so an apply processes what is selected.
+  createEffect(() => {
+    const f = file();
+    const sel = selection();
+    if (f) void api.setSelection(f.buffer, cursor(), sel?.start ?? null, sel?.end ?? null);
+  });
 
   async function openDialog() {
     const picked = await open({
@@ -187,9 +260,21 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "o") {
         e.preventDefault();
         void openDialog();
+      } else if (mod && key === "z") {
+        e.preventDefault();
+        void stepHistory(e.shiftKey);
+      } else if (mod && key === "y") {
+        e.preventDefault();
+        void stepHistory(true);
+      } else if (mod && key === "w") {
+        e.preventDefault();
+        const id = active();
+        if (id !== null) void closeBuffer(id);
       } else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         void playOrStop();
@@ -200,6 +285,21 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     onCleanup(() => window.removeEventListener("keydown", onKey));
+
+    // A process result opened as a buffer is shown at once (decided 2026-12-07); a buffer the
+    // engine changed (a splice) is redrawn.
+    let unlistenEngine: (() => void) | undefined;
+    void api
+      .onEngineEvent(async (ev) => {
+        if (ev.kind === "bufferOpened") {
+          setBuffers(await api.listBuffers());
+          await switchTo(ev.buffer);
+        } else if (ev.kind === "bufferChanged") {
+          await refresh(ev.buffer);
+        }
+      })
+      .then((u) => (unlistenEngine = u));
+    onCleanup(() => unlistenEngine?.());
 
     let unlisten: (() => void) | undefined;
     void getCurrentWebview()
@@ -603,6 +703,13 @@ export default function App() {
           <FolderOpen size={16} /> <span>Open</span>
         </button>
         <div class="sep" />
+        <button title="Undo (Ctrl+Z)" disabled={!file()?.canUndo} onClick={() => void stepHistory(false)}>
+          <Undo2 size={16} /> <span>Undo</span>
+        </button>
+        <button title="Redo (Ctrl+Shift+Z)" disabled={!file()?.canRedo} onClick={() => void stepHistory(true)}>
+          <Redo2 size={16} /> <span>Redo</span>
+        </button>
+        <div class="sep" />
         <button title="Play (Space)" disabled={!canPlay() || isPlaying()}
           onClick={() => void (playState() === "paused" ? togglePause() : start())}>
           <Play size={16} /> <span>Play</span>
@@ -616,6 +723,9 @@ export default function App() {
         </button>
       </header>
 
+      <div class="body">
+      <Files buffers={buffers()} active={active()} onSelect={(id) => void switchTo(id)} onClose={(id) => void closeBuffer(id)} />
+      <div class="main">
       <div class="overview" onMouseDown={onOverviewDown}>
         <canvas ref={overviewCanvas} />
       </div>
@@ -632,6 +742,8 @@ export default function App() {
         <Show when={!file()}>
           <div class="empty">Drop an audio file here, or press Ctrl+O</div>
         </Show>
+      </div>
+      </div>
       </div>
 
       <footer class="status">

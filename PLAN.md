@@ -152,7 +152,19 @@ rules), never the design for the UI or the API.
       (`native::mix_automated`). This fixed a tui-wave gap: gains were declared automatable but
       read as numbers, so a curve fell back to the default. Automation per node (projected onto
       the node's own input duration) was already done in step 7. Leg names are placeholders for M3
-- [ ] Tauri commands + events; frontend Files sidebar, jobs list, undo/redo keys
+- [~] Step 9: engine in the app, Files sidebar, buffer switching, undo/redo. Decided 2026-12-07:
+  - the jobs list and the decision prompt move to M2, with the process panel that can trigger them;
+  - sidebar text as in the mockup ('FILES', 'N open', '48 kHz · 24-bit · 2 ch · 3:12', an orange
+    dot with tooltip 'Unsaved changes', '· not saved'), to be refined after seeing it;
+  - a result buffer is named '<source> – <process>' (generators: the process name);
+  - closing: × on the hovered row and Ctrl+W, asking if unsaved (close anyway or cancel until
+    Save exists)
+  - Built: `src-tauri` runs on the core `Engine` (open, list, close, undo/redo, selection sync,
+    peaks/samples/playback per buffer, engine events forwarded); `src/Files.tsx` sidebar; buffer
+    switching keeps each buffer's zoom/scroll/cursor/selection; Undo/Redo toolbar buttons and
+    Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; Ctrl+W. Builds and tests pass. **Hand check by the user
+    pending.** Close-dialog wording is mine: title "Close <name>?", text "<name> has unsaved
+    changes.", buttons "Close anyway" / "Cancel"; review it
 - [ ] Tests: core executor tests without Tauri; a smoke test per backend
 
 ### M1½. Rendering performance test (before M2; user, 2026-12-07)
@@ -286,3 +298,6 @@ licensing FAQ confirm it before a public release.
 - M1 step 9: user-facing text in the jobs list, the stale-result prompt, and the Files sidebar
   (mockups show placeholders).
 - M3: patch file extension and name; node visual design (judged hands-on).
+- M2: some praatAudioTools scripts call `Play` themselves during a run (heard in the smoke
+  test). Should shinui silence script playback during renders and previews, so only shinui's
+  own transport makes sound?

@@ -37,6 +37,10 @@ impl History {
         !self.undo_stack.is_empty()
     }
 
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+
     /// Runs `cmd` and keeps it for undo. Returns `false` when it changed nothing
     /// (`Command::is_noop`), in which case it is not kept.
     pub fn apply(&mut self, mut cmd: Box<dyn Command>, doc: &mut Document) -> bool {

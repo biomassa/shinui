@@ -37,6 +37,8 @@ pub struct Buffer {
     /// The min/max pyramid per source channel, rebuilt with every sample change, so whoever
     /// reads the samples under the store's lock also reads a matching pyramid.
     caches: Vec<WaveformCache>,
+    /// The name shown for a buffer with no file yet (a process result).
+    name: Option<String>,
 }
 
 impl Buffer {
@@ -46,6 +48,28 @@ impl Buffer {
 
     pub fn doc(&self) -> &Document {
         &self.doc
+    }
+
+    /// The name to show: the file's name if it has one, else the name it was given.
+    pub fn display_name(&self) -> String {
+        match (&self.doc.path, &self.name) {
+            (Some(p), _) => p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned()),
+            (None, Some(n)) => n.clone(),
+            (None, None) => String::new(),
+        }
+    }
+
+    /// The name without a file extension (for naming results after their source).
+    pub fn stem(&self) -> String {
+        match (&self.doc.path, &self.name) {
+            (Some(p), _) => p.file_stem().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned()),
+            (None, Some(n)) => n.clone(),
+            (None, None) => String::new(),
+        }
+    }
+
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = Some(name.into());
     }
 
     /// Counts sample changes; see the module documentation.
@@ -133,7 +157,7 @@ impl BufferStore {
         self.next_id += 1;
         let id = BufferId(self.next_id);
         let caches = WaveformCache::build_all(&doc.channels[..]);
-        self.buffers.push(Buffer { id, doc, history, generation: 0, caches });
+        self.buffers.push(Buffer { id, doc, history, generation: 0, caches, name: None });
         id
     }
 

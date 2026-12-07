@@ -29,3 +29,12 @@ export function niceStep(min: number): number {
 function pad(n: number, w: number): string {
   return String(n).padStart(w, "0");
 }
+
+/** A length for the Files sidebar: m:ss, or h:mm:ss from an hour up. */
+export function duration(frames: number, rate: number): string {
+  const total = Math.round(frames / rate);
+  const s = total % 60;
+  const m = Math.floor(total / 60) % 60;
+  const h = Math.floor(total / 3600);
+  return h > 0 ? `${h}:${pad(m, 2)}:${pad(s, 2)}` : `${m}:${pad(s, 2)}`;
+}
