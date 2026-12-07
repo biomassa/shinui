@@ -17,13 +17,22 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use shinui_core::audio::engine::AudioEngine;
 use shinui_core::config::Config;
 use shinui_core::engine::cache::{DEFAULT_DISK_LIMIT, DEFAULT_MEMORY_LIMIT};
 use shinui_core::engine::exec::{program_identities, ExecConfig, RealExecutor};
 use shinui_core::engine::pool::default_slots;
+use shinui_core::engine::apply::{forces_new_buffer, ApplyDest, ApplyRequest};
+use shinui_core::engine::cache::CacheKey;
+use shinui_core::engine::graph::{InputSource, ProcessLookup};
+use shinui_core::engine::messages::{describe, describe_apply};
+use shinui_core::engine::pool::JobId;
+use shinui_core::engine::scheduler::{Decision, DecisionReason, Delivery, PendingId};
 use shinui_core::engine::{Buffer, BufferId, Engine, EngineConfig, EngineEvent};
+use shinui_core::model::cdp::def::{Backend, IoKind, ParamValue, ProcessDef};
+use shinui_core::model::cdp::envelope_bank::EnvelopeBank;
+use shinui_core::model::cdp::pipeline::PvocSettings;
 use shinui_core::model::cdp::CdpCatalog;
 use shinui_core::model::history::History;
 use shinui_core::model::selection::Selection;
@@ -35,6 +44,8 @@ struct AppState {
     /// Playback engines, one per buffer that has been played. `None` when no output device is
     /// available: viewing must still work.
     players: Mutex<HashMap<BufferId, Option<AudioEngine>>>,
+    /// The preview player: one cached result at a time, looped.
+    preview: Mutex<Option<(CacheKey, AudioEngine)>>,
     config: Config,
 }
 
@@ -85,7 +96,7 @@ struct Transport {
     position: usize,
 }
 
-/// Buffer events for the webview. Job events are added with the jobs list (M2).
+/// Engine events for the webview.
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum UiEvent {
@@ -93,6 +104,332 @@ enum UiEvent {
     BufferOpened { buffer: BufferId },
     #[serde(rename_all = "camelCase")]
     BufferChanged { buffer: BufferId, generation: u64 },
+    #[serde(rename_all = "camelCase")]
+    JobQueued { job: u64, label: String, preview: bool },
+    #[serde(rename_all = "camelCase")]
+    NodeStarted { job: u64, node: u32 },
+    #[serde(rename_all = "camelCase")]
+    NodeProgress { job: u64, node: u32, label: String, fraction: Option<f32> },
+    #[serde(rename_all = "camelCase")]
+    NodeOverdue { job: u64, node: u32, seconds: u64 },
+    #[serde(rename_all = "camelCase")]
+    NodeDone { job: u64, node: u32, from_cache: bool, notices: Vec<String>, has_picture: bool },
+    #[serde(rename_all = "camelCase")]
+    JobFinished { job: u64, delivered: Vec<UiDelivery> },
+    #[serde(rename_all = "camelCase")]
+    JobFailed { job: u64, node: u32, reason: String, details: Vec<String>, cancelled: bool },
+    #[serde(rename_all = "camelCase")]
+    JobCancelled { job: u64 },
+    #[serde(rename_all = "camelCase")]
+    NeedsDecision { job: u64, pending: u64, buffer: BufferId, reason: UiReason },
+    #[serde(rename_all = "camelCase")]
+    JobRefused { job: u64, reason: String },
+}
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum UiReason {
+    BufferChanged,
+    BufferClosed,
+    #[serde(rename_all = "camelCase")]
+    SampleRateDiffers { result: u32, buffer: u32 },
+}
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum UiDelivery {
+    Spliced { buffer: BufferId },
+    NewBuffers { buffers: Vec<BufferId> },
+    File { path: String },
+    Files { paths: Vec<String> },
+    FileFailed { path: String, message: String },
+    Pending { pending: u64 },
+    /// The result is in the cache under `key` (hex); play it with `play_result`.
+    Preview { key: Option<String> },
+}
+
+fn ui_event(ev: EngineEvent) -> Option<UiEvent> {
+    use shinui_core::engine::value::Notice;
+    Some(match ev {
+        EngineEvent::BufferOpened { buffer } => UiEvent::BufferOpened { buffer },
+        EngineEvent::BufferChanged { buffer, generation } => UiEvent::BufferChanged { buffer, generation },
+        EngineEvent::JobQueued { job, label, purpose } => {
+            UiEvent::JobQueued { job: job.0, label, preview: purpose == shinui_core::cdp::JobPurpose::Preview }
+        }
+        EngineEvent::NodeStarted { job, node } => UiEvent::NodeStarted { job: job.0, node: node.0 },
+        EngineEvent::NodeProgress { job, node, label, fraction } => UiEvent::NodeProgress { job: job.0, node: node.0, label, fraction },
+        EngineEvent::NodeOverdue { job, node, seconds } => UiEvent::NodeOverdue { job: job.0, node: node.0, seconds },
+        EngineEvent::NodeDone { job, node, from_cache, side } => UiEvent::NodeDone {
+            job: job.0,
+            node: node.0,
+            from_cache,
+            notices: side
+                .notices
+                .iter()
+                .map(|n| match n {
+                    Notice::ClipHeadroom { db } => format!("clipHeadroom:{db}"),
+                    Notice::LanePadded { frames } => format!("lanePadded:{frames}"),
+                })
+                .collect(),
+            has_picture: side.picture_png.is_some(),
+        },
+        EngineEvent::JobFinished { job, delivered } => UiEvent::JobFinished {
+            job: job.0,
+            delivered: delivered
+                .into_iter()
+                .map(|d| match d {
+                    Delivery::Spliced { buffer, .. } => UiDelivery::Spliced { buffer },
+                    Delivery::NewBuffers { buffers, .. } => UiDelivery::NewBuffers { buffers },
+                    Delivery::File { path, .. } => UiDelivery::File { path: path.display().to_string() },
+                    Delivery::Files { paths, .. } => UiDelivery::Files { paths: paths.iter().map(|p| p.display().to_string()).collect() },
+                    Delivery::FileFailed { path, message, .. } => UiDelivery::FileFailed { path: path.display().to_string(), message },
+                    Delivery::Pending { pending, .. } => UiDelivery::Pending { pending: pending.0 },
+                    Delivery::Preview { key, .. } => UiDelivery::Preview { key: key.map(|k| k.to_string()) },
+                })
+                .collect(),
+        },
+        EngineEvent::JobFailed { job, node, error } => {
+            let (reason, details) = describe(&error);
+            let cancelled = matches!(*error, shinui_core::engine::exec::NodeError::Cancelled);
+            UiEvent::JobFailed { job: job.0, node: node.0, reason, details, cancelled }
+        }
+        EngineEvent::JobCancelled { job } => UiEvent::JobCancelled { job: job.0 },
+        EngineEvent::NeedsDecision { job, pending, buffer, reason } => UiEvent::NeedsDecision {
+            job: job.0,
+            pending: pending.0,
+            buffer,
+            reason: match reason {
+                DecisionReason::BufferChanged => UiReason::BufferChanged,
+                DecisionReason::BufferClosed => UiReason::BufferClosed,
+                DecisionReason::SampleRateDiffers { result, buffer } => UiReason::SampleRateDiffers { result, buffer },
+            },
+        },
+        EngineEvent::JobRefused { job, error } => UiEvent::JobRefused { job: job.0, reason: describe_apply(&error, "") },
+    })
+}
+
+/// One entry of the process browser.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProcessSummary {
+    key: String,
+    title: String,
+    backend: &'static str,
+    /// The tool's own group (CDP's Blur, Praat's Spectral, Airwindows' Reverb, …).
+    group: Option<String>,
+    short_description: String,
+    input: IoKind,
+    /// Its result always opens as a new buffer.
+    new_buffer: bool,
+    /// Mixer/Crossfade: only usable in the node window.
+    combiner: bool,
+}
+
+fn backend_name(b: Backend) -> &'static str {
+    match b {
+        Backend::Cdp => "cdp",
+        Backend::Praat => "praat",
+        Backend::Airwindows => "airwindows",
+        Backend::Native => "native",
+    }
+}
+
+#[tauri::command]
+fn list_processes(state: tauri::State<'_, AppState>) -> Vec<ProcessSummary> {
+    state
+        .engine
+        .catalog()
+        .processes
+        .iter()
+        .map(|d| ProcessSummary {
+            key: d.key.clone(),
+            title: d.title.clone(),
+            backend: backend_name(d.backend()),
+            group: shinui_core::model::cdp::cdp_group(d).map(|g| g.name.to_string()),
+            short_description: d.short_description.clone(),
+            input: d.input,
+            new_buffer: forces_new_buffer(d),
+            combiner: d.backend() == Backend::Native,
+        })
+        .collect()
+}
+
+/// The browser's tree order: each backend's groups as that tool lists them (CDP: time-domain
+/// groups, then spectral ones).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackendGroups {
+    backend: &'static str,
+    groups: Vec<String>,
+}
+
+#[tauri::command]
+fn process_groups() -> Vec<BackendGroups> {
+    use shinui_core::model::cdp::def::Category;
+    use shinui_core::model::cdp::groups_for;
+    let names = |cats: &[Category]| {
+        let mut out: Vec<String> = Vec::new();
+        for c in cats {
+            for g in groups_for(*c) {
+                if !out.iter().any(|x| x == g) {
+                    out.push((*g).to_string());
+                }
+            }
+        }
+        out
+    };
+    vec![
+        BackendGroups { backend: "cdp", groups: names(&[Category::Time, Category::Pvoc]) },
+        BackendGroups { backend: "praat", groups: names(&[Category::Praat]) },
+        BackendGroups { backend: "airwindows", groups: names(&[Category::Airwindows]) },
+    ]
+}
+
+/// The 10 most recently applied processes (keys), most recent first (tui-wave's list).
+#[tauri::command]
+fn recent_processes() -> Vec<String> {
+    shinui_core::model::cdp::recent::load_recent()
+}
+
+#[tauri::command]
+fn record_recent(key: String) {
+    shinui_core::model::cdp::recent::record_used(&key);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProcessForm {
+    def: ProcessDef,
+    values: Vec<ParamValue>,
+}
+
+/// The process panel's form for `buffer`'s current selection: the definition with ranges and
+/// defaults adjusted to that audio (`engine::forms`), and the default values.
+#[tauri::command]
+fn process_form(key: String, buffer: Option<BufferId>, state: tauri::State<'_, AppState>) -> Option<ProcessForm> {
+    let def = state.engine.catalog().process(&key)?.clone();
+    let store = state.engine.buffers();
+    let doc = buffer.and_then(|b| store.get(b)).map(|b| b.doc());
+    let range = buffer.and_then(|b| shinui_core::engine::apply::process_range(&store, b, &def, false));
+    let (def, values) = shinui_core::engine::forms::form_for(&def, doc, range);
+    Some(ProcessForm { def, values })
+}
+
+/// Your saved presets for a process (tui-wave's preset files).
+#[tauri::command]
+fn user_presets(key: String, state: tauri::State<'_, AppState>) -> Vec<shinui_core::model::cdp::preset::CdpPreset> {
+    let n = state.engine.catalog().process(&key).map_or(0, |d| d.params.len());
+    shinui_core::model::cdp::preset::load_presets(&key, n)
+}
+
+#[tauri::command]
+fn save_user_preset(key: String, preset: shinui_core::model::cdp::preset::CdpPreset) {
+    shinui_core::model::cdp::preset::save_preset(&key, preset);
+}
+
+#[tauri::command]
+fn delete_user_preset(key: String, name: String) {
+    shinui_core::model::cdp::preset::delete_preset(&key, &name);
+}
+
+/// A process's full definition, for the process panel.
+#[tauri::command]
+fn process_def(key: String, state: tauri::State<'_, AppState>) -> Option<ProcessDef> {
+    state.engine.catalog().process(&key).cloned()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ApplyArgs {
+    buffer: Option<BufferId>,
+    key: String,
+    values: Vec<ParamValue>,
+    new_buffer: bool,
+    extra_buffers: Vec<BufferId>,
+    photo: Option<String>,
+    pvoc_points: Option<u32>,
+    pvoc_overlap: Option<u32>,
+    snap_to_zero: bool,
+    preview: bool,
+    job_label: String,
+    undo_label: String,
+}
+
+/// Applies or previews a process. Returns the job, or why it can't start.
+#[tauri::command]
+fn apply_process(args: ApplyArgs, state: tauri::State<'_, AppState>) -> Result<u64, String> {
+    let title = state.engine.catalog().process(&args.key).map(|d| d.title.clone()).unwrap_or_default();
+    let defaults = PvocSettings::default();
+    let req = ApplyRequest {
+        buffer: args.buffer,
+        key: args.key,
+        values: args.values,
+        envelopes: EnvelopeBank::default(),
+        dest: if args.new_buffer { ApplyDest::NewBuffer } else { ApplyDest::Selection },
+        extra_inputs: args.extra_buffers.into_iter().map(InputSource::WholeBuffer).collect(),
+        photo: args.photo.map(PathBuf::from),
+        pvoc: PvocSettings { points: args.pvoc_points.unwrap_or(defaults.points), overlap: args.pvoc_overlap.unwrap_or(defaults.overlap) },
+        snap_to_zero: args.snap_to_zero,
+        preview: args.preview,
+        job_label: args.job_label,
+        undo_label: args.undo_label,
+    };
+    state.engine.apply_process(req).map(|j| j.0).map_err(|e| describe_apply(&e, &title))
+}
+
+#[tauri::command]
+fn cancel_job(job: u64, state: tauri::State<'_, AppState>) {
+    state.engine.cancel(JobId(job));
+}
+
+/// Answers a "finished, but …" card. Returns the new buffer when opened as one.
+#[tauri::command]
+fn decide(pending: u64, open_as_new: bool, state: tauri::State<'_, AppState>) -> Option<BufferId> {
+    let d = if open_as_new { Decision::OpenAsNewBuffer } else { Decision::Discard };
+    state.engine.decide(PendingId(pending), d)
+}
+
+/// Plays a cached result (a preview) from `from`, looped over its whole length. A new key
+/// replaces what is looping, keeping the position, so a fresh render takes over seamlessly.
+#[tauri::command]
+fn play_result(key: String, from: Option<usize>, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let out = state.engine.result(k).ok_or("that result is no longer cached")?;
+    let audio = out.value.audio().ok_or("that result isn't audio")?;
+    let len = audio.frames();
+    let mut slot = state.preview.lock().unwrap();
+    let position = slot.as_ref().map(|(_, p)| p.position.load(Ordering::Relaxed)).unwrap_or(0);
+    if let Some((_, p)) = slot.as_ref() {
+        p.pause();
+    }
+    let player = AudioEngine::try_new(audio.channels.as_ref().clone(), audio.sample_rate).ok_or("no audio output device")?;
+    let start = from.unwrap_or(position).min(len.saturating_sub(1));
+    player.play_looped(start, 0, len);
+    *slot = Some((k, player));
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_result(state: tauri::State<'_, AppState>) {
+    if let Some((_, p)) = state.preview.lock().unwrap().take() {
+        p.pause();
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewTransport {
+    key: Option<String>,
+    playing: bool,
+    position: usize,
+}
+
+#[tauri::command]
+fn result_transport(state: tauri::State<'_, AppState>) -> PreviewTransport {
+    match state.preview.lock().unwrap().as_ref() {
+        Some((k, p)) => PreviewTransport { key: Some(k.to_string()), playing: p.playing.load(Ordering::Relaxed), position: p.position.load(Ordering::Relaxed) },
+        None => PreviewTransport { key: None, playing: false, position: 0 },
+    }
 }
 
 const MIB: u64 = 1024 * 1024;
@@ -254,7 +591,7 @@ fn samples(buffer: BufferId, channel: usize, start: usize, count: usize, state: 
 /// Starts playback of `buffer` at `from`, stopping at `end` when given (a selection). Any other
 /// buffer that is playing stops.
 #[tauri::command]
-fn play(buffer: BufferId, from: usize, end: Option<usize>, state: tauri::State<'_, AppState>) -> Result<(), String> {
+fn play(buffer: BufferId, from: usize, end: Option<usize>, looped: Option<(usize, usize)>, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let (channels, rate) = {
         let store = state.engine.buffers();
         let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
@@ -271,9 +608,11 @@ fn play(buffer: BufferId, from: usize, end: Option<usize>, state: tauri::State<'
     let player = players.entry(buffer).or_insert_with(|| AudioEngine::try_new_lazy(rate));
     let player = player.as_ref().ok_or("no audio output device")?;
     player.load_if_needed(&channels);
-    match end {
-        Some(end) => player.play_bounded(from, end),
-        None => player.play(from),
+    match (looped, end) {
+        // The dry side of a preview's A/B: the selection, looped.
+        (Some((start, stop)), _) => player.play_looped(from, start, stop),
+        (None, Some(end)) => player.play_bounded(from, end),
+        (None, None) => player.play(from),
     }
     Ok(())
 }
@@ -341,12 +680,9 @@ fn forward_events(app: tauri::AppHandle, engine: &Engine) {
         .name("shinui-events".into())
         .spawn(move || {
             for ev in events {
-                let ui = match ev {
-                    EngineEvent::BufferOpened { buffer } => UiEvent::BufferOpened { buffer },
-                    EngineEvent::BufferChanged { buffer, generation } => UiEvent::BufferChanged { buffer, generation },
-                    _ => continue,
-                };
-                let _ = app.emit("engine", ui);
+                if let Some(ui) = ui_event(ev) {
+                    let _ = app.emit("engine", ui);
+                }
             }
         })
         .expect("spawn event thread");
@@ -359,7 +695,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), config })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -376,7 +712,22 @@ pub fn run() {
             samples,
             play,
             halt,
-            transport
+            transport,
+            list_processes,
+            process_groups,
+            recent_processes,
+            record_recent,
+            process_def,
+            process_form,
+            user_presets,
+            save_user_preset,
+            delete_user_preset,
+            apply_process,
+            cancel_job,
+            decide,
+            play_result,
+            stop_result,
+            result_transport
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");
@@ -392,3 +743,4 @@ mod tests {
         assert_eq!(format_budget(1500), "1500 MB");
     }
 }
+

@@ -292,6 +292,16 @@ impl RealExecutor {
         let rate = audios.first().map_or(44_100, |a| a.sample_rate);
         let inputs: Vec<Vec<Vec<f32>>> = audios.iter().map(|a| at_rate(a, rate)).collect();
 
+        // Script playback is silenced (decided 2026-12-07): every "Play…" toggle runs off, so a
+        // script never plays over shinui's own preview. (A few scripts call Play with no toggle;
+        // see PLAN.md.)
+        let values: Vec<ParamValue> = def
+            .params
+            .iter()
+            .zip(values)
+            .map(|(p, v)| if is_play_toggle(p) { ParamValue::Toggle(false) } else { v.clone() })
+            .collect();
+        let values = &values[..];
         let interpreter = crate::praat::runner::python_venv_interpreter(&c.praat_state_dir);
         let mut planned = crate::model::praat::plan_praat_job_with(def, values, &c.audiotools_dir, interpreter.as_deref(), inputs.len())
             .map_err(|e| NodeError::PraatSetup(e.to_string()))?;
@@ -356,6 +366,11 @@ pub fn program_identities(c: &ExecConfig) -> (String, String) {
         crate::praat::runner::checkout_commit(&c.audiotools_dir).unwrap_or_else(|| "no-commit".into()),
     );
     (cdp, praat)
+}
+
+/// A Praat "Play…" toggle (the converter's own pattern for them, `^play`).
+pub fn is_play_toggle(p: &crate::model::cdp::def::ParamDef) -> bool {
+    matches!(p.kind, crate::model::cdp::def::ParamKind::Toggle { .. }) && p.name.to_lowercase().starts_with("play")
 }
 
 /// A per-job temp folder for Praat's prefs, removed afterwards.

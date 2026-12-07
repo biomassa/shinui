@@ -27,9 +27,68 @@ export interface Transport {
   position: number;
 }
 
+export type DecisionReason =
+  | { kind: "bufferChanged" }
+  | { kind: "bufferClosed" }
+  | { kind: "sampleRateDiffers"; result: number; buffer: number };
+
+export type Delivery =
+  | { kind: "spliced"; buffer: BufferId }
+  | { kind: "newBuffers"; buffers: BufferId[] }
+  | { kind: "file"; path: string }
+  | { kind: "files"; paths: string[] }
+  | { kind: "fileFailed"; path: string; message: string }
+  | { kind: "pending"; pending: number }
+  | { kind: "preview"; key: string | null };
+
 export type EngineEvent =
   | { kind: "bufferOpened"; buffer: BufferId }
-  | { kind: "bufferChanged"; buffer: BufferId; generation: number };
+  | { kind: "bufferChanged"; buffer: BufferId; generation: number }
+  | { kind: "jobQueued"; job: number; label: string; preview: boolean }
+  | { kind: "nodeStarted"; job: number; node: number }
+  | { kind: "nodeProgress"; job: number; node: number; label: string; fraction: number | null }
+  | { kind: "nodeOverdue"; job: number; node: number; seconds: number }
+  | { kind: "nodeDone"; job: number; node: number; fromCache: boolean; notices: string[]; hasPicture: boolean }
+  | { kind: "jobFinished"; job: number; delivered: Delivery[] }
+  | { kind: "jobFailed"; job: number; node: number; reason: string; details: string[]; cancelled: boolean }
+  | { kind: "jobCancelled"; job: number }
+  | { kind: "needsDecision"; job: number; pending: number; buffer: BufferId; reason: DecisionReason }
+  | { kind: "jobRefused"; job: number; reason: string };
+
+export interface ProcessSummary {
+  key: string;
+  title: string;
+  backend: "cdp" | "praat" | "airwindows" | "native";
+  group: string | null;
+  shortDescription: string;
+  input: string;
+  newBuffer: boolean;
+  combiner: boolean;
+}
+
+export interface ApplyArgs {
+  buffer: BufferId | null;
+  key: string;
+  values: unknown[];
+  newBuffer: boolean;
+  extraBuffers: BufferId[];
+  photo: string | null;
+  pvocPoints: number | null;
+  pvocOverlap: number | null;
+  snapToZero: boolean;
+  preview: boolean;
+  jobLabel: string;
+  undoLabel: string;
+}
+
+export const listProcesses = () => invoke<ProcessSummary[]>("list_processes");
+export const processDef = (key: string) => invoke<unknown>("process_def", { key });
+export const applyProcess = (args: ApplyArgs) => invoke<number>("apply_process", { args });
+export const cancelJob = (job: number) => invoke<void>("cancel_job", { job });
+export const decide = (pending: number, openAsNew: boolean) => invoke<BufferId | null>("decide", { pending, openAsNew });
+export const playResult = (key: string, from: number | null) => invoke<void>("play_result", { key, from });
+export const stopResult = () => invoke<void>("stop_result");
+export const resultTransport = () => invoke<{ key: string | null; playing: boolean; position: number }>("result_transport");
 
 export const openFile = (path: string) => invoke<BufferInfo>("open_file", { path });
 export const listBuffers = () => invoke<BufferInfo[]>("list_buffers");
@@ -51,9 +110,60 @@ export async function samples(buffer: BufferId, channel: number, start: number, 
   return new Float32Array(buf);
 }
 
-export const play = (buffer: BufferId, from: number, end: number | null) => invoke<void>("play", { buffer, from, end });
+export const play = (buffer: BufferId, from: number, end: number | null, looped: [number, number] | null = null) =>
+  invoke<void>("play", { buffer, from, end, looped });
 export const halt = (buffer: BufferId) => invoke<void>("halt", { buffer });
 export const transport = (buffer: BufferId) => invoke<Transport>("transport", { buffer });
 
 export const onEngineEvent = (handler: (e: EngineEvent) => void): Promise<UnlistenFn> =>
   listen<EngineEvent>("engine", (ev) => handler(ev.payload));
+
+export const invokeGroups = () => invoke<{ backend: string; groups: string[] }[]>("process_groups");
+export const recentProcesses = () => invoke<string[]>("recent_processes");
+export const recordRecent = (key: string) => invoke<void>("record_recent", { key });
+export const processForm = (key: string, buffer: BufferId | null) =>
+  invoke<{ def: ProcessDef; values: ParamValue[] } | null>("process_form", { key, buffer });
+
+// The catalog's shapes, as serde serializes them (shinui-core model/cdp/def.rs).
+export type ParamValue =
+  | { Number: number }
+  | { Toggle: boolean }
+  | { Choice: number }
+  | { Text: string }
+  | { FilePath: string }
+  | { Breakpoints: [number, number][] }
+  | { List: number[] }
+  | Record<string, unknown>;
+
+/** A parameter. serde flattens its kind into it: `kind` is the tag ("number", "toggle", "choice",
+ * "text", "file_path", "folder_path", …) and the kind's own fields (min, max, default, options…)
+ * sit beside it. */
+export interface ParamDef {
+  name: string;
+  description: string;
+  automatable: boolean;
+  kind: string;
+  [field: string]: unknown;
+}
+
+export interface ProcessDef {
+  key: string;
+  title: string;
+  category: string;
+  subcategory: string;
+  short_description: string;
+  description: string;
+  input: string;
+  output: string;
+  interactive: boolean;
+  params: ParamDef[];
+  param_notes: { before: number; text: string }[];
+  script_presets: { option: number; params: number[]; values: number[] }[];
+  preset_custom_option: number;
+  preset_param: number | null;
+}
+
+export interface UserPreset { name: string; values: ParamValue[] }
+export const userPresets = (key: string) => invoke<UserPreset[]>("user_presets", { key });
+export const saveUserPreset = (key: string, preset: UserPreset) => invoke<void>("save_user_preset", { key, preset });
+export const deleteUserPreset = (key: string, name: string) => invoke<void>("delete_user_preset", { key, name });

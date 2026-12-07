@@ -13,13 +13,6 @@ export default function Files(props: {
 }) {
   const khz = (rate: number) => `${+(rate / 1000).toFixed(1)} kHz`;
   return (
-    <aside class="files">
-      <div class="files-head">
-        <span>Files</span>
-        <Show when={props.buffers.length > 0}>
-          <span>{props.buffers.length} open</span>
-        </Show>
-      </div>
       <div class="files-list">
         <For each={props.buffers}>
           {(b) => (
@@ -56,6 +49,5 @@ export default function Files(props: {
           )}
         </For>
       </div>
-    </aside>
   );
 }

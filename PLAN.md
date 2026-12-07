@@ -178,7 +178,8 @@ rules), never the design for the UI or the API.
       Ctrl+Tab / Ctrl+Shift+Tab next / previous file, Ctrl+/ shortcuts list
 - [x] One command table (`src/commands.ts` + `commands` in App.tsx) drives the menu, the keys
       and the shortcuts list (Help ▸ Keyboard shortcuts)
-- [ ] Hand check by the user. Wording and behaviour I chose, to review:
+- [x] Hand-checked by the user: works fine (2026-12-07). Wording and behaviour I chose, open to
+      review later:
   - quit prompt: "Quit shinui?" / "N files have unsaved changes." / "Quit anyway" / "Cancel";
     closing the window the OS way asks the same
   - About: "shinui <version>"
@@ -186,7 +187,7 @@ rules), never the design for the UI or the API.
   - Home / End clear the selection and move the cursor (as in Audacity)
   - shortcuts list layout
 
-### M1½. Rendering performance test (before M2; user, 2026-12-07)
+### M1½. Rendering performance test (SKIPPED by the user, 2026-12-07: go straight to M2; revisit if drawing feels slow)
 Tauri's weak spot is canvas speed in WebKitGTK (Linux), which is what shinui draws most. A one-
 to-two-day test, before the UI-heavy milestones:
 - [ ] A 56-channel take at HiDPI with a 60 fps playhead, zoom and scroll: frame times on
@@ -199,6 +200,57 @@ to-two-day test, before the UI-heavy milestones:
 - [ ] Report results and a recommendation to the user
 
 ### M2. Process browser + parameter forms (editor side)
+Decided 2026-12-07:
+- Finding processes: a **Processes tab next to Files** in the sidebar (search, recents, tree)
+  **plus a Ctrl+K quick-search palette**
+- Grouping: **backend, then that tool's own groups** (CDP ▸ Blur…, Praat ▸ Spectral…,
+  Airwindows ▸ Filter…)
+- Process panel **docked right**: resizable and collapsible
+- Auto-preview renders **0.4 s after the last change**; it plays only on request (Play preview
+  or Space in the panel), looped. A new render replaces the loop seamlessly
+- Jobs list: the mockup wording ('N jobs running' in the status bar, hidden when there are none;
+  a 'Jobs' popover; '<process> → <file>' plus '(preview)'; a progress bar; the step label;
+  elapsed time; × 'Cancel job'; 'running 2:10, longer than usual')
+- Result prompt: a non-blocking corner card that stays until answered (several can stack):
+  - '<process> finished, but <file> was edited while it ran.' with 'Open as new buffer' and
+    'Discard';
+  - variants for a closed buffer and for a different sample rate
+- Failures: a card '<process> failed: <reason>' with 'Show details' (the program's full output)
+  and 'Dismiss'. The jobs list keeps the failed entry until it is dismissed
+- **Script playback is silenced:** praatAudioTools scripts' own `Play` makes no sound; you hear
+  results only through shinui
+
+Sub-steps:
+- [x] 2a Catalog to the frontend (process list, groups, recents; `process_form` with the
+      selection-dependent ranges and defaults from tui-wave, in `engine::forms`)
+- [x] 2b Engine jobs to the frontend (failure text in `engine::messages`, tui-wave's wording) (apply/preview/cancel/decide commands; all job events;
+      playing a cached preview)
+- [x] 2c Jobs list, result and failure cards
+- [x] 2d Browser: Processes tab (search, recents, tree) + Ctrl+K palette; Process menu ▸ Browse
+- Panel controls (decided 2026-12-07, from the panel mockup):
+  - **Numbers:** label and value on top, slider below; log slider for exponential ranges;
+    double-click resets; open-ended ranges show only the value field.
+  - **Automation:** a small curve in the row, plus a big editor over the waveform, aligned with
+    the selection.
+  - **Choices:** segmented buttons for up to 4 options, a dropdown for more. **Toggles:**
+    checkboxes.
+  - **Presets:** a dropdown grouped 'Factory' (the script's) and 'Yours', with Save, Rename and
+    Delete for yours.
+  - **Apply to** (Selection / New buffer) is remembered globally.
+  - Wording: the mockup's, as starting text.
+- [~] 2e Process panel: built: numbers/toggles/choices/text/file/folder, notes as group
+      headings, factory + your presets, FFT size/overlap, second/extra inputs, image, auto-preview,
+      Play preview loop, A/B, Apply to, Apply, recents on Apply. Still to do: the automation
+      editor; editors for lists, tables, marker times, bands, formant buffers, crystal data.
+      Hand check (2026-12-07): the panel was pushed off-screen (fixed: `.main` column
+      `minmax(0, 1fr)`) and parameters showed "default" (fixed: serde flattens the kind into
+      the parameter); controls now show. Preview, A/B and Apply not yet confirmed. Was: parameter editors, presets, destination, Apply, auto-preview, loop,
+      A/B (editor designs asked with mockups first)
+- [x] 2f Silence Praat script playback: the engine forces every "Play…" toggle off (431 of them)
+      and the panel hides them; CDP-engine scripts already have bare `Play` removed. **Known
+      gap:** `AI & Adaptive/Bayesian_Drone_Weaver` (and the gui_blocking drawing scripts) call
+      `Play` unconditionally — handle when those scripts are worked on
+- [ ] 2g Praat pictures, multi-page dialogs as pages, drawing toggles
 - [ ] Process browser for all processes (catalogs: 422 CDP, 510 Praat, 514 Airwindows =
       1446). Search, groups, recents
 - [ ] Non-modal process panel: every parameter kind from the core (number, choice, toggle,

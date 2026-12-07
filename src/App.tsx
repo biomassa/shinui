@@ -6,7 +6,13 @@ import { FolderOpen, Pause, Play, Redo2, Square, Undo2 } from "lucide-solid";
 import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
+import Browser from "./Browser";
+import Palette from "./Palette";
+import ProcessPanel from "./ProcessPanel";
+import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
+import { Cards, JobsButton } from "./Jobs";
+import * as jobStore from "./jobs";
 import type { Command, MenuDef } from "./commands";
 import { matches, showKey } from "./commands";
 import { getVersion } from "@tauri-apps/api/app";
@@ -35,6 +41,10 @@ export default function App() {
   const views = new Map<BufferId, ViewState>();
   const [sidebar, setSidebar] = createSignal(true);
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
+  const [sidebarTab, setSidebarTab] = createSignal<"files" | "processes">("files");
+  const [selectedProcess, setSelectedProcess] = createSignal<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = createSignal(false);
+  void loadProcesses();
   const [viewStart, setViewStart] = createSignal(0); // frames, fractional
   const [fpp, setFpp] = createSignal(1); // frames per CSS pixel
   const [cursor, setCursor] = createSignal(0);
@@ -190,6 +200,7 @@ export default function App() {
   async function start() {
     const f = file();
     if (!f || !f.playbackAvailable) return;
+    await api.stopResult(); // the editor's playback replaces a preview's
     const sel = selection();
     const from = sel ? sel.start : cursor();
     runEnd = sel ? sel.end : null;
@@ -265,6 +276,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if (paletteOpen()) return;
       if (shortcutsOpen()) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -283,11 +295,20 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     onCleanup(() => window.removeEventListener("keydown", onKey));
 
+    // After a reload of the window, show what the engine already has open.
+    void api.listBuffers().then(async (list) => {
+      if (list.length > 0 && buffers().length === 0) {
+        setBuffers(list);
+        await switchTo(list[list.length - 1].buffer);
+      }
+    });
+
     // A process result opened as a buffer is shown at once (decided 2026-12-07); a buffer the
     // engine changed (a splice) is redrawn.
     let unlistenEngine: (() => void) | undefined;
     void api
       .onEngineEvent(async (ev) => {
+        jobStore.onEngineEvent(ev);
         if (ev.kind === "bufferOpened") {
           setBuffers(await api.listBuffers());
           await switchTo(ev.buffer);
@@ -756,6 +777,7 @@ export default function App() {
     nextFile: { label: "Next file", keys: ["Ctrl+Tab"], run: () => cycleFile(1), enabled: () => buffers().length > 1 },
     prevFile: { label: "Previous file", keys: ["Ctrl+Shift+Tab"], run: () => cycleFile(-1), enabled: () => buffers().length > 1 },
     shortcuts: { label: "Keyboard shortcuts", keys: ["Ctrl+/"], run: () => setShortcutsOpen(true) },
+    browse: { label: "Browse processes…", keys: ["Ctrl+K"], run: () => setPaletteOpen(true) },
     about: { label: "About shinui", run: () => void about() },
   };
 
@@ -765,6 +787,7 @@ export default function App() {
     { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "selectAll" }, { command: "selectNone" }] },
     { label: "View", mnemonic: "v", items: [{ command: "zoomIn" }, { command: "zoomOut" }, { command: "zoomSel" }, { command: "fit" }, { separator: true }, { command: "sidebar" }] },
     { label: "Play", mnemonic: "p", items: [{ command: "playStop" }, { command: "pause" }, { separator: true }, { command: "goStart" }, { command: "goEnd" }] },
+    { label: "Process", mnemonic: "r", items: [{ command: "browse" }] },
     {
       label: "Window",
       mnemonic: "w",
@@ -791,6 +814,16 @@ export default function App() {
       .then((u) => (unlistenClose = u));
     onCleanup(() => unlistenClose?.());
   });
+
+  /** The dry side of a preview's A/B: the selection (or whole file), looped, from `offset` in. */
+  async function playDry(offset: number) {
+    const f = file();
+    if (!f) return;
+    await stop();
+    const sel = selection();
+    const [a, b] = sel ? [sel.start, sel.end] : [0, f.frames];
+    await api.play(f.buffer, Math.min(b - 1, a + offset), null, [a, b]);
+  }
 
   // ---- view ---------------------------------------------------------------------------------
 
@@ -827,7 +860,23 @@ export default function App() {
 
       <div class="body">
       <Show when={sidebar()}>
-        <Files buffers={buffers()} active={active()} onSelect={(id) => void switchTo(id)} onClose={(id) => void closeBuffer(id)} />
+        <aside class="files">
+          <div class="side-tabs" role="tablist">
+            <button role="tab" aria-selected={sidebarTab() === "files"} classList={{ on: sidebarTab() === "files" }} onClick={() => setSidebarTab("files")}>
+              Files
+            </button>
+            <button role="tab" aria-selected={sidebarTab() === "processes"} classList={{ on: sidebarTab() === "processes" }} onClick={() => setSidebarTab("processes")}>
+              Processes
+            </button>
+            <span class="side-count">{sidebarTab() === "files" && buffers().length > 0 ? `${buffers().length} open` : ""}</span>
+          </div>
+          <Show
+            when={sidebarTab() === "files"}
+            fallback={<Browser selected={selectedProcess()} onPick={setSelectedProcess} />}
+          >
+            <Files buffers={buffers()} active={active()} onSelect={(id) => void switchTo(id)} onClose={(id) => void closeBuffer(id)} />
+          </Show>
+        </aside>
       </Show>
       <div class="main">
       <div class="overview" onMouseDown={onOverviewDown}>
@@ -848,6 +897,19 @@ export default function App() {
         </Show>
       </div>
       </div>
+      <Show when={selectedProcess()}>
+        {(key) => (
+          <ProcessPanel
+            processKey={key()}
+            buffer={file()}
+            buffers={buffers()}
+            selection={selection()}
+            stopEditorPlayback={stop}
+            playDry={playDry}
+            onClose={() => setSelectedProcess(null)}
+          />
+        )}
+      </Show>
       </div>
 
       <footer class="status">
@@ -857,6 +919,7 @@ export default function App() {
               <span>
                 {f().sampleRate} Hz · {f().bitsPerSample}-bit · {f().channels} ch · {hms(f().frames, f().sampleRate)}
               </span>
+              <JobsButton />
               <span class="right">
                 Cursor {hms(cursor(), f().sampleRate)}
                 <Show when={selection()}>
@@ -872,6 +935,10 @@ export default function App() {
           )}
         </Show>
       </footer>
+      <Cards onOpened={(b) => void api.listBuffers().then((l) => { setBuffers(l); void switchTo(b); })} />
+      <Show when={paletteOpen()}>
+        <Palette onPick={setSelectedProcess} onClose={() => setPaletteOpen(false)} />
+      </Show>
       <Show when={shortcutsOpen()}>
         <div class="overlay-backdrop" onMouseDown={() => setShortcutsOpen(false)}>
           <div class="shortcuts" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
