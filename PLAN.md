@@ -109,8 +109,10 @@ rules), never the design for the UI or the API.
       generation counting sample changes only); `src-tauri` keeps one `BufferStore`; commands take
       a buffer ID; `Command` is now `Send`. Opening a file still replaces the shown one until the
       Files sidebar exists. Hand-checked in the app by the user
-- [ ] Graph model in core (nodes, typed ports, edges, I/O nodes, Mixer, Analyse/Resynth),
-      validation (cycles, port types)
+- [x] Step 3 (2026-12-07): `shinui-core::engine::graph`: nodes, typed ports from `IoKind`
+      (audio, spectral, sets), edges, N-input Mixer ports, validation (missing inputs, types,
+      cycles, sets into a selection, FFT mismatch, bypass) and the dual-spectral warning. 15 tests.
+      Not yet: patch file (M3), sample-rate/channel checks (need audio, at run time)
 - [ ] Scheduler: parallel topological render, per-node disk cache (content hashes, catalog and
       script commit, FFT settings, envelopes, seed), LRU eviction
 - [ ] Converter pass: flag Praat scripts that write to shared places (`praat_shared_writes`);

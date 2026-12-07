@@ -109,6 +109,7 @@ pub enum NodeKind {
         key: String,
         values: Vec<ParamValue>,        // envelopes as EnvelopeRef into Graph.envelopes
         seed: Option<u64>,
+        inlets: Option<u8>,             // chosen inlet count: multi-input processes and the Mixer
         files: NodeFiles,               // non-audio inputs: photo path, formant buffer, etc.
     },
     Analyse { fft: FftSettings },       // pvoc anal: audio → spectral
