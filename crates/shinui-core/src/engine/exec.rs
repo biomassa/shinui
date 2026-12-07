@@ -1,0 +1,546 @@
+//! Running one node: the [`NodeExecutor`] trait and the real implementation over the backends.
+//!
+//! The scheduler hands a node and its input values to an executor on a pool thread. Tests use
+//! fake executors; [`RealExecutor`] runs CDP, Praat, Airwindows and the native combiners with
+//! the same rules tui-wave applied (copied as behaviour, see design note §2):
+//! - automation curves (`EnvelopeRef`) are projected onto the node's real input duration;
+//! - extra inputs of a multi-input process are resampled to the main input's rate;
+//! - a run that returns no samples is an error, not silent empty audio;
+//! - Praat timeouts: unbounded for interactive scripts, longer for drawings.
+//!
+//! Errors stay structured (`NodeError`); the wording users see is the UI's job (M1 step 9).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::cdp::runner::{CdpError, Job as CdpJob, JobPurpose};
+use crate::engine::backends::{run_airwindows, run_cdp, run_praat};
+use crate::engine::graph::{InputSource, NodeKind, ProcessNode};
+use crate::engine::pool::{TaskCtx, PRAAT_SHARED_LANE};
+use crate::engine::spectral::{self, SpectralValue};
+use crate::engine::value::{AudioValue, NodeOutput, Notice, SideOutputs, Value};
+use crate::model::cdp::def::{Backend, IoKind, ParamValue, ProcessDef};
+use crate::model::cdp::envelope_bank::{BankError, EnvelopeBank};
+use crate::model::cdp::native;
+use crate::model::cdp::pipeline::{plan_job, InputSpec, PlanError, PvocSettings};
+use crate::praat::PraatError;
+
+/// Where the external programs are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExecConfig {
+    pub cdp_dir: PathBuf,
+    /// As configured (`praat`, or a path); resolved with `praat::praat_bin_for`.
+    pub praat_bin: String,
+    pub audiotools_dir: PathBuf,
+    /// shinui's Praat state folder (Python venv, prefs).
+    pub praat_state_dir: PathBuf,
+}
+
+/// One node to run, with its inputs in inlet order.
+#[derive(Debug, Clone)]
+pub struct NodeTask {
+    pub kind: NodeKind,
+    pub def: Option<ProcessDef>,
+    pub inputs: Vec<Value>,
+    pub envelopes: EnvelopeBank,
+    pub purpose: JobPurpose,
+}
+
+/// Why a node run failed.
+#[derive(Debug)]
+pub enum NodeError {
+    Cancelled,
+    /// The CDP folder isn't usable (message from `cdp::validate_cdp_dir`).
+    CdpSetup(String),
+    /// Praat or praatAudioTools isn't usable (message from the core's checks).
+    PraatSetup(String),
+    Plan(PlanError),
+    Cdp(CdpError),
+    Praat(PraatError),
+    Airwindows(crate::airwindows::runner::Error),
+    Envelope(BankError),
+    /// Loading an input file failed.
+    Input(String),
+    /// The run finished without error but returned no samples.
+    NoAudio,
+    /// Something this engine doesn't run yet (named), or a graph that reached the executor in a
+    /// shape validation should have refused.
+    Unsupported(String),
+    /// The run panicked (a bug); the message is the panic's.
+    Panicked(String),
+    /// The input's channel count doesn't suit the process (message from
+    /// `ProcessDef::input_source_channels`).
+    Channels(String),
+    /// A photo sonifier without its picture.
+    MissingPhoto,
+}
+
+pub type NodeResult = Result<NodeOutput, Arc<NodeError>>;
+
+pub trait NodeExecutor: Send + Sync + 'static {
+    /// The pool lane this task must run in, if any (see `pool::PRAAT_SHARED_LANE`).
+    fn lane(&self, task: &NodeTask) -> Option<&'static str>;
+    fn run(&self, task: &NodeTask, ctx: &TaskCtx) -> Result<NodeOutput, NodeError>;
+}
+
+pub struct RealExecutor {
+    pub config: ExecConfig,
+}
+
+impl NodeExecutor for RealExecutor {
+    /// Every Praat run goes in the shared-writes lane for now: about 60 scripts write to places
+    /// all Praat runs share, and the converter doesn't flag them yet (PLAN.md, M1). Interim.
+    fn lane(&self, task: &NodeTask) -> Option<&'static str> {
+        task.def.as_ref().filter(|d| d.backend() == Backend::Praat).map(|_| PRAAT_SHARED_LANE)
+    }
+
+    fn run(&self, task: &NodeTask, ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
+        let out = match &task.kind {
+            NodeKind::Input(InputSource::File(path)) => {
+                let doc = crate::model::io::load_audio(path).map_err(|e| NodeError::Input(e.to_string()))?;
+                let audio = AudioValue {
+                    channels: Arc::new(doc.channels.to_vec()),
+                    sample_rate: doc.sample_rate,
+                    head_tail_marks: doc.head_tail_marks.clone(),
+                    tail_frames: 0,
+                };
+                plain(Value::Audio(audio))
+            }
+            NodeKind::Input(_) | NodeKind::Output(_) => {
+                return Err(NodeError::Unsupported("buffer inputs and outputs are handled by the scheduler".into()))
+            }
+            NodeKind::Analyse { pvoc } => {
+                let audio = audio_input(task, 0)?;
+                self.check_cdp()?;
+                let job = spectral::analyse_job(0, self.config.cdp_dir.clone(), &audio.channels, audio.sample_rate, *pvoc, task.purpose);
+                let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+                plain(Value::Spectral(spectral::analyse_value(out, &audio.channels, audio.sample_rate, *pvoc)))
+            }
+            NodeKind::Resynthesise => {
+                let spec = spectral_input(task, 0)?;
+                self.check_cdp()?;
+                let out = run_cdp(&spectral::resynthesise_job(0, self.config.cdp_dir.clone(), spec, task.purpose), ctx).map_err(cdp_err)?;
+                let mut side = SideOutputs::default();
+                if out.lane_pad_samples > 0 {
+                    side.notices.push(Notice::LanePadded { frames: out.lane_pad_samples });
+                }
+                let rate = out.sample_rate;
+                let channels = out.results.into_iter().next().unwrap_or_default();
+                NodeOutput { value: Value::Audio(AudioValue::new(channels, rate)), side }
+            }
+            NodeKind::Process(p) => {
+                let def = task.def.as_ref().ok_or_else(|| NodeError::Unsupported(format!("unknown process {}", p.key)))?;
+                self.run_process(task, p, def, ctx)?
+            }
+        };
+        let empty = match &out.value {
+            Value::Audio(a) => !a.has_audio(),
+            Value::AudioSet(items) => items.is_empty() || items.iter().all(|a| !a.has_audio()),
+            Value::Spectral(s) => s.lanes.is_empty() || s.lanes.iter().all(Vec::is_empty),
+        };
+        if empty {
+            return Err(NodeError::NoAudio);
+        }
+        Ok(out)
+    }
+}
+
+fn plain(value: Value) -> NodeOutput {
+    NodeOutput { value, side: SideOutputs::default() }
+}
+
+fn cdp_err(e: CdpError) -> NodeError {
+    match e {
+        CdpError::Cancelled => NodeError::Cancelled,
+        other => NodeError::Cdp(other),
+    }
+}
+
+fn audio_input(task: &NodeTask, i: usize) -> Result<&AudioValue, NodeError> {
+    task.inputs.get(i).and_then(Value::audio).ok_or_else(|| NodeError::Unsupported(format!("inlet {i} has no audio")))
+}
+
+fn spectral_input(task: &NodeTask, i: usize) -> Result<&SpectralValue, NodeError> {
+    task.inputs.get(i).and_then(Value::spectral).ok_or_else(|| NodeError::Unsupported(format!("inlet {i} has no spectral data")))
+}
+
+/// Brings `audio` to `rate` (the main input's), as tui-wave's `chain_audio_at_rate`.
+fn at_rate(audio: &AudioValue, rate: u32) -> Vec<Vec<f32>> {
+    if audio.sample_rate == rate || audio.sample_rate == 0 || rate == 0 {
+        return audio.channels.as_ref().clone();
+    }
+    crate::commands::resample::resample_channels(&audio.channels, f64::from(rate) / f64::from(audio.sample_rate))
+}
+
+/// Linear interpolation over breakpoints (tui-wave's `interp_cdp_envelope`).
+fn interp(points: &[(f64, f64)], t: f64) -> f64 {
+    let Some(&(first_t, first_v)) = points.first() else { return 0.0 };
+    if t <= first_t {
+        return first_v;
+    }
+    let Some(&(last_t, last_v)) = points.last() else { return first_v };
+    if t >= last_t {
+        return last_v;
+    }
+    for pair in points.windows(2) {
+        let ((t0, v0), (t1, v1)) = (pair[0], pair[1]);
+        if t >= t0 && t <= t1 {
+            return if t1 > t0 { v0 + (v1 - v0) * (t - t0) / (t1 - t0) } else { v0 };
+        }
+    }
+    last_v
+}
+
+/// Replaces every `EnvelopeRef` with breakpoints projected onto `duration` seconds.
+pub fn resolve_values(values: &[ParamValue], bank: &EnvelopeBank, duration: f64) -> Result<Vec<ParamValue>, NodeError> {
+    values
+        .iter()
+        .map(|v| match v {
+            ParamValue::EnvelopeRef(r) => bank.resolve(r, duration).map(ParamValue::Breakpoints).map_err(NodeError::Envelope),
+            ParamValue::FormantBufferRef => Err(NodeError::Unsupported("formant buffers in graphs".into())),
+            other => Ok(other.clone()),
+        })
+        .collect()
+}
+
+impl RealExecutor {
+    fn check_cdp(&self) -> Result<(), NodeError> {
+        crate::cdp::validate_cdp_dir(&self.config.cdp_dir).map_err(NodeError::CdpSetup)
+    }
+
+    fn run_process(&self, task: &NodeTask, p: &ProcessNode, def: &ProcessDef, ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
+        let duration = match task.inputs.first() {
+            Some(Value::Audio(a)) => a.duration_secs(),
+            Some(Value::Spectral(s)) => s.len_samples as f64 / f64::from(s.sample_rate.max(1)),
+            _ => 0.0,
+        };
+        let values = resolve_values(&p.values, &task.envelopes, duration)?;
+        // The channel-width demand some processes make of their input (tui-wave checked it
+        // before enabling Apply; here it is an error rather than a silent fallback).
+        if let Some(Value::Audio(a)) = task.inputs.first() {
+            if let Some(Err(reason)) = def.input_source_channels(a.channels.len()) {
+                return Err(NodeError::Channels(reason));
+            }
+        }
+
+        match def.backend() {
+            Backend::Cdp if matches!(def.input, IoKind::Ana | IoKind::DualAna) => {
+                self.check_cdp()?;
+                let inputs: Vec<&SpectralValue> = (0..task.inputs.len()).map(|i| spectral_input(task, i)).collect::<Result<_, _>>()?;
+                let job = spectral::spectral_job(0, self.config.cdp_dir.clone(), def, &values, &inputs, task.purpose).map_err(NodeError::Plan)?;
+                let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+                Ok(plain(Value::Spectral(spectral::spectral_value(out, inputs[0]))))
+            }
+            Backend::Cdp => self.run_cdp_audio(task, def, &values, ctx),
+            Backend::Praat => self.run_praat_process(task, p, def, &values, ctx),
+            Backend::Airwindows => run_airwindows_process(task, def, &values, ctx),
+            Backend::Native => run_native(task, def, &values),
+        }
+    }
+
+    fn run_cdp_audio(&self, task: &NodeTask, def: &ProcessDef, values: &[ParamValue], ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
+        self.check_cdp()?;
+        let audios: Vec<&AudioValue> = (0..task.inputs.len()).map(|i| audio_input(task, i)).collect::<Result<_, _>>()?;
+        let rate = audios.first().map_or(44_100, |a| a.sample_rate);
+        let inputs: Vec<Vec<Vec<f32>>> = audios.iter().map(|a| at_rate(a, rate)).collect();
+        let specs: Vec<InputSpec> = audios
+            .iter()
+            .zip(&inputs)
+            .enumerate()
+            .map(|(i, (a, ch))| InputSpec {
+                // Only the main input carries head/tail marks (the DISTMORE marklist).
+                head_tail_marks: if i == 0 { a.head_tail_marks.clone() } else { Vec::new() },
+                channels: ch.len(),
+                sample_rate: rate,
+                len_samples: ch.first().map_or(0, Vec::len),
+            })
+            .collect();
+        let planned = plan_job(def, values, &specs, &PvocSettings::default()).map_err(NodeError::Plan)?;
+        let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned, inputs, input_sample_rate: rate, purpose: task.purpose };
+        let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+        let mut side = SideOutputs { sidecar: out.sidecar_bytes.filter(|b| !b.is_empty()), ..SideOutputs::default() };
+        if let Some(db) = out.clip_headroom_reduction_db {
+            side.notices.push(Notice::ClipHeadroom { db });
+        }
+        if out.lane_pad_samples > 0 {
+            side.notices.push(Notice::LanePadded { frames: out.lane_pad_samples });
+        }
+        let value = if def.output == IoKind::WavGlob {
+            Value::AudioSet(out.results.into_iter().map(|c| AudioValue::new(c, out.sample_rate)).collect())
+        } else {
+            Value::Audio(AudioValue::new(out.results.into_iter().next().unwrap_or_default(), out.sample_rate))
+        };
+        Ok(NodeOutput { value, side })
+    }
+
+    fn run_praat_process(
+        &self,
+        task: &NodeTask,
+        p: &ProcessNode,
+        def: &ProcessDef,
+        values: &[ParamValue],
+        ctx: &TaskCtx,
+    ) -> Result<NodeOutput, NodeError> {
+        let c = &self.config;
+        crate::praat::validate_audiotools_dir(&c.audiotools_dir).map_err(NodeError::PraatSetup)?;
+        crate::praat::probe_praat(&c.praat_bin).map_err(NodeError::PraatSetup)?;
+        if crate::model::praat::praat_uses_cdp_engine(def) {
+            self.check_cdp()?;
+        }
+        let audios: Vec<&AudioValue> = (0..task.inputs.len()).map(|i| audio_input(task, i)).collect::<Result<_, _>>()?;
+        let rate = audios.first().map_or(44_100, |a| a.sample_rate);
+        let inputs: Vec<Vec<Vec<f32>>> = audios.iter().map(|a| at_rate(a, rate)).collect();
+
+        let interpreter = crate::praat::runner::python_venv_interpreter(&c.praat_state_dir);
+        let mut planned = crate::model::praat::plan_praat_job_with(def, values, &c.audiotools_dir, interpreter.as_deref(), inputs.len())
+            .map_err(|e| NodeError::PraatSetup(e.to_string()))?;
+        planned.set_cdp_dir(&c.cdp_dir.to_string_lossy());
+
+        // Each job gets its own prefs folder (holding the plugin link), so jobs never share one.
+        let prefs_root = PrefsDir::new()?;
+        let timeout = if def.interactive {
+            Duration::MAX
+        } else if planned.picture_name.is_some() {
+            crate::praat::DRAWING_TIMEOUT
+        } else {
+            crate::praat::DEFAULT_TIMEOUT
+        };
+        let photo_path = match (planned.photo_input, &p.files.photo) {
+            (true, Some(path)) => Some(path.clone()),
+            (true, None) => return Err(NodeError::MissingPhoto),
+            (false, _) => None,
+        };
+        let job = crate::praat::PraatJob {
+            id: 0,
+            praat_bin: crate::praat::praat_bin_for(&c.praat_bin),
+            prefs_dir: crate::praat::runner::prepare_prefs_dir(&prefs_root.0, &c.audiotools_dir),
+            python_venv_bin: crate::praat::runner::python_venv_bin(&c.praat_state_dir),
+            timeout,
+            // Past the limit the job reports "overdue" and keeps running; the user decides.
+            ask_on_timeout: true,
+            inputs,
+            photo_path,
+            planned,
+            input_sample_rate: rate,
+            purpose: task.purpose,
+        };
+        let out = run_praat(&job, ctx).map_err(|e| match e {
+            PraatError::Cancelled => NodeError::Cancelled,
+            other => NodeError::Praat(other),
+        })?;
+        let picture_png = out.picture.and_then(|img| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut bytes, image::ImageFormat::Png).ok().map(|_| bytes.into_inner())
+        });
+        Ok(NodeOutput {
+            value: Value::Audio(AudioValue::new(out.result, out.sample_rate)),
+            side: SideOutputs { picture_png, ..SideOutputs::default() },
+        })
+    }
+}
+
+/// The identity strings of the external programs, for cache keys (design note §6.1): a new CDP
+/// build, Praat version or praatAudioTools commit must not be served old results.
+pub fn program_identities(c: &ExecConfig) -> (String, String) {
+    let stamp = |p: &std::path::Path| {
+        std::fs::metadata(p)
+            .ok()
+            .and_then(|m| Some((m.len(), m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs())))
+            .map_or_else(|| "missing".to_string(), |(len, t)| format!("{len}:{t}"))
+    };
+    let cdp = format!("{}|{}|{}", c.cdp_dir.display(), stamp(&c.cdp_dir.join("pvoc")), stamp(&c.cdp_dir));
+    let praat = format!(
+        "{}|{}",
+        crate::praat::probe_praat(&c.praat_bin).unwrap_or_else(|_| "unavailable".into()),
+        crate::praat::runner::checkout_commit(&c.audiotools_dir).unwrap_or_else(|| "no-commit".into()),
+    );
+    (cdp, praat)
+}
+
+/// A per-job temp folder for Praat's prefs, removed afterwards.
+struct PrefsDir(PathBuf);
+
+impl PrefsDir {
+    fn new() -> Result<Self, NodeError> {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("shinui-praat-prefs-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| NodeError::PraatSetup(e.to_string()))?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for PrefsDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn run_airwindows_process(task: &NodeTask, def: &ProcessDef, values: &[ParamValue], ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
+    let audio = audio_input(task, 0)?;
+    let name = def.bin.rsplit('/').next().unwrap_or(&def.bin);
+    let plugin_index = crate::airwindows::find_by_name(name)
+        .ok_or_else(|| NodeError::Unsupported(format!("{} is not in the Airwindows registry", def.bin)))?;
+    // Only the channels the process declares it takes (one or two). A refused width was already
+    // reported by `run_process`; without a declaration, channel 0 (as tui-wave).
+    let source = def.input_source_channels(audio.channels.len()).and_then(Result::ok).unwrap_or_else(|| vec![0]);
+    let input: Vec<Vec<f32>> = source.iter().filter_map(|&c| audio.channels.get(c).cloned()).collect();
+    let job = crate::airwindows::runner::Job {
+        id: 0,
+        plugin_index,
+        // Every Airwindows parameter is a normalized 0..1 number.
+        values: values.iter().map(|v| if let ParamValue::Number(n) = v { *n as f32 } else { 0.0 }).collect(),
+        input,
+        sample_rate: audio.sample_rate,
+        purpose: task.purpose,
+        label: def.title.clone(),
+    };
+    let out = run_airwindows(&job, ctx).map_err(|e| match e {
+        crate::airwindows::runner::Error::Cancelled => NodeError::Cancelled,
+        other => NodeError::Airwindows(other),
+    })?;
+    let mut value = AudioValue::new(out.result, out.sample_rate);
+    value.tail_frames = out.tail_frames;
+    Ok(plain(Value::Audio(value)))
+}
+
+/// The Mixer and the Crossfade (tui-wave's `submit_native_chain_step`).
+fn run_native(task: &NodeTask, def: &ProcessDef, values: &[ParamValue]) -> Result<NodeOutput, NodeError> {
+    let legs: Vec<&AudioValue> = (0..task.inputs.len()).map(|i| audio_input(task, i)).collect::<Result<_, _>>()?;
+    if legs.len() < 2 {
+        return Err(NodeError::Unsupported(format!("{} needs at least two inputs", def.title)));
+    }
+    let rate = legs[0].sample_rate;
+    let resampled: Vec<Vec<Vec<f32>>> = legs.iter().map(|a| at_rate(a, rate)).collect();
+    let number = |i: usize, fallback: f64| match values.get(i) {
+        Some(ParamValue::Number(v)) => *v,
+        _ => fallback,
+    };
+    let toggle = |i: usize, fallback: bool| match values.get(i) {
+        Some(ParamValue::Toggle(v)) => *v,
+        _ => fallback,
+    };
+    let result = if def.key == native::CROSSFADE_KEY {
+        let frames = resampled.iter().flatten().map(Vec::len).max().unwrap_or(0);
+        let blend = match values.first() {
+            Some(ParamValue::Breakpoints(points)) if !points.is_empty() => {
+                (0..frames).map(|i| interp(points, i as f64 / f64::from(rate.max(1)))).collect()
+            }
+            _ => vec![number(0, 0.5)],
+        };
+        native::crossfade(&resampled[0], &resampled[1], &blend)
+    } else {
+        let settings: Vec<native::LegSettings> = (0..resampled.len())
+            .map(|leg| native::LegSettings {
+                gain_db: number(native::leg_gain_param(leg), native::LEG_GAIN_DEFAULT_DB),
+                invert: toggle(native::leg_invert_param(leg), false),
+            })
+            .collect();
+        let legs: Vec<_> = resampled.iter().zip(&settings).map(|(c, s)| (c, *s)).collect();
+        native::mix(&legs, toggle(native::MIX_LIMIT_PARAM, true), number(native::MIX_CEILING_PARAM, native::MIX_CEILING_DEFAULT_DB))
+    };
+    Ok(plain(Value::Audio(AudioValue::new(result, rate))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::graph::NodeFiles;
+    use crate::engine::pool::{JobId, PoolEvent, TaskOutcome, WorkerPool};
+    use crate::model::cdp::envelope_bank::{BankEnvelope, EnvelopeRef};
+    use crate::model::cdp::CdpCatalog;
+
+    fn def(key: &str) -> ProcessDef {
+        CdpCatalog::load(None).0.processes.into_iter().find(|p| p.key == key).unwrap()
+    }
+
+    fn task(kind: NodeKind, def: Option<ProcessDef>, inputs: Vec<Value>) -> NodeTask {
+        NodeTask { kind, def, inputs, envelopes: EnvelopeBank::default(), purpose: JobPurpose::Preview }
+    }
+
+    fn run(t: NodeTask) -> Result<NodeOutput, NodeError> {
+        let exec = Arc::new(RealExecutor {
+            config: ExecConfig {
+                cdp_dir: PathBuf::from(crate::REPO_ROOT).join("cdp"),
+                praat_bin: "praat".into(),
+                audiotools_dir: PathBuf::from(crate::REPO_ROOT).join("third_party/praat-audiotools"),
+                praat_state_dir: std::env::temp_dir(),
+            },
+        });
+        let pool: WorkerPool<Result<NodeOutput, NodeError>> = WorkerPool::new(1);
+        pool.submit(JobId(1), exec.lane(&t), move |ctx| exec.run(&t, ctx));
+        loop {
+            if let PoolEvent::Finished { outcome, .. } = pool.events().recv().unwrap() {
+                match outcome {
+                    TaskOutcome::Done(r) => return r,
+                    other => panic!("{other:?}"),
+                }
+            }
+        }
+    }
+
+    fn tone(frames: usize, rate: u32) -> Vec<f32> {
+        (0..frames).map(|i| 0.3 * (2.0 * std::f32::consts::PI * 220.0 * i as f32 / rate as f32).sin()).collect()
+    }
+
+    fn process(key: &str, values: Vec<ParamValue>) -> NodeKind {
+        NodeKind::Process(ProcessNode { key: key.into(), values, seed: None, inlets: Some(2), files: NodeFiles::default() })
+    }
+
+    #[test]
+    fn the_mixer_resamples_to_the_first_input_and_sums() {
+        let mixer = def(native::MIXER_KEY);
+        let values: Vec<ParamValue> = mixer.params.iter().map(|p| p.default_value()).collect();
+        let a = AudioValue::new(vec![tone(4_800, 48_000)], 48_000);
+        let b = AudioValue::new(vec![tone(2_400, 24_000)], 24_000); // same length in seconds
+        let out = run(task(process(native::MIXER_KEY, values), Some(mixer), vec![Value::Audio(a), Value::Audio(b)])).unwrap();
+        let Value::Audio(mixed) = out.value else { panic!() };
+        assert_eq!(mixed.sample_rate, 48_000);
+        assert!((mixed.frames() as i64 - 4_800).abs() <= 2, "{}", mixed.frames());
+    }
+
+    #[test]
+    fn airwindows_keeps_its_tail_and_takes_only_its_channels() {
+        let d = def(&CdpCatalog::load(None).0.processes.iter().find(|p| p.title == "Galactic").unwrap().key.clone());
+        let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        let audio = AudioValue::new(vec![tone(24_000, 48_000), tone(24_000, 48_000)], 48_000);
+        let out = run(task(process(&d.key, values), Some(d), vec![Value::Audio(audio)])).unwrap();
+        let Value::Audio(v) = out.value else { panic!() };
+        assert!(v.tail_frames > 0, "a reverb has a tail");
+        assert_eq!(v.frames(), 24_000 + v.tail_frames);
+    }
+
+    #[test]
+    fn envelopes_are_projected_onto_the_input_duration() {
+        let mut bank = EnvelopeBank::default();
+        bank.envelopes.push(BankEnvelope { name: "up".into(), points: vec![(0.0, 0.0), (1.0, 1.0)] });
+        let r = EnvelopeRef { name: "up".into(), min: 10.0, max: 20.0, invert: false };
+        let out = resolve_values(&[ParamValue::EnvelopeRef(r), ParamValue::Number(3.0)], &bank, 4.0).unwrap();
+        let ParamValue::Breakpoints(points) = &out[0] else { panic!("{out:?}") };
+        assert_eq!(points.first(), Some(&(0.0, 10.0)));
+        assert_eq!(points.last(), Some(&(4.0, 20.0)));
+        assert_eq!(out[1], ParamValue::Number(3.0));
+    }
+
+    #[test]
+    fn only_praat_tasks_take_the_shared_lane() {
+        let exec = RealExecutor {
+            config: ExecConfig { cdp_dir: PathBuf::new(), praat_bin: String::new(), audiotools_dir: PathBuf::new(), praat_state_dir: PathBuf::new() },
+        };
+        let cat = CdpCatalog::load(None).0;
+        let praat = cat.processes.iter().find(|p| p.backend() == Backend::Praat).unwrap().clone();
+        let cdp = def("blur_avrg");
+        assert_eq!(exec.lane(&task(process(&praat.key, vec![]), Some(praat), vec![])), Some(PRAAT_SHARED_LANE));
+        assert_eq!(exec.lane(&task(process("blur_avrg", vec![]), Some(cdp), vec![])), None);
+    }
+
+    #[test]
+    fn an_empty_result_is_an_error() {
+        let mixer = def(native::MIXER_KEY);
+        let values: Vec<ParamValue> = mixer.params.iter().map(|p| p.default_value()).collect();
+        let empty = AudioValue::new(vec![Vec::new()], 48_000);
+        let r = run(task(process(native::MIXER_KEY, values), Some(mixer), vec![Value::Audio(empty.clone()), Value::Audio(empty)]));
+        assert!(matches!(r, Err(NodeError::NoAudio)), "{r:?}");
+    }
+}

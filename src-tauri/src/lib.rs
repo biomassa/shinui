@@ -13,13 +13,11 @@ use serde::Serialize;
 use shinui_core::audio::engine::AudioEngine;
 use shinui_core::config::Config;
 use shinui_core::engine::{BufferId, BufferStore};
-use shinui_core::model::waveform_cache::WaveformCache;
 use tauri::ipc::Response;
 
-/// What the GUI keeps per open buffer besides the buffer itself: its waveform pyramid and its
-/// playback engine. The buffers (samples, undo, generation) live in the core's `BufferStore`.
+/// What the GUI keeps per open buffer besides the buffer itself: its playback engine. The
+/// buffers (samples, undo, generation, waveform pyramid) live in the core's `BufferStore`.
 struct View {
-    caches: Vec<WaveformCache>,
     /// `None` when no output device is available: viewing must still work.
     engine: Option<AudioEngine>,
 }
@@ -78,7 +76,6 @@ fn open_file(path: String, state: tauri::State<'_, AppState>) -> Result<FileInfo
     }
 
     let doc = shinui_core::model::io::load_audio(p).map_err(|e| e.to_string())?;
-    let caches = WaveformCache::build_all(&doc.channels[..]);
     let engine = AudioEngine::try_new_lazy(doc.sample_rate);
     let mut session = state.session.lock().unwrap();
     let info = FileInfo {
@@ -89,12 +86,13 @@ fn open_file(path: String, state: tauri::State<'_, AppState>) -> Result<FileInfo
         sample_rate: doc.sample_rate,
         bits_per_sample: doc.bits_per_sample,
         frames: doc.len_samples(),
-        peaks: caches.iter().map(|c| c.peak()).collect(),
+        peaks: Vec::new(),
         playback_available: engine.is_some(),
     };
     let buffer = session.buffers.insert(doc);
-    session.views.insert(buffer, View { caches, engine });
-    Ok(FileInfo { buffer, ..info })
+    let peaks = session.buffers.get(buffer).map(|b| b.caches().iter().map(|c| c.peak()).collect()).unwrap_or_default();
+    session.views.insert(buffer, View { engine });
+    Ok(FileInfo { buffer, peaks, ..info })
 }
 
 /// Closes a buffer and drops its waveform pyramid and playback engine. Closing a buffer that is
@@ -127,11 +125,12 @@ fn peaks(
     state: tauri::State<'_, AppState>,
 ) -> Result<Response, String> {
     let session = state.session.lock().unwrap();
-    let (doc, view) = session.buffer(buffer)?;
+    let buf = session.buffers.get(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
     if channel >= doc.channel_count() {
         return Err("channel out of range".into());
     }
-    let cache = &view.caches[doc.source_channel(channel)];
+    let cache = &buf.caches()[doc.source_channel(channel)];
     let len = doc.len_samples();
     let columns = columns.min(16384);
     let mut out = Vec::with_capacity(columns * 8);

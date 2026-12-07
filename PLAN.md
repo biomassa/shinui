@@ -121,7 +121,21 @@ rules), never the design for the UI or the API.
       `plan_spectral_node`, `plan_resynthesise`; runner reads binary `.ana` results;
       `engine::spectral`. Bit-exact against `plan_job`, `plan_ana_chain` and `plan_dual_ana` with
       the real CDP binaries (incl. window-count params, mono reuse, `spec grab`)
-- [ ] Scheduler: parallel topological render over the graph and the cache
+- [x] Step 7 (2026-12-07): the engine.
+  - `engine::scheduler` (`Engine`): renders, runs shared by key, per-run cancel, memory → disk →
+    compute, delivery (splice with the Airwindows tail rule, new buffers, files), and stale or
+    rate-mismatch results kept and offered (`NeedsDecision`).
+  - `engine::exec`: the node executor trait and the real CDP/Praat/Airwindows/native one.
+  - `engine::value`: values and their cache format. `engine::apply`: the editor's small graphs
+    (`apply_process`).
+  - The waveform pyramid moved into `Buffer`.
+  - 11 scheduler tests with a fake executor, plus smoke tests with real CDP, Airwindows and Praat.
+  - **Interim:** every Praat job runs in the shared-writes lane until the converter flags the
+    unsafe scripts.
+  - Decided with the user afterwards: a result for a buffer closed meanwhile → ask (new buffer
+    or discard); a set written to a file → `name_1.wav, name_2.wav, …`; **applies that splice into
+    one buffer queue** (the next one snapshots when the previous finishes); previews don't queue
+  - Not yet: per-item set runs in graphs (M3), N-input Mixer (step 8), Tauri bridge (step 9)
 - [ ] Converter pass: flag Praat scripts that write to shared places (`praat_shared_writes`);
       the scheduler puts flagged scripts in the pool's `PRAAT_SHARED_LANE` (lane support done in
       step 5); per-job Praat `--pref-dir`
@@ -192,6 +206,14 @@ CI build kits), the Ableton/Live bridge scripts (`Vector Chain/Send_to_Ableton`,
   - Order and per-script UI decisions are asked one script at a time
 
 ### M3. Node window
+**Not tied to tui-wave (user, 2026-12-07):** the node window should be as free, modern and
+convenient as possible. Everything tui-wave left out of chains becomes a first-class node or
+cable type, including data kinds that were excluded: pitch and formant curves (`IoKind::Curve`,
+formant buffers), grouped multi-input processes, sets of results (glob outputs, per-item runs),
+images (Photo sonification), breakpoint/envelope data, and the non-audio outputs some
+praatAudioTools scripts write (pictures, MusicXML, text). Which types and how they look: asked at
+M3 design time.
+
 - [ ] Patch file format (save/load)
 - [ ] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes)
 - [ ] Node window UI (second Tauri window): canvas, browser, inspector, listen-at-node,

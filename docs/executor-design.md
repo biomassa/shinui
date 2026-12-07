@@ -410,6 +410,38 @@ pub enum EngineEvent {
 8. N-input Mixer/Crossfade, envelope projection per node.
 9. Tauri bridge → Files sidebar, jobs list, stale prompt, undo/redo keys.
 
+## 10½. As built (steps 2–7, 2026-12-07)
+- **Modules** (`shinui-core/src/engine/`):
+  - `buffers`: IDs, history, generation, and the waveform pyramid, which now lives in `Buffer`
+    so samples and pyramid change together under one lock.
+  - `graph`, `cache`, `pool`, `backends`, `spectral`.
+  - `value`: cable values and the cache's disk format.
+  - `exec`: `NodeExecutor` and `RealExecutor`.
+  - `scheduler`: `Engine`.
+  - `apply`: the editor's small graphs.
+- **Runs vs renders.** Each node run has its own pool ID and cancel flag, and a list of renders
+  waiting for it. Cancelling a render stops only runs nobody else waits for. A cancelled run is
+  detached from its key at once, so a new render starts fresh.
+- **Inputs.** The editor passes an exact `InputSource::BufferRange`, already snapped and with the
+  DISTMORE widening applied. A splice uses the range of the Input reached through the Output's
+  first-inlet chain (the main input), never a side input from the same buffer.
+- **Pre-run checks** become `ApplyError`s (for an apply) or `NodeError`s (at run time):
+  - input count;
+  - channel-width demand;
+  - a missing photo;
+  - Mixer/Crossfade outside a graph;
+  - backend setup, including Praat scripts that need CDP.
+- **Interim:** every Praat job runs in `PRAAT_SHARED_LANE`, one at a time, until the converter
+  flags the scripts with shared writes.
+- **Program identities** for keys: `exec::program_identities` (CDP folder and `pvoc` stamp;
+  Praat `--version` and the praatAudioTools commit).
+- **Rule:** never call an engine method while holding `Engine::buffers()`.
+- **Applies on one buffer queue** (user, 2026-12-07): an apply that splices into a buffer waits
+  for the apply already running on it, then builds its graph and snapshot against the buffer as
+  it is then. Previews never queue. A queued apply that can no longer start reports
+  `JobRefused`. A result whose buffer was closed meanwhile is offered (new buffer or discard). A
+  set written to a file becomes `name_1.wav, name_2.wav, …`.
+
 ## 11. Testing
 - **Pure tests:** validation, keys, eviction order, the stale check, and scheduling order with
   fake executors.

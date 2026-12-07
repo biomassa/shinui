@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::command::Command;
 use crate::model::document::Document;
 use crate::model::history::History;
+use crate::model::waveform_cache::WaveformCache;
 
 /// A buffer's identity for the whole session. Never reused, even after the buffer is closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -33,6 +34,9 @@ pub struct Buffer {
     doc: Document,
     history: History,
     generation: u64,
+    /// The min/max pyramid per source channel, rebuilt with every sample change, so whoever
+    /// reads the samples under the store's lock also reads a matching pyramid.
+    caches: Vec<WaveformCache>,
 }
 
 impl Buffer {
@@ -51,6 +55,11 @@ impl Buffer {
 
     pub fn history(&self) -> &History {
         &self.history
+    }
+
+    /// The waveform pyramid, one per source channel (index with `Document::source_channel`).
+    pub fn caches(&self) -> &[WaveformCache] {
+        &self.caches
     }
 
     /// Applies an undoable command. Returns `false`, and leaves the generation alone, when the
@@ -98,6 +107,7 @@ impl Buffer {
 
     fn bump(&mut self) {
         self.generation += 1;
+        self.caches = WaveformCache::build_all(&self.doc.channels[..]);
     }
 }
 
@@ -122,7 +132,8 @@ impl BufferStore {
     pub fn insert_with_history(&mut self, doc: Document, history: History) -> BufferId {
         self.next_id += 1;
         let id = BufferId(self.next_id);
-        self.buffers.push(Buffer { id, doc, history, generation: 0 });
+        let caches = WaveformCache::build_all(&doc.channels[..]);
+        self.buffers.push(Buffer { id, doc, history, generation: 0, caches });
         id
     }
 
@@ -211,6 +222,7 @@ mod tests {
         assert_eq!(buf.generation(), 3);
         buf.edit_samples(|d, _| d.channels[0][1] = 0.5);
         assert_eq!(buf.generation(), 4);
+        assert_eq!(buf.caches()[0].peak(), 1.0, "the pyramid follows the samples");
         assert_eq!(&buf.doc().channels[0][..], &[1.0, 0.5]);
     }
 

@@ -46,6 +46,9 @@ pub enum PortType {
 pub enum InputSource {
     BufferSelection(BufferId),
     WholeBuffer(BufferId),
+    /// An exact frame range of a buffer (start, end), as the editor computes it for an apply
+    /// (zero-crossing snap, the DISTMORE widening).
+    BufferRange(BufferId, usize, usize),
     File(PathBuf),
     /// A saved patch whose buffer was never saved; a source must be picked before it renders.
     Unassigned,
