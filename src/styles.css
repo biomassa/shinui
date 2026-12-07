@@ -470,3 +470,11 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .prm-note-line { color: var(--subtext0); font-size: 12px; }
 .marker-letter.plain rect { fill: var(--crust); stroke: var(--peach); stroke-width: 1.5; }
 .marker-letter.clash rect { fill: var(--red); }
+.pic-thumb { display: block; width: 100%; padding: 0; margin: 6px 0; background: #fff; border: 1px solid var(--surface1); border-radius: 6px; overflow: hidden; cursor: zoom-in; }
+.pic-thumb img { display: block; width: 100%; max-height: 160px; object-fit: contain; }
+.picture-viewer { background: var(--crust); }
+.picture-box { position: absolute; top: 34px; left: 0; right: 12px; bottom: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #fff; }
+.picture-box img { max-width: 100%; max-height: 100%; transform-origin: center; user-select: none; }
+.page-head { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 8px; padding: 6px 0 2px; background: none; border: none; border-top: 1px solid var(--surface0); color: var(--subtext0); font: inherit; text-align: left; cursor: pointer; }
+.page-head:hover { color: var(--text); }
+.page-caret { width: 10px; }

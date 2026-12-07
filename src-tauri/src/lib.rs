@@ -427,6 +427,14 @@ fn play_result(key: String, from: Option<usize>, state: tauri::State<'_, AppStat
     Ok(())
 }
 
+/// The Praat picture a cached result drew, as PNG bytes (empty when it drew none).
+#[tauri::command]
+fn result_picture(key: String, state: tauri::State<'_, AppState>) -> Result<tauri::ipc::Response, String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let out = state.engine.result(k).ok_or("that result is no longer cached")?;
+    Ok(tauri::ipc::Response::new(out.side.picture_png.clone().unwrap_or_default()))
+}
+
 #[tauri::command]
 fn stop_result(state: tauri::State<'_, AppState>) {
     if let Some((_, p)) = state.preview.lock().unwrap().take() {
@@ -721,6 +729,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_file,
             detect_pitch,
+            result_picture,
             list_buffers,
             buffer_info,
             close_buffer,

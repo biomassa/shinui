@@ -304,7 +304,18 @@ Sub-steps:
       and the panel hides them; CDP-engine scripts already have bare `Play` removed. **Known
       gap:** `AI & Adaptive/Bayesian_Drone_Weaver` (and the gui_blocking drawing scripts) call
       `Play` unconditionally — handle when those scripts are worked on
-- [ ] 2g Praat pictures, multi-page dialogs as pages, drawing toggles
+- [x] 2g Praat pictures, multi-page dialogs as pages, drawing toggles. Decided 2026-12-07
+      (mockup `shinui_praat_pictures_and_pages_options`): a picture shows as a thumbnail under
+      the preview status and opens large over the waveform (Esc closes); previews and Apply
+      both draw; pages (hoisted `beginPause` blocks, 101 processes) are collapsible sections,
+      closed at first, under the page's own title (the converter records it), else "More
+      settings" (numbered when a script has several). Drawing toggles are already shown.
+      Built and checked in the app 2026-12-07 (Anti Similarity Spectral Resistance): the
+      converter emits `praat_pause_titles` (catalog regenerated at the same submodule commit:
+      only those 101 lines changed); `result_picture` returns the cached PNG; `PictureViewer`
+      fits, wheel-zooms, drags, Esc closes. Titles drop a leading "<script name> [vX.Y] - "
+      (decided 2026-12-07; `trimPageTitle`: the prefix shares a 4+ letter word with the
+      process title, or is a short abbreviation like "DCE").
 - [ ] Process browser for all processes (catalogs: 422 CDP, 510 Praat, 514 Airwindows =
       1446). Search, groups, recents
 - [ ] Non-modal process panel: every parameter kind from the core (number, choice, toggle,

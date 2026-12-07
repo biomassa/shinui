@@ -121,6 +121,8 @@ export const onEngineEvent = (handler: (e: EngineEvent) => void): Promise<Unlist
 export const invokeGroups = () => invoke<{ backend: string; groups: string[] }[]>("process_groups");
 export const recentProcesses = () => invoke<string[]>("recent_processes");
 export const recordRecent = (key: string) => invoke<void>("record_recent", { key });
+/** The PNG a cached result drew (empty when none). */
+export const resultPicture = (key: string) => invoke<ArrayBuffer>("result_picture", { key });
 /** The selection's pitch track for a pitch-track curve: (seconds, Hz) pairs. */
 export const detectPitch = (key: string, buffer: BufferId, min: number, max: number) =>
   invoke<[number, number][]>("detect_pitch", { key, buffer, min, max });

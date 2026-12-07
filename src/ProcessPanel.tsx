@@ -39,6 +39,8 @@ export default function ProcessPanel(props: {
   editMarkers: (spec: MarkerSpec) => Promise<[string | null, number][] | null>;
   /** Opens the wide table editor over the waveform; null when cancelled. */
   editTable: (spec: TableSpec) => Promise<number[][] | null>;
+  /** Opens a Praat picture large over the waveform. */
+  showPicture: (url: string, title: string) => void;
   /** Length of what will be processed (the selection, or the whole file), in seconds. */
   duration: number;
   onClose: () => void;
@@ -78,6 +80,7 @@ export default function ProcessPanel(props: {
   createEffect(
     on([() => props.processKey, () => props.buffer?.buffer], async ([key, buffer]) => {
       setStatus({ kind: "idle" });
+      setPictureUrl(null);
       const form = await api.processForm(key, buffer ?? null);
       if (!form || key !== props.processKey) return;
       setDef(form.def);
@@ -281,6 +284,24 @@ export default function ProcessPanel(props: {
   }
 
   let disposed = false;
+  // The picture the latest preview drew (a Praat "Draw…" toggle), as an object URL. Apply runs
+  // the same computation, so this is also what Apply drew.
+  const [picture, setPicture] = createSignal<string | null>(null);
+  const setPictureUrl = (url: string | null) => {
+    const old = picture();
+    if (old) URL.revokeObjectURL(old);
+    setPicture(url);
+  };
+  onCleanup(() => setPictureUrl(null));
+  async function loadPicture(key: string) {
+    try {
+      const bytes = await api.resultPicture(key);
+      setPictureUrl(bytes.byteLength ? URL.createObjectURL(new Blob([bytes], { type: "image/png" })) : null);
+    } catch {
+      setPictureUrl(null);
+    }
+  }
+
   /** A process this panel can't run yet (formant data comes with the node window). */
   const unavailable = () => !!def()?.params.some((p) => p.kind === "formant_buffer_ref");
   async function run(preview: boolean) {
@@ -327,6 +348,7 @@ export default function ProcessPanel(props: {
       const key = d && d.kind === "preview" ? d.key : null;
       if (key) {
         setStatus({ kind: "ready", key });
+        void loadPicture(key);
         // A new render replaces what is looping, at the same position.
         if (playing() === "wet") void api.playResult(key, null);
       }
@@ -387,6 +409,32 @@ export default function ProcessPanel(props: {
 
   // ---- rendering
 
+  // Praat's settings pages (hoisted `beginPause` blocks) as collapsible sections, closed at
+  // first, under the page's own title, else "More settings" (numbered when there are several).
+  const [openPages, setOpenPages] = createSignal<Set<number>>(new Set());
+  createEffect(on(() => props.processKey, () => setOpenPages(new Set<number>())));
+  const pageOf = (i: number) => (def()?.params[i] as unknown as { praat_pause_block?: number | null })?.praat_pause_block ?? null;
+  const pageStarts = (i: number) => pageOf(i) !== null && (i === 0 || pageOf(i - 1) !== pageOf(i));
+  const togglePage = (b: number) =>
+    setOpenPages((s) => {
+      const n = new Set(s);
+      if (n.has(b)) n.delete(b);
+      else n.add(b);
+      return n;
+    });
+  const pageTitle = (b: number) => {
+    const titles = (def() as unknown as { praat_pause_titles?: string[] })?.praat_pause_titles ?? [];
+    if (titles[b]) return trimPageTitle(titles[b], def()?.title ?? "");
+    // Untitled pages in the order they appear: "More settings", "More settings 2", …
+    const ps = def()?.params ?? [];
+    const untitled: number[] = [];
+    ps.forEach((_, i) => {
+      const pb = pageOf(i);
+      if (pb !== null && !titles[pb] && !untitled.includes(pb)) untitled.push(pb);
+    });
+    const n = untitled.indexOf(b);
+    return n <= 0 ? "More settings" : `More settings ${n + 1}`;
+  };
   const notesBefore = (i: number) => def()?.param_notes.filter((n) => n.before === i) ?? [];
 
   const Param = (p: ParamDef, i: number) => {
@@ -777,8 +825,16 @@ export default function ProcessPanel(props: {
               <For each={d().params}>
                 {(p, i) => (
                   <>
-                    <For each={notesBefore(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
-                    <Show when={i() !== presetParam() && !isPlayToggle(p)}>{Param(p, i())}</Show>
+                    <Show when={pageStarts(i())}>
+                      <button class="page-head" aria-expanded={openPages().has(pageOf(i())!)} onClick={() => togglePage(pageOf(i())!)}>
+                        <span class="page-caret">{openPages().has(pageOf(i())!) ? "▾" : "▸"}</span>
+                        {pageTitle(pageOf(i())!)}
+                      </button>
+                    </Show>
+                    <Show when={pageOf(i()) === null || openPages().has(pageOf(i())!)}>
+                      <For each={notesBefore(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
+                      <Show when={i() !== presetParam() && !isPlayToggle(p)}>{Param(p, i())}</Show>
+                    </Show>
                   </>
                 )}
               </For>
@@ -860,6 +916,13 @@ export default function ProcessPanel(props: {
                         ? "Open a file to preview"
                         : ""}
               </div>
+              <Show when={picture()}>
+                {(url) => (
+                  <button class="pic-thumb" onClick={() => props.showPicture(url(), def()?.title ?? "")}>
+                    <img src={url()} alt={def()?.title ?? ""} />
+                  </button>
+                )}
+              </Show>
               <div class="panel-row">
                 <button class="btn grow" disabled={status().kind !== "ready" && !playing()} onClick={() => void togglePreview()}>
                   {playing() ? <Square size={14} /> : <Play size={14} />}
@@ -912,4 +975,21 @@ function stretched(p: Record<string, unknown>, value: ParamValue, k: number): Pa
     return { Table: (v.Table as number[][]).map((row) => row.map((x, c) => (cols[c] ? x * k : x))) };
   }
   return null;
+}
+
+/** A page title without a leading "<script name> [vX.Y] - " when that name is the process's own
+ * (decided 2026-12-07): "Vintage Glue Compressor v1.3.1 - Advanced settings" → "Advanced
+ * settings". Script names often differ from process titles ("Spectral Soothe" is "Adaptive
+ * Spectral Resonance Suppressor"), so a prefix counts as the script's name when it shares a
+ * word of 4+ letters with the title, or is a short abbreviation ("DCE"). A prefix naming
+ * something else ("Settings: Accelerando", "Advanced 1/3 — Analysis") stays. */
+export function trimPageTitle(title: string, processTitle: string): string {
+  const m = /^(.+?)\s*(?:v\d+(?:\.\d+)*)?\s*[-–—:]\s+(.+)$/.exec(title);
+  if (!m) return title;
+  const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const proc = fold(processTitle).replace(/[^a-z0-9]/g, "");
+  const words = fold(m[1]).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+  const abbreviation = /^[A-Z]{2,5}$/.test(m[1].trim());
+  if (!abbreviation && !words.some((w) => proc.includes(w))) return title;
+  return m[2].charAt(0).toUpperCase() + m[2].slice(1);
 }

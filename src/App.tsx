@@ -12,6 +12,7 @@ import ProcessPanel, { type AutomationResult } from "./ProcessPanel";
 import AutomationEditor, { type AutomationSpec } from "./AutomationEditor";
 import MarkerEditor, { type MarkerSpec } from "./MarkerEditor";
 import TableEditor, { type TableSpec } from "./TableEditor";
+import PictureViewer from "./PictureViewer";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
 import { Cards, JobsButton } from "./Jobs";
@@ -51,8 +52,10 @@ export default function App() {
   const [autoEdit, setAutoEdit] = createSignal<{ spec: AutomationSpec; done: (r: AutomationResult) => void } | null>(null);
   const [markerEdit, setMarkerEdit] = createSignal<{ spec: MarkerSpec; done: (r: [string | null, number][] | null) => void } | null>(null);
   const [tableEdit, setTableEdit] = createSignal<{ spec: TableSpec; done: (r: number[][] | null) => void } | null>(null);
+  const [picture, setPicture] = createSignal<{ url: string; title: string } | null>(null);
   /** Only one editor is over the waveform at a time: opening one cancels the other. */
   const closeOverlays = () => {
+    setPicture(null);
     autoEdit()?.done({ kind: "cancel" });
     markerEdit()?.done(null);
     tableEdit()?.done(null);
@@ -978,6 +981,9 @@ export default function App() {
             />
           )}
         </Show>
+        <Show when={picture()}>
+          {(pic) => <PictureViewer url={pic().url} title={pic().title} onClose={() => setPicture(null)} />}
+        </Show>
         <Show when={tableEdit()}>
           {(t) => (
             <TableEditor
@@ -1005,6 +1011,10 @@ export default function App() {
             editAutomation={editAutomation}
             editMarkers={editMarkers}
             editTable={editTable}
+            showPicture={(url, title) => {
+              closeOverlays();
+              setPicture({ url, title });
+            }}
             duration={(processRange()[1] - processRange()[0]) / (file()?.sampleRate ?? 48000)}
             onClose={() => setSelectedProcess(null)}
           />

@@ -38,7 +38,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 PLUGIN = REPO / "third_party" / "praat-audiotools"
-OUT_CATALOG = REPO / "src" / "model" / "cdp" / "praat_catalog.toml"
+OUT_CATALOG = REPO / "crates" / "shinui-core" / "src" / "model" / "cdp" / "praat_catalog.toml"
 OUT_REPORT = REPO / "docs" / "praat-excluded-scripts.md"
 
 # Upstream directory -> browser group heading. Must match `PRAAT_DIRS` in
@@ -2616,6 +2616,9 @@ class Process:
     # Pause pages left out of the dialog that the run can still reach, each as
     # (block index, Praat lines). See `keep_block_lines` and PAUSE_HOISTS' `keep_blocks`.
     pause_keep: list = field(default_factory=list)
+    # Each hoisted page's `beginPause` title, by block index ("" when the title is not a plain
+    # string literal). The app shows a page as a section under it. See `pause_titles`.
+    pause_titles: list = field(default_factory=list)
 
 
 def unquote(text: str, colon_form: bool) -> str:
@@ -2690,6 +2693,16 @@ SECOND_FORM_RE = re.compile(
     r"^[ \t]*endform[ \t]*$",
     re.S | re.M,
 )
+
+
+def pause_titles(source: str) -> list[str]:
+    """Each pause block's title, in block order, for the app's page headings: only a plain
+    string literal counts (a title built from variables reads as code), else ""."""
+    out = []
+    for block in find_pause_blocks(source):
+        title = block["title"]
+        out.append("" if re.search(r'["+$]', title) or not title else title)
+    return out
 
 
 def find_pause_blocks(source: str) -> list[dict]:
@@ -4227,8 +4240,10 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
             if isinstance(kept, str):
                 excluded.append((str(rel), "gui_blocking", f"pause hoist failed: {kept}"))
                 continue
+            titles = pause_titles(source)
             for proc in built:
                 proc.pause_keep = kept
+                proc.pause_titles = titles
             processes.extend(built)
         else:
             described = extract_description(source)
@@ -4471,6 +4486,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 for index, lines in proc.pause_keep
             )
             out.append(f"praat_pause_keep = [{kept}]")
+        if proc.pause_titles and any(p.pause_block is not None for p in proc.params):
+            out.append(f"praat_pause_titles = [{', '.join(toml_string(t) for t in proc.pause_titles)}]")
         if input_kind == "variadic_wav":
             floor = VARIADIC_INPUTS.get(proc.bin, {}).get("min", 1)
             if floor > 1:
