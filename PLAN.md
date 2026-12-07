@@ -240,8 +240,9 @@ Sub-steps:
   - Wording: the mockup's, as starting text.
 - [~] 2e Process panel: built: numbers/toggles/choices/text/file/folder, notes as group
       headings, factory + your presets, FFT size/overlap, second/extra inputs, image, auto-preview,
-      Play preview loop, A/B, Apply to, Apply, recents on Apply. Still to do: the automation
-      editor; editors for lists, tables, marker times, bands, formant buffers, crystal data.
+      Play preview loop, A/B, Apply to, Apply, recents on Apply, the automation editor (checked
+      in the app 2026-12-07: add/drag points, Done, curve thumbnail, preview with a curve).
+      Still to do: editors for lists, tables, marker times, bands, formant buffers, crystal data.
       Hand check (2026-12-07): the panel was pushed off-screen (fixed: `.main` column
       `minmax(0, 1fr)`) and parameters showed "default" (fixed: serde flattens the kind into
       the parameter); controls now show. Preview, A/B and Apply not yet confirmed. Was: parameter editors, presets, destination, Apply, auto-preview, loop,
