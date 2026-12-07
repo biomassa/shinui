@@ -101,16 +101,29 @@ fn channel_count(legs: &[(&Channels, LegSettings)]) -> usize {
 /// would let a chorus of quiet legs still sum past the ceiling, which is the same reason
 /// `stereo_mix` limits its summed legs rather than each routed channel.
 pub fn mix(legs: &[(&Channels, LegSettings)], limit: bool, ceiling_db: f64) -> Channels {
-    let channels = channel_count(legs);
-    let frames = frame_count(legs);
+    let automated: Vec<(&Channels, Vec<f64>, bool)> =
+        legs.iter().map(|(c, s)| (*c, vec![s.gain_db], s.invert)).collect();
+    mix_automated(&automated, limit, ceiling_db)
+}
+
+/// [`mix`] with a gain curve per leg: `(audio, gain in dB per frame, invert)`. A curve with one
+/// value is a constant; a shorter curve holds its last value. This is how an automated leg gain
+/// is applied (the leg gains are `automatable`).
+pub fn mix_automated(legs: &[(&Channels, Vec<f64>, bool)], limit: bool, ceiling_db: f64) -> Channels {
+    let channels = legs.iter().map(|(ch, _, _)| ch.len()).max().unwrap_or(0);
+    let frames = legs.iter().flat_map(|(ch, _, _)| ch.iter()).map(|c| c.len()).max().unwrap_or(0);
     let mut out: Channels = vec![vec![0.0; frames]; channels];
 
-    for (source, settings) in legs {
-        let scale = crate::model::dsp::db_to_linear(settings.gain_db as f32)
-            * if settings.invert { -1.0 } else { 1.0 };
+    for (source, gain_db, invert) in legs {
+        let sign = if *invert { -1.0 } else { 1.0 };
+        let constant = (gain_db.len() <= 1).then(|| crate::model::dsp::db_to_linear(gain_db.first().copied().unwrap_or(LEG_GAIN_DEFAULT_DB) as f32) * sign);
         for (c, channel) in source.iter().enumerate() {
             let dest = &mut out[c];
             for (i, &sample) in channel.iter().enumerate() {
+                let scale = match constant {
+                    Some(k) => k,
+                    None => crate::model::dsp::db_to_linear(gain_db[i.min(gain_db.len() - 1)] as f32) * sign,
+                };
                 dest[i] += sample * scale;
             }
         }
@@ -190,8 +203,21 @@ pub const MIX_LIMIT_PARAM: usize = 0;
 pub const MIX_CEILING_PARAM: usize = 1;
 
 /// How many parameters a mixer with `branches` branches actually uses — see the note above.
+/// Capped at the catalog's [`MAX_MIX_LEGS`]; [`mixer_def`] describes a wider mixer.
 pub fn mix_param_count(branches: usize) -> usize {
     2 + 2 * branches.min(MAX_MIX_LEGS)
+}
+
+/// A leg's letter: A … Z, then AA, AB, … (spreadsheet style), so any number of legs is named.
+fn leg_letter(leg: usize) -> String {
+    let mut n = leg + 1;
+    let mut s = Vec::new();
+    while n > 0 {
+        n -= 1;
+        s.push(char::from(b'A' + (n % 26) as u8));
+        n /= 26;
+    }
+    s.iter().rev().collect()
 }
 
 /// Parameter index of branch `leg`'s gain, and of its phase invert.
@@ -301,7 +327,16 @@ fn native_def(key: &str, bin: &str, title: &str, short: &str, description: &str,
 /// a hand-written table would be a hundred lines that must be kept in step with that constant
 /// by hand. Every other catalog is machine-generated for the same underlying reason.
 pub fn process_defs() -> Vec<ProcessDef> {
-    let mut mixer_params = Vec::with_capacity(MAX_MIX_LEGS * 2 + 2);
+    let mut defs = vec![mixer_def(MAX_MIX_LEGS)];
+    defs.extend(crossfade_defs());
+    defs
+}
+
+/// The Mixer with `legs` inputs: the catalog entry (`MAX_MIX_LEGS`) or a node-window Mixer with
+/// any number of inputs. The parameter layout is the same at every width (limiter, ceiling, then
+/// gain and invert per leg), so `leg_gain_param`/`leg_invert_param` hold for all of them.
+pub fn mixer_def(legs: usize) -> ProcessDef {
+    let mut mixer_params = Vec::with_capacity(legs * 2 + 2);
     mixer_params.push(toggle(
         "Limiter",
         "Soft-limit the summed result, so a dense mix saturates instead of clipping.",
@@ -316,8 +351,8 @@ pub fn process_defs() -> Vec<ProcessDef> {
         MIX_CEILING_DEFAULT_DB,
         false,
     ));
-    for leg in 0..MAX_MIX_LEGS {
-        let letter = char::from(b'A' + leg as u8);
+    for leg in 0..legs {
+        let letter = leg_letter(leg);
         mixer_params.push(number(
             &format!("Branch {letter} gain"),
             "Level of this parallel branch in the mix, in dB.",
@@ -334,6 +369,21 @@ pub fn process_defs() -> Vec<ProcessDef> {
         ));
     }
 
+    native_def(
+        MIXER_KEY,
+        "Combine/Mixer",
+        "Mixer",
+        "Sum this step's parallel branches, each at its own level.",
+        "Sums every parallel branch feeding this step. Each branch has its own gain and \
+         phase invert, and the summed result can be soft-limited so a dense mix saturates \
+         rather than clipping. Branches of unequal length are padded to the longest, and a \
+         narrower branch's missing channels stay silent rather than being filled from its \
+         channel 1. Needs nothing installed.",
+        mixer_params,
+    )
+}
+
+fn crossfade_defs() -> Vec<ProcessDef> {
     let crossfade_params = vec![number(
         "Blend",
         "0 is all of branch A, 1 is all of branch B. Equal-power, so the middle doesn't dip.",
@@ -345,18 +395,6 @@ pub fn process_defs() -> Vec<ProcessDef> {
     )];
 
     vec![
-        native_def(
-            MIXER_KEY,
-            "Combine/Mixer",
-            "Mixer",
-            "Sum this step's parallel branches, each at its own level.",
-            "Sums every parallel branch feeding this step. Each branch has its own gain and \
-             phase invert, and the summed result can be soft-limited so a dense mix saturates \
-             rather than clipping. Branches of unequal length are padded to the longest, and a \
-             narrower branch's missing channels stay silent rather than being filled from its \
-             channel 1. Needs nothing installed.",
-            mixer_params,
-        ),
         native_def(
             CROSSFADE_KEY,
             "Combine/Crossfade",

@@ -39,7 +39,7 @@ use crate::engine::apply::{build_apply, ApplyError, ApplyRequest};
 use crate::engine::buffers::{BufferId, BufferStore};
 use crate::engine::cache::{compute_keys, hash_audio, CacheKey, DiskCache, KeyContext, KeyHasher, MemoryLru};
 use crate::engine::exec::{NodeError, NodeExecutor, NodeTask};
-use crate::engine::graph::{Graph, GraphError, InputSource, NodeId, NodeKind, OutputDest, ProcessLookup};
+use crate::engine::graph::{Graph, GraphError, InputSource, NodeId, NodeKind, OutputDest};
 use crate::engine::pool::{JobId, PoolEvent, TaskOutcome, WorkerPool};
 use crate::engine::value::{self, AudioValue, NodeOutput, SideOutputs, Value};
 use crate::model::cdp::def::Backend;
@@ -659,7 +659,7 @@ fn start_node(sh: &Shared, sched: &mut Sched, job: JobId, id: NodeId) {
         edges.iter().map(|e| render.values[&e.from.node].value.clone()).collect()
     };
     let def = match &node.kind {
-        NodeKind::Process(p) => sh.catalog.process(&p.key).cloned(),
+        NodeKind::Process(p) => crate::engine::graph::node_def(p, sh.catalog.as_ref()),
         _ => None,
     };
     let task = NodeTask { kind: node.kind.clone(), def, inputs, envelopes: render.graph.envelopes.clone(), purpose: render.purpose };

@@ -3,7 +3,7 @@
 use super::*;
 use crate::engine::apply::{ApplyDest, ApplyRequest};
 use crate::engine::exec::NodeTask;
-use crate::engine::graph::{NodeFiles, PortRef, ProcessNode};
+use crate::engine::graph::{NodeFiles, PortRef, ProcessLookup, ProcessNode};
 use crate::engine::pool::TaskCtx;
 use crate::model::cdp::def::{IoKind, ParamValue};
 use crate::model::cdp::envelope_bank::EnvelopeBank;

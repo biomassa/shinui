@@ -431,14 +431,24 @@ fn run_native(task: &NodeTask, def: &ProcessDef, values: &[ParamValue]) -> Resul
         };
         native::crossfade(&resampled[0], &resampled[1], &blend)
     } else {
-        let settings: Vec<native::LegSettings> = (0..resampled.len())
-            .map(|leg| native::LegSettings {
-                gain_db: number(native::leg_gain_param(leg), native::LEG_GAIN_DEFAULT_DB),
-                invert: toggle(native::leg_invert_param(leg), false),
+        // A leg gain is a number or, when automated, a curve evaluated per output frame (tui-wave
+        // declared the gains automatable but read them as numbers only, so a curve fell back to
+        // the default gain).
+        let frames = resampled.iter().flatten().map(Vec::len).max().unwrap_or(0);
+        let legs: Vec<(&Vec<Vec<f32>>, Vec<f64>, bool)> = resampled
+            .iter()
+            .enumerate()
+            .map(|(leg, c)| {
+                let gain = match values.get(native::leg_gain_param(leg)) {
+                    Some(ParamValue::Breakpoints(points)) if !points.is_empty() => {
+                        (0..frames).map(|i| interp(points, i as f64 / f64::from(rate.max(1)))).collect()
+                    }
+                    _ => vec![number(native::leg_gain_param(leg), native::LEG_GAIN_DEFAULT_DB)],
+                };
+                (c, gain, toggle(native::leg_invert_param(leg), false))
             })
             .collect();
-        let legs: Vec<_> = resampled.iter().zip(&settings).map(|(c, s)| (c, *s)).collect();
-        native::mix(&legs, toggle(native::MIX_LIMIT_PARAM, true), number(native::MIX_CEILING_PARAM, native::MIX_CEILING_DEFAULT_DB))
+        native::mix_automated(&legs, toggle(native::MIX_LIMIT_PARAM, true), number(native::MIX_CEILING_PARAM, native::MIX_CEILING_DEFAULT_DB))
     };
     Ok(plain(Value::Audio(AudioValue::new(result, rate))))
 }
@@ -533,6 +543,44 @@ mod tests {
         let cdp = def("blur_avrg");
         assert_eq!(exec.lane(&task(process(&praat.key, vec![]), Some(praat), vec![])), Some(PRAAT_SHARED_LANE));
         assert_eq!(exec.lane(&task(process("blur_avrg", vec![]), Some(cdp), vec![])), None);
+    }
+
+    #[test]
+    fn a_five_input_mixer_applies_each_inputs_gain() {
+        let mixer = native::mixer_def(5);
+        assert_eq!(mixer.params.len(), 12);
+        assert_eq!(mixer.params[native::leg_gain_param(4)].name, "Branch E gain");
+        let mut values: Vec<ParamValue> = mixer.params.iter().map(|p| p.default_value()).collect();
+        values[native::MIX_LIMIT_PARAM] = ParamValue::Toggle(false);
+        for leg in 0..5 {
+            // 0 dB on leg 2, -60 dB (near silence) on the others.
+            values[native::leg_gain_param(leg)] = ParamValue::Number(if leg == 2 { 0.0 } else { -60.0 });
+        }
+        let one = |v: f32| Value::Audio(AudioValue::new(vec![vec![v; 100]], 48_000));
+        let inputs = vec![one(0.1), one(0.1), one(0.5), one(0.1), one(0.1)];
+        let mut node = process(native::MIXER_KEY, values);
+        if let NodeKind::Process(p) = &mut node {
+            p.inlets = Some(5);
+        }
+        let out = run(task(node, Some(mixer), inputs)).unwrap();
+        let Value::Audio(a) = out.value else { panic!() };
+        let s = a.channels[0][50];
+        assert!((s - 0.5).abs() < 0.001, "leg 2 at 0 dB, the rest at -60 dB: {s}");
+    }
+
+    #[test]
+    fn an_automated_leg_gain_changes_over_time() {
+        let mixer = native::mixer_def(2);
+        let mut values: Vec<ParamValue> = mixer.params.iter().map(|p| p.default_value()).collect();
+        values[native::MIX_LIMIT_PARAM] = ParamValue::Toggle(false);
+        values[native::leg_gain_param(0)] = ParamValue::Breakpoints(vec![(0.0, -60.0), (1.0, 0.0)]);
+        values[native::leg_gain_param(1)] = ParamValue::Number(-60.0);
+        let one = |v: f32| Value::Audio(AudioValue::new(vec![vec![v; 48_000]], 48_000));
+        let out = run(task(process(native::MIXER_KEY, values), Some(mixer), vec![one(0.5), one(0.5)])).unwrap();
+        let Value::Audio(a) = out.value else { panic!() };
+        let (start, end) = (a.channels[0][0], a.channels[0][47_999]);
+        assert!(start < 0.01, "starts near silence: {start}");
+        assert!(end > 0.45, "ends near 0 dB: {end}");
     }
 
     #[test]

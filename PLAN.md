@@ -146,6 +146,12 @@ rules), never the design for the UI or the API.
       plugins like Galactic aren't repeatable between renders (airwindows/CLAUDE.md)
 - [ ] Single-process apply: plan → submit → result → splice (one undo step) or new buffer
 - [ ] Stale-result check and its prompt
+- [x] Step 8 (2026-12-07): Mixer with any number of inputs (`native::mixer_def(n)`, legs named
+      A…Z, AA…; the catalog's two-leg entry is unchanged) and `graph::node_def` giving a Mixer
+      node its matching definition; automated leg gains applied per sample
+      (`native::mix_automated`). This fixed a tui-wave gap: gains were declared automatable but
+      read as numbers, so a curve fell back to the default. Automation per node (projected onto
+      the node's own input duration) was already done in step 7. Leg names are placeholders for M3
 - [ ] Tauri commands + events; frontend Files sidebar, jobs list, undo/redo keys
 - [ ] Tests: core executor tests without Tauri; a smoke test per backend
 

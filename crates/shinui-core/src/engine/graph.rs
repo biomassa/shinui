@@ -234,6 +234,16 @@ impl Validation {
     }
 }
 
+/// The definition a process node runs with. Usually the catalog's entry; a Mixer with more
+/// inputs than the catalog's gets a definition with a gain and invert parameter per input.
+pub fn node_def(p: &ProcessNode, lookup: &dyn ProcessLookup) -> Option<ProcessDef> {
+    if p.key == MIXER_KEY {
+        let legs = p.inlets.map_or(2, usize::from).max(2);
+        return Some(crate::model::cdp::native::mixer_def(legs));
+    }
+    lookup.process(&p.key).cloned()
+}
+
 // ------------------------------------------------------------------------------------- ports
 
 /// A node's ports as its kind declares them, before sets are propagated.
