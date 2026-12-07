@@ -62,6 +62,8 @@ rules), never the design for the UI or the API.
   SoundThread's pain points hands-on.
 
 **Engine details** (settled 2026-12-07, see `docs/executor-design.md` §13)
+- Praat scripts that write to shared places (temp/home/prefs/script folder) are flagged by the
+  converter and run one at a time; everything else runs in parallel.
 - The cache recognizes input audio by a content hash. The in-memory budget is 2 GB
   (adjustable). Cached audio is stored as 32-bit float WAV.
 - Nodes have a bypass toggle where their input and output types match.
@@ -101,12 +103,16 @@ rules), never the design for the UI or the API.
 - [~] Design note `docs/executor-design.md` (drafted 2026-12-07, awaiting review): ONE note for the executor **and** the graph
       model (graph, typed ports, scheduler, per-node cache), so the executor runs graphs from
       the start and a single process is a one-node graph. The user reviews it before any code.
+- [x] Step 1, concurrency checks (2026-12-07): CDP and Praat are safe in parallel; some
+      praatAudioTools scripts write to shared places (design note §5.3)
 - [ ] Buffer registry with stable IDs, per-buffer `History`, edit generation counter (for the
       stale-result check)
 - [ ] Graph model in core (nodes, typed ports, edges, I/O nodes, Mixer, Analyse/Resynth),
       validation (cycles, port types)
 - [ ] Scheduler: parallel topological render, per-node disk cache (content hashes, catalog and
       script commit, FFT settings, envelopes, seed), LRU eviction
+- [ ] Converter pass: flag Praat scripts that write to shared places (`praat_shared_writes`);
+      the pool runs flagged scripts one at a time; per-job Praat `--pref-dir`
 - [ ] Worker pool (cores − 1, setting), per-job cancel, progress events; reuse the core's CDP,
       Praat and Airwindows job bodies
 - [ ] Single-process apply: plan → submit → result → splice (one undo step) or new buffer

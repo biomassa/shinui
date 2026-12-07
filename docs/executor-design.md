@@ -220,6 +220,41 @@ tui-wave ran one job per backend at a time, which hid any shared state. These mu
 If any of these fails, that backend gets a lower concurrency cap. Because that would depart from
 "cores − 1", it goes to the user first.
 
+**Results (measured 2026-12-07, M1 step 1):**
+- **CDP: safe in parallel.** Each step runs with its job's temp dir as the working directory, and
+  CDP derives its `_cdptemp` names from the output file name (`cdp2k/mainfuncs.c`
+  `get_other_filename_x`), so temp files stay in the job dir. An anal → blur → synth chain on a
+  stereo file was run 8× in parallel. All 8 outputs were byte-identical to a serial run, and
+  nothing was written outside the job dirs.
+- **Praat itself: safe in parallel.** `--no-pref-files` means the shared `--pref-dir` is never
+  written. 8 parallel runs gave byte-identical output.
+- **Some praatAudioTools scripts are not safe in parallel.** They write to places that every
+  Praat run shares:
+  - **`temporaryDirectory$`** is the user's **home folder** on Linux. Praat ignores `TMPDIR`,
+    `TMP` and `TEMP`; only `HOME` moves it. 30 catalog scripts write there, often with fixed
+    names. Files like `~/ps_input.wav` and `~/temp_neural_input.wav` from earlier tui-wave runs
+    are still there.
+  - **`preferencesDirectory$`** is the one shared `--pref-dir`: 2 catalog scripts.
+  - **`homeDirectory$`**: 2 catalog scripts.
+  - **`defaultDirectory$`**, the script's own folder in the user's checkout: 4 catalog scripts.
+    This includes relative paths, which Praat resolves against the script's folder, not the
+    working directory.
+  - **A path held in a variable** that the scan could not resolve: 30 catalog scripts, to
+    review.
+  - **Python helpers** that write beside themselves or in home/`/tmp`: 4 catalog scripts
+    (`AudioTools_CallResponse`, `NeuralResynthesisVocoder`, `Generative_Exploration_Map`,
+    `Gestural_Lineage_Composer`).
+  - The scan script is in the session scratchpad. It should become a converter pass that sets
+    a per-process flag.
+- **Decided (2026-12-07): flag and serialize.**
+  - The catalog converter scans each script, and its Python helpers, for writes to shared
+    places.
+  - It sets `ProcessDef.praat_shared_writes`.
+  - Flagged scripts run **one at a time** among themselves.
+  - Every other Praat script, CDP and Airwindows run in parallel.
+  - Each Praat job also gets **its own `--pref-dir`**, holding a symlink to the scripts.
+  - The flag list can shrink as scripts are reviewed, or if per-job `HOME` is tried later.
+
 ### 5.4 Node execution by kind
 | Node | How it runs |
 |---|---|
