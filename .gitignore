@@ -1,0 +1,25 @@
+/target
+
+# Claude Code local settings / session data
+.claude/
+
+# CDP CLI binaries (170+ prebuilt tools, ~200MiB)
+/cdp/
+
+# Reference PDFs from CDP, kept locally alongside the working docs above
+*.pdf
+
+# Python bytecode from the catalog converters
+__pycache__/
+
+# Local convenience wrapper for the env-gated Praat sweep (see praat::runner's
+# catalog_smoke_test) — a personal shortcut, not part of the build
+/run-praat-smoke-test.sh
+
+# Tails the sweep's live log from a second terminal while it runs — same reason
+/observe.sh
+
+# shinui frontend
+/node_modules/
+/dist/
+/src-tauri/gen/

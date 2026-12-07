@@ -1,0 +1,105 @@
+/* Catppuccin Mocha; color roles mirror src/theme.ts. */
+:root {
+  --crust: #11111b;
+  --mantle: #181825;
+  --base: #1e1e2e;
+  --surface0: #313244;
+  --surface1: #45475a;
+  --surface2: #585b70;
+  --overlay0: #6c7086;
+  --subtext0: #a6adc8;
+  --text: #cdd6f4;
+  --peach: #fab387;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  background: var(--base);
+  color: var(--text);
+  font: 13px system-ui, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto 48px 24px 1fr auto;
+  height: 100%;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--mantle);
+  border-bottom: 1px solid var(--surface0);
+}
+
+.toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--surface0);
+  border-radius: 6px;
+  background: var(--base);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.toolbar button:hover:not(:disabled) { background: var(--surface0); }
+.toolbar button:disabled { color: var(--overlay0); cursor: default; }
+.toolbar button.active { border-color: var(--peach); color: var(--peach); }
+.toolbar .sep { width: 1px; height: 20px; margin: 0 6px; background: var(--surface0); }
+
+.overview { position: relative; overflow: hidden; cursor: grab; border-bottom: 1px solid var(--surface0); }
+.overview canvas { display: block; }
+
+.ruler { display: block; }
+
+.lanes { position: relative; overflow: hidden; cursor: text; }
+.lanes canvas { position: absolute; top: 0; left: 0; display: block; }
+.lanes .overlay { pointer-events: none; }
+
+.vscroll {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  overflow-y: scroll;
+  background: var(--mantle);
+  cursor: default;
+}
+.vscroll::-webkit-scrollbar { width: 12px; }
+.vscroll::-webkit-scrollbar-thumb { background: var(--surface1); border-radius: 6px; border: 3px solid var(--mantle); }
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--overlay0);
+  pointer-events: none;
+}
+
+.status {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 24px;
+  padding: 4px 10px;
+  background: var(--mantle);
+  border-top: 1px solid var(--surface0);
+  color: var(--subtext0);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

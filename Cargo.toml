@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/shinui-core", "crates/airwindows-sys", "src-tauri"]
+# A bare `cargo test` must cover the core and the Airwindows crate, whose whole-catalog smoke
+# test renders all 500 plugins (see crates/airwindows-sys/CLAUDE.md).
+default-members = ["crates/shinui-core", "crates/airwindows-sys", "src-tauri"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+# The Airwindows C++ is slow without optimisation, and a debug build of the core makes
+# waveform and DSP work crawl, so dependencies are optimised even in dev builds.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

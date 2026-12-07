@@ -1,0 +1,641 @@
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { message, open } from "@tauri-apps/plugin-dialog";
+import { FolderOpen, Pause, Play, Square } from "lucide-solid";
+import * as api from "./api";
+import type { FileInfo } from "./api";
+import { hms, niceStep, rulerLabel } from "./format";
+import { C, ROLE } from "./theme";
+
+const GUTTER = 48; // dB scale width, px
+const SCROLLBAR = 12; // vertical lane scrollbar width, px
+const MIN_LANE_H = 96;
+const MAX_PX_PER_SAMPLE = 64; // deepest zoom
+const DRAG_THRESHOLD = 3; // px before a press becomes a selection drag
+const LANE_PAD = 4; // px between a lane edge and full scale
+const DB_MARKS: [number, string][] = [
+  [0, "0dB"], [-3, "-3"], [-6, "-6"], [-12, "-12"], [-18, "-18"], [-24, "-24"],
+];
+
+type PlayState = "stopped" | "playing" | "paused";
+interface Sel { start: number; end: number }
+
+export default function App() {
+  const [file, setFile] = createSignal<FileInfo | null>(null);
+  const [viewStart, setViewStart] = createSignal(0); // frames, fractional
+  const [fpp, setFpp] = createSignal(1); // frames per CSS pixel
+  const [cursor, setCursor] = createSignal(0);
+  const [selection, setSelection] = createSignal<Sel | null>(null);
+  const [playState, setPlayState] = createSignal<PlayState>("stopped");
+  const [playhead, setPlayhead] = createSignal<number | null>(null);
+  const [follow, setFollow] = createSignal(true);
+  const [laneScroll, setLaneScroll] = createSignal(0);
+  const [area, setArea] = createSignal({ w: 0, h: 0 });
+  const [overviewW, setOverviewW] = createSignal(0);
+
+  // Playback range kept for Pause/resume: where a paused run should stop again.
+  let runEnd: number | null = null;
+  let startedAt = 0;
+
+  let lanesBox!: HTMLDivElement;
+  let waveCanvas!: HTMLCanvasElement;
+  let overlayCanvas!: HTMLCanvasElement;
+  let rulerCanvas!: HTMLCanvasElement;
+  let overviewCanvas!: HTMLCanvasElement;
+  let scrollbar!: HTMLDivElement;
+
+  const dpr = () => window.devicePixelRatio || 1;
+  const waveW = () => Math.max(1, area().w - GUTTER - SCROLLBAR);
+  const laneH = () => {
+    const f = file();
+    if (!f) return MIN_LANE_H;
+    return Math.max(MIN_LANE_H, Math.floor(area().h / f.channels));
+  };
+  const totalH = () => (file()?.channels ?? 0) * laneH();
+  const maxScroll = () => Math.max(0, totalH() - area().h);
+  const maxFpp = () => Math.max(1 / MAX_PX_PER_SAMPLE, (file()?.frames ?? 1) / waveW());
+
+  function clampView(start: number, f: number) {
+    const frames = file()?.frames ?? 0;
+    const nf = Math.min(maxFpp(), Math.max(1 / MAX_PX_PER_SAMPLE, f));
+    const visible = waveW() * nf;
+    const ns = Math.max(0, Math.min(start, Math.max(0, frames - visible)));
+    setFpp(nf);
+    setViewStart(ns);
+  }
+
+  const frameAtX = (x: number) => {
+    const frames = file()?.frames ?? 0;
+    return Math.max(0, Math.min(frames, Math.round(viewStart() + x * fpp())));
+  };
+  const xOfFrame = (frame: number) => (frame - viewStart()) / fpp();
+
+  // ---- opening ------------------------------------------------------------------------------
+
+  async function openPath(path: string) {
+    await stop();
+    try {
+      const info = await api.openFile(path);
+      setFile(info);
+      setCursor(0);
+      setSelection(null);
+      setLaneScroll(0);
+      setFpp(info.frames / waveW());
+      clampView(0, info.frames / waveW());
+    } catch (err) {
+      const name = path.split(/[\\/]/).pop() ?? path;
+      await message(`${name}: ${err}`, { title: "Can't open file", kind: "error" });
+    }
+  }
+
+  async function openDialog() {
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Audio files", extensions: ["wav", "flac", "aif", "aiff"] }],
+    });
+    if (typeof picked === "string") await openPath(picked);
+  }
+
+  createEffect(() => {
+    const f = file();
+    void getCurrentWindow().setTitle(f ? `shinui — ${f.name}` : "shinui");
+  });
+
+  // ---- transport (Audacity model: Space = play/stop, P = pause/resume) ---------------------
+
+  async function start() {
+    const f = file();
+    if (!f || !f.playbackAvailable) return;
+    const sel = selection();
+    const from = sel ? sel.start : cursor();
+    runEnd = sel ? sel.end : null;
+    if (from >= f.frames) return;
+    await api.play(from, runEnd);
+    startedAt = performance.now();
+    setPlayhead(from);
+    setFollow(true);
+    setPlayState("playing");
+    poll();
+  }
+
+  async function stop() {
+    if (playState() === "stopped") return;
+    await api.halt();
+    setPlayState("stopped");
+    setPlayhead(null);
+  }
+
+  async function togglePause() {
+    if (playState() === "playing") {
+      await api.halt();
+      setPlayState("paused");
+    } else if (playState() === "paused") {
+      const from = playhead() ?? cursor();
+      await api.play(from, runEnd);
+      startedAt = performance.now();
+      setPlayState("playing");
+      poll();
+    }
+  }
+
+  const playOrStop = () => (playState() === "stopped" ? start() : stop());
+
+  function poll() {
+    const tick = async () => {
+      if (playState() !== "playing") return;
+      const t = await api.transport();
+      if (playState() !== "playing") return;
+      // The engine flips `playing` only once its thread picks up the command, so a "not
+      // playing" right after a start is the command still in flight, not the end of the run.
+      if (!t.playing && performance.now() - startedAt > 300) {
+        setPlayState("stopped");
+        setPlayhead(null);
+        return;
+      }
+      if (t.playing) {
+        setPlayhead(t.position);
+        if (follow()) pageFollow(t.position);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  function pageFollow(pos: number) {
+    const visible = waveW() * fpp();
+    if (pos < viewStart() || pos > viewStart() + visible) clampView(pos, fpp());
+  }
+
+  /** A manual scroll during playback stops following until the next Play. */
+  const userScrolled = () => {
+    if (playState() !== "stopped") setFollow(false);
+  };
+
+  // ---- keyboard, drag-and-drop, resize ------------------------------------------------------
+
+  onMount(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        void openDialog();
+      } else if (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        void playOrStop();
+      } else if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        void togglePause();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    onCleanup(() => window.removeEventListener("keydown", onKey));
+
+    let unlisten: (() => void) | undefined;
+    void getCurrentWebview()
+      .onDragDropEvent((ev) => {
+        if (ev.payload.type === "drop" && ev.payload.paths.length > 0) void openPath(ev.payload.paths[0]);
+      })
+      .then((u) => (unlisten = u));
+    onCleanup(() => unlisten?.());
+
+    const ro = new ResizeObserver(() => {
+      setArea({ w: lanesBox.clientWidth, h: lanesBox.clientHeight });
+      setOverviewW(overviewCanvas.parentElement!.clientWidth);
+    });
+    ro.observe(lanesBox);
+    ro.observe(overviewCanvas.parentElement!);
+    onCleanup(() => ro.disconnect());
+  });
+
+  // Keep the view valid when the window or file changes size.
+  createEffect(on([area, file], () => {
+    if (file()) clampView(viewStart(), fpp());
+    setLaneScroll((s) => Math.min(s, maxScroll()));
+  }));
+
+  createEffect(() => {
+    const s = laneScroll();
+    if (scrollbar && Math.abs(scrollbar.scrollTop - s) > 0.5) scrollbar.scrollTop = s;
+  });
+
+  // ---- canvases -----------------------------------------------------------------------------
+
+  function sizeCanvas(c: HTMLCanvasElement, w: number, h: number) {
+    const r = dpr();
+    if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) {
+      c.width = Math.round(w * r);
+      c.height = Math.round(h * r);
+      c.style.width = `${w}px`;
+      c.style.height = `${h}px`;
+    }
+    const ctx = c.getContext("2d")!;
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+    return ctx;
+  }
+
+  const visibleLanes = createMemo(() => {
+    const f = file();
+    if (!f) return [] as number[];
+    const lh = laneH();
+    const first = Math.floor(laneScroll() / lh);
+    const last = Math.min(f.channels - 1, Math.ceil((laneScroll() + area().h) / lh) - 1);
+    const out: number[] = [];
+    for (let ch = first; ch <= last; ch++) out.push(ch);
+    return out;
+  });
+
+  let drawToken = 0;
+  createEffect(async () => {
+    const f = file();
+    const { w, h } = area();
+    const start = viewStart();
+    const perPx = fpp();
+    const lanes = visibleLanes();
+    const lh = laneH();
+    const scroll = laneScroll();
+    const token = ++drawToken;
+    if (!waveCanvas || w === 0 || h === 0) return;
+
+    const ww = waveW();
+    const r = dpr();
+    let data: { ch: number; kind: "peaks" | "samples"; values: Float32Array }[] = [];
+    if (f) {
+      data = await Promise.all(
+        lanes.map(async (ch) => {
+          if (perPx < 1) {
+            const first = Math.floor(start);
+            const count = Math.ceil(ww * perPx) + 2;
+            return { ch, kind: "samples" as const, values: await api.samples(ch, first, count) };
+          }
+          const cols = Math.round(ww * r);
+          return { ch, kind: "peaks" as const, values: await api.peaks(ch, start, perPx / r, cols) };
+        }),
+      );
+    }
+    if (token !== drawToken) return; // a newer view superseded this one
+
+    const ctx = sizeCanvas(waveCanvas, w - SCROLLBAR, h);
+    ctx.fillStyle = C.base;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = C.mantle;
+    ctx.fillRect(0, 0, GUTTER, h);
+    if (!f) return;
+
+    for (const d of data) {
+      const top = d.ch * lh - scroll;
+      const mid = top + lh / 2;
+      const amp = lh / 2 - LANE_PAD;
+      drawDbGutter(ctx, top, lh);
+      // zero line
+      ctx.fillStyle = ROLE.zeroLine;
+      ctx.fillRect(GUTTER, Math.round(mid), ww, 1 / r);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(GUTTER, top, ww, lh);
+      ctx.clip();
+      if (d.kind === "peaks") {
+        ctx.fillStyle = ROLE.waveform;
+        const cols = d.values.length / 2;
+        for (let i = 0; i < cols; i++) {
+          const mn = d.values[2 * i], mx = d.values[2 * i + 1];
+          if (Number.isNaN(mn)) break;
+          const y1 = mid - mx * amp, y2 = mid - mn * amp;
+          ctx.fillRect(GUTTER + i / r, y1, 1 / r, Math.max(1 / r, y2 - y1));
+        }
+      } else {
+        const first = Math.floor(start);
+        const pxPerSample = 1 / perPx;
+        ctx.strokeStyle = ROLE.waveform;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < d.values.length; i++) {
+          const x = GUTTER + (first + i - start) * pxPerSample;
+          const y = mid - d.values[i] * amp;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        if (pxPerSample >= 6) {
+          ctx.fillStyle = ROLE.waveform;
+          for (let i = 0; i < d.values.length; i++) {
+            const x = GUTTER + (first + i - start) * pxPerSample;
+            const y = mid - d.values[i] * amp;
+            ctx.beginPath();
+            ctx.arc(x, y, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+      // lane divider
+      ctx.fillStyle = ROLE.laneDivider;
+      ctx.fillRect(0, top + lh - 1, w, 1);
+    }
+  });
+
+  function drawDbGutter(ctx: CanvasRenderingContext2D, top: number, lh: number) {
+    const mid = top + lh / 2;
+    const amp = lh / 2 - LANE_PAD;
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    let lastUp = -Infinity;
+    for (const [db, label] of DB_MARKS) {
+      const a = Math.pow(10, db / 20);
+      const yUp = mid - a * amp;
+      const yDown = mid + a * amp;
+      if (yUp - lastUp < 11 && lastUp !== -Infinity) continue; // too close to the previous mark
+      if (mid - yUp < 11) break; // would collide with the centre
+      lastUp = yUp;
+      ctx.fillStyle = ROLE.dbScale;
+      ctx.fillText(label, GUTTER - 8, yUp);
+      ctx.fillText(label, GUTTER - 8, yDown);
+      ctx.fillStyle = C.surface1;
+      ctx.fillRect(GUTTER - 5, yUp, 4, 1);
+      ctx.fillRect(GUTTER - 5, yDown, 4, 1);
+    }
+  }
+
+  // Cursor, selection and playhead live on their own canvas so they redraw without refetching.
+  createEffect(() => {
+    const { w, h } = area();
+    if (!overlayCanvas || w === 0) return;
+    const ctx = sizeCanvas(overlayCanvas, waveW(), h);
+    ctx.clearRect(0, 0, waveW(), h);
+    if (!file()) return;
+    const sel = selection();
+    viewStart(); fpp();
+    if (sel) {
+      const x1 = xOfFrame(sel.start), x2 = xOfFrame(sel.end);
+      ctx.fillStyle = ROLE.selection;
+      ctx.fillRect(x1, 0, x2 - x1, h);
+      ctx.fillStyle = ROLE.selectionEdge;
+      ctx.fillRect(Math.round(x1), 0, 1, h);
+      ctx.fillRect(Math.round(x2), 0, 1, h);
+    }
+    const cx = Math.round(xOfFrame(cursor())) + 0.5;
+    if (cx >= 0 && cx <= waveW()) {
+      ctx.fillStyle = ROLE.cursor;
+      ctx.fillRect(cx - 0.5, 0, 1, h);
+    }
+    const ph = playhead();
+    if (ph !== null) {
+      const px = Math.round(xOfFrame(ph));
+      if (px >= 0 && px <= waveW()) {
+        ctx.fillStyle = ROLE.playhead;
+        ctx.fillRect(px, 0, 1.5, h);
+      }
+    }
+  });
+
+  createEffect(() => {
+    const f = file();
+    const { w } = area();
+    if (!rulerCanvas || w === 0) return;
+    const ww = waveW();
+    const ctx = sizeCanvas(rulerCanvas, w, 24);
+    ctx.fillStyle = C.mantle;
+    ctx.fillRect(0, 0, w, 24);
+    ctx.fillStyle = C.surface0;
+    ctx.fillRect(0, 23, w, 1);
+    if (!f) return;
+    const rate = f.sampleRate;
+    const secPerPx = fpp() / rate;
+    const step = niceStep(secPerPx * 90); // a label at most every ~90 px
+    const minor = step / 5;
+    const t0 = viewStart() / rate;
+    const t1 = t0 + ww * secPerPx;
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    for (let t = Math.ceil(t0 / minor) * minor; t <= t1; t += minor) {
+      const x = GUTTER + (t - t0) / secPerPx;
+      const major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
+      ctx.fillStyle = major ? C.overlay0 : C.surface1;
+      ctx.fillRect(Math.round(x), major ? 12 : 17, 1, major ? 11 : 6);
+      if (major) {
+        ctx.fillStyle = ROLE.timeRuler;
+        ctx.fillText(rulerLabel(Math.round(t / step) * step, step), Math.round(x) + 3, 3);
+      }
+    }
+  });
+
+  // ---- overview -----------------------------------------------------------------------------
+
+  const [overviewData, setOverviewData] = createSignal<Float32Array | null>(null);
+  createEffect(on([file, overviewW], async ([f, w]) => {
+    setOverviewData(null);
+    if (!f || w === 0) return;
+    const cols = Math.round(w * dpr());
+    const per = await Promise.all(Array.from({ length: f.channels }, (_, ch) => api.peaks(ch, 0, f.frames / cols, cols)));
+    const merged = new Float32Array(cols * 2);
+    for (let i = 0; i < cols; i++) {
+      let mn = 0, mx = 0;
+      for (const p of per) {
+        if (!Number.isNaN(p[2 * i])) { mn = Math.min(mn, p[2 * i]); mx = Math.max(mx, p[2 * i + 1]); }
+      }
+      merged[2 * i] = mn; merged[2 * i + 1] = mx;
+    }
+    if (file() === f) setOverviewData(merged);
+  }));
+
+  createEffect(() => {
+    const w = overviewW();
+    if (!overviewCanvas || w === 0) return;
+    const h = 48, r = dpr();
+    const ctx = sizeCanvas(overviewCanvas, w, h);
+    ctx.fillStyle = C.crust;
+    ctx.fillRect(0, 0, w, h);
+    const f = file();
+    const data = overviewData();
+    if (!f) return;
+    if (data) {
+      const peak = Math.max(1e-6, ...f.peaks);
+      const mid = h / 2, amp = (h / 2 - 3) / Math.min(1, peak * 1.05);
+      ctx.fillStyle = C.surface2;
+      for (let i = 0; i < data.length / 2; i++) {
+        const y1 = mid - data[2 * i + 1] * amp, y2 = mid - data[2 * i] * amp;
+        ctx.fillRect(i / r, y1, 1 / r, Math.max(1 / r, y2 - y1));
+      }
+    }
+    const x0 = (viewStart() / f.frames) * w;
+    const x1 = ((viewStart() + waveW() * fpp()) / f.frames) * w;
+    ctx.fillStyle = ROLE.overviewWindow;
+    ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+    ctx.strokeStyle = ROLE.overviewWindowEdge;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(x0) + 0.5, 0.5, Math.max(2, Math.round(x1 - x0) - 1), h - 1);
+    const ph = playhead();
+    if (ph !== null) {
+      ctx.fillStyle = ROLE.playhead;
+      ctx.fillRect((ph / f.frames) * w, 0, 1, h);
+    }
+  });
+
+  function onOverviewDown(e: MouseEvent) {
+    const f = file();
+    if (!f) return;
+    const w = overviewW();
+    const rect = overviewCanvas.getBoundingClientRect();
+    const visible = waveW() * fpp();
+    const x = e.clientX - rect.left;
+    const x0 = (viewStart() / f.frames) * w;
+    const x1 = ((viewStart() + visible) / f.frames) * w;
+    // A press outside the window centres it there first; either way the drag then pans it.
+    let grab = x - x0;
+    if (x < x0 || x > x1) {
+      clampView((x / w) * f.frames - visible / 2, fpp());
+      grab = x - (viewStart() / f.frames) * w;
+    }
+    userScrolled();
+    const move = (ev: MouseEvent) => {
+      const nx = ev.clientX - rect.left - grab;
+      clampView((nx / w) * f.frames, fpp());
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  // ---- lanes: wheel and mouse ---------------------------------------------------------------
+
+  function onWheel(e: WheelEvent) {
+    if (!file()) return;
+    e.preventDefault();
+    const rect = lanesBox.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area().h : 1;
+    const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.ctrlKey || x < GUTTER) {
+      setLaneScroll((s) => Math.max(0, Math.min(maxScroll(), s + dy)));
+    } else if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+      userScrolled();
+      clampView(viewStart() + (dx || dy) * fpp(), fpp());
+    } else {
+      const px = x - GUTTER;
+      const anchor = viewStart() + px * fpp();
+      const nf = fpp() * Math.pow(1.0015, dy);
+      const clamped = Math.min(maxFpp(), Math.max(1 / MAX_PX_PER_SAMPLE, nf));
+      clampView(anchor - px * clamped, clamped);
+    }
+  }
+
+  function onLanesDown(e: MouseEvent) {
+    if (!file() || e.button !== 0) return;
+    const rect = lanesBox.getBoundingClientRect();
+    const x0 = e.clientX - rect.left - GUTTER;
+    if (x0 < 0 || x0 > waveW()) return;
+    e.preventDefault();
+    const pressed = frameAtX(x0);
+    let anchor = pressed;
+    let dragging = false;
+    if (e.shiftKey) {
+      // Extend from the end of the current range that is farther from the click.
+      const sel = selection();
+      if (sel) anchor = Math.abs(pressed - sel.start) > Math.abs(pressed - sel.end) ? sel.start : sel.end;
+      else anchor = cursor();
+      dragging = true;
+      applyRange(anchor, pressed);
+    }
+    const move = (ev: MouseEvent) => {
+      const x = ev.clientX - rect.left - GUTTER;
+      if (!dragging && Math.abs(x - x0) < DRAG_THRESHOLD) return;
+      dragging = true;
+      applyRange(anchor, frameAtX(Math.max(0, Math.min(waveW(), x))));
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (!dragging) {
+        setCursor(pressed);
+        setSelection(null);
+      }
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  function applyRange(a: number, b: number) {
+    const start = Math.min(a, b), end = Math.max(a, b);
+    if (end - start < 1) {
+      setSelection(null);
+      setCursor(start);
+    } else {
+      setSelection({ start, end });
+      setCursor(start);
+    }
+  }
+
+  // ---- view ---------------------------------------------------------------------------------
+
+  const isPlaying = () => playState() === "playing";
+  const canPlay = () => !!file()?.playbackAvailable;
+
+  return (
+    <div class="app">
+      <header class="toolbar">
+        <button title="Open (Ctrl+O)" onClick={() => void openDialog()}>
+          <FolderOpen size={16} /> <span>Open</span>
+        </button>
+        <div class="sep" />
+        <button title="Play (Space)" disabled={!canPlay() || isPlaying()}
+          onClick={() => void (playState() === "paused" ? togglePause() : start())}>
+          <Play size={16} /> <span>Play</span>
+        </button>
+        <button title="Pause (P)" disabled={!canPlay() || playState() === "stopped"}
+          classList={{ active: playState() === "paused" }} onClick={() => void togglePause()}>
+          <Pause size={16} /> <span>Pause</span>
+        </button>
+        <button title="Stop (Space)" disabled={!canPlay() || playState() === "stopped"} onClick={() => void stop()}>
+          <Square size={16} /> <span>Stop</span>
+        </button>
+      </header>
+
+      <div class="overview" onMouseDown={onOverviewDown}>
+        <canvas ref={overviewCanvas} />
+      </div>
+
+      <canvas class="ruler" ref={rulerCanvas} />
+
+      <div class="lanes" ref={lanesBox} onWheel={onWheel} onMouseDown={onLanesDown}>
+        <canvas class="wave" ref={waveCanvas} />
+        <canvas class="overlay" ref={overlayCanvas} style={{ left: `${GUTTER}px` }} />
+        <div class="vscroll" ref={scrollbar} onScroll={() => setLaneScroll(scrollbar.scrollTop)}
+          onMouseDown={(e) => e.stopPropagation()}>
+          <div style={{ height: `${Math.max(totalH(), area().h)}px` }} />
+        </div>
+        <Show when={!file()}>
+          <div class="empty">Drop an audio file here, or press Ctrl+O</div>
+        </Show>
+      </div>
+
+      <footer class="status">
+        <Show when={file()}>
+          {(f) => (
+            <>
+              <span>
+                {f().sampleRate} Hz · {f().bitsPerSample}-bit · {f().channels} ch · {hms(f().frames, f().sampleRate)}
+              </span>
+              <span class="right">
+                Cursor {hms(cursor(), f().sampleRate)}
+                <Show when={selection()}>
+                  {(s) => (
+                    <>
+                      {"  ·  "}Selection {hms(s().start, f().sampleRate)} – {hms(s().end, f().sampleRate)} (
+                      {hms(s().end - s().start, f().sampleRate)})
+                    </>
+                  )}
+                </Show>
+              </span>
+            </>
+          )}
+        </Show>
+      </footer>
+    </div>
+  );
+}

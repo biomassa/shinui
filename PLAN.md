@@ -1,0 +1,192 @@
+# shinui: plan of action
+
+This is the working plan. Update it as tasks finish or decisions change; it is the single place
+to check before choosing what to do next. It was started on 2026-12-07.
+
+Status marks: `[ ]` not started · `[~]` in progress · `[x]` done · `[?]` blocked on a decision.
+
+Mockups (Design canvas, private): https://claude.ai/artifact/GdZUvoPEJV3TWJyRX9WvFq
+(the Editor window and the Node window).
+
+---
+
+## 0. Goals
+
+1. **Waveform editor.** A "basic" editor with all of tui-wave's features, including single
+   processes applied from the editor.
+2. **Node window.** A separate window that replaces tui-wave's Process Chains: a free node graph
+   in the style of SoundThread, with CDP, Praat and Airwindows nodes, and easier to use.
+3. **Praat without its batch-mode limits.** Real GUI input (canvases, full forms, picture
+   output) for praatAudioTools, so users never touch Praat itself.
+
+Guiding rule: **use the full benefit of a GUI.** tui-wave (`reference/tui-wave`) is a
+specification of *behaviour and correctness* (measured DSP results, Praat quirks, catalog
+rules), never the design for the UI or the API.
+
+---
+
+## 1. Decisions taken (don't re-ask)
+
+**Editor**
+- Open buffers are shown in a **Files sidebar** on the left. Undo is Ctrl+Z; redo is
+  Ctrl+Shift+Z or Ctrl+Y.
+- A process result that makes a new buffer **opens it and switches to it**.
+- Jobs run **in the background**, with a jobs list in the status bar (progress, step, elapsed
+  time, a cancel button per job). **Playback is not paused** while a job runs.
+- Up to **CPU cores − 1** jobs run at once (adjustable).
+- If the source buffer is edited while a job runs, the result is never spliced into the
+  shifted audio. shinui **asks: open it as a new buffer, or discard it**.
+- Preview **renders automatically** after a short pause in parameter changes, plays in a
+  loop, and has an **A/B (bypass) toggle**. Apply reuses the render if it is still current.
+
+**Node window**
+- It is its **own OS window**.
+- **Input nodes** take a buffer selection, a whole buffer or a file. **Output nodes** send the
+  result to replace the selection, to a new buffer, or to a file. A patch is its own saved file.
+- **Explicit Analyse and Resynthesise nodes** and typed ports (audio, spectral). Feeding a
+  two-input spectral output straight into a spectral process is allowed, with an unobtrusive
+  warning.
+- **One cable per inlet.** Mixing goes through a **Mixer node** with any number of inputs and a
+  gain per input.
+- FFT size and overlap are set **on each Analyse node**, with a patch-wide default for new
+  Analyse nodes.
+- Each node's result is cached on disk (keyed by inputs and parameters), so an edit re-renders
+  only that node and what follows it. The cache defaults to **10 GB** (adjustable) and evicts
+  the least recently used results first. It has a clear-cache action.
+- Random nodes store a **seed**, which is part of the cache key. A **re-roll** action picks a
+  new seed.
+- The importer converts tui-wave chain presets and `docs/vector-chain-presets`. It **inserts
+  explicit Analyse and Resynthesise nodes** where tui-wave converted implicitly, so imported
+  patches sound the same.
+- The interface will be refined **after a working version exists**. The user judges
+  SoundThread's pain points hands-on.
+
+**Engine**
+- A **new graph engine** goes in `shinui-core`. From tui-wave it copies the per-backend job
+  preparation and the measured rules, not the tree-walking chain engine. `reference/` stays
+  untouched.
+- Technical: the executor is a plain library that sends events and doesn't depend on Tauri.
+  Buffers get stable IDs. Each job can be cancelled on its own. The runners become a worker pool.
+
+**Praat**
+- Two tracks run in parallel:
+  - the terminal-only limits, which go away with the forms milestone;
+  - the drawing scripts: all five, with **Spectral Painter as the pilot**, one at a time.
+
+---
+
+## 2. Milestones and tasks
+
+### M0. Housekeeping (open questions carried from HANDOFF.md)
+- [?] Open-dialog filter name "Audio files" (chosen without asking)
+- [x] Track all `.md` files (the `*.md` ignore rule was removed, 2026-12-07)
+- [?] Keep or revert the `TUI_WAVE_*` → `SHINUI_*` env-var renames
+- [x] First commit + private repo `biomassa/shinui` (2026-12-07)
+- [?] App icon (`src-tauri/icons/icon.png` is a placeholder)
+- [ ] Hand-check the waveform view (HANDOFF §8 list)
+
+### M1. Headless executor + buffers + undo
+- [ ] Design note `docs/executor-design.md`: ONE note for the executor **and** the graph
+      model (graph, typed ports, scheduler, per-node cache), so the executor runs graphs from
+      the start and a single process is a one-node graph. The user reviews it before any code.
+- [ ] Buffer registry with stable IDs, per-buffer `History`, edit generation counter (for the
+      stale-result check)
+- [ ] Graph model in core (nodes, typed ports, edges, I/O nodes, Mixer, Analyse/Resynth),
+      validation (cycles, port types)
+- [ ] Scheduler: parallel topological render, per-node disk cache (content hashes, catalog and
+      script commit, FFT settings, envelopes, seed), LRU eviction
+- [ ] Worker pool (cores − 1, setting), per-job cancel, progress events; reuse the core's CDP,
+      Praat and Airwindows job bodies
+- [ ] Single-process apply: plan → submit → result → splice (one undo step) or new buffer
+- [ ] Stale-result check and its prompt
+- [ ] Tauri commands + events; frontend Files sidebar, jobs list, undo/redo keys
+- [ ] Tests: core executor tests without Tauri; a smoke test per backend
+
+### M2. Process browser + parameter forms (editor side)
+- [ ] Process browser for all processes (catalogs: 422 CDP, 510 Praat, 514 Airwindows =
+      1446). Search, groups, recents
+- [ ] Non-modal process panel: every parameter kind from the core (number, choice, toggle,
+      text, file/folder, envelope, list/table editors)
+- [ ] Auto-render preview + loop + A/B; Apply to Selection / New buffer
+- [ ] Presets (load/save), "recall last process"
+- [ ] Praat terminal-only limits removed: full picture output panel, drawing toggles enabled,
+      multi-page pause dialogs shown as pages
+- [ ] Second-input / variadic / photo inputs chosen from open buffers or files
+
+### M2′. Praat drawing scripts (parallel with M2)
+- [ ] Pilot: **Spectral Painter**. Read the script, list its GUI constructs, ask its design
+      questions, then build a canvas and rewrite the script
+- [ ] UPIC_Draw_Synthesis
+- [ ] Spatial_Trajectory_Painter
+- [ ] Draw_Intensity_Envelope
+- [ ] Pitch_Contour_Graphic_Score
+- [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
+      settings" toggles
+
+### M3. Node window
+- [ ] Patch file format (save/load)
+- [ ] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes)
+- [ ] Node window UI (second Tauri window): canvas, browser, inspector, listen-at-node,
+      bypass, re-roll, cache status
+- [ ] Hands-on review with the user → iterate on the interface (the user may want tidier
+      cable routing later)
+
+### Later
+- Large-file streaming (core support exists), markers/cue points, export (FLAC/MP3),
+  head/tail marks, multichannel tools. Keep a feature-parity checklist against tui-wave's
+  README.
+- Packaging (AppImage, .exe, .dmg), including bundling the external engines (see §3).
+
+---
+
+## 3. Licensing: shipping CDP, Praat and praatAudioTools with shinui
+
+Summary of research on 2026-12-07. **This is not legal advice.** Have a lawyer or the FSF
+licensing FAQ confirm it before a public release.
+
+| Component | Licence | Can shinui (MIT) ship it? | What it requires |
+|---|---|---|---|
+| **CDP** (CDP8) | LGPL-2.1-or-later (repo `LICENSE` is the 2.1 text; 384 source files say "or any later version"; "Copyright (c) 1983-2013 Trevor Wishart and Composers Desktop Project Ltd") | Yes. shinui runs the binaries as separate programs, so shinui's own code stays MIT. | Ship the LGPL text and the copyright notices. Give access to the **exact source** of the shipped binaries. For a download, LGPL-2.1 §4 means offering that source "from the same place" (e.g. the same release page). Just linking upstream is weaker. A 3-year written offer is the §6(c) route. Any changes you make to CDP stay LGPL. |
+| **Praat** | GPL-3.0-or-later (README §2.1; it bundles libraries by others) | Yes, as a **separate program in the same package**. GPL-3 §5 explicitly allows this kind of "aggregate". shinui talks to it at arm's length (generated scripts, WAV files, command line), so shinui stays MIT. | Ship the GPL-3 text. Provide the **Corresponding Source** of the exact Praat build. For downloads, GPL-3 §6(d) applies: the source is available from the same or an equivalent place, kept up as long as the binary is. The 3-year written offer, §6(b), is for physical media. Don't modify it, or publish any modifications under the GPL. |
+| **praatAudioTools** | MIT (README "License: MIT"; about 540 scripts carry a `License: MIT` header, 19 have none; **no top-level LICENSE file**) | Yes. | Keep the copyright and licence notice. |
+
+**What to watch for**
+1. **CDP provenance.** The binaries in `shinui/cdp/` were built from a **clean clone of upstream CDP8 `main` at `28bc42c`**
+   (`/home/dingus/scripts/CDP8`, cloned 2026-07-06; the commit is on `origin/main`, with no
+   local changes). So the exact source is public. Ship a source archive of that commit next to
+   any release, or better, build in CI from a pinned commit. praatAudioTools'
+   own bundled Windows CDP `.exe` files have **unknown source provenance** (their notice says
+   so). Don't ship those.
+2. **Don't vendor praatAudioTools whole.** Besides the MIT scripts, it carries 19 CDP Windows
+   binaries, Max/MSP packages (zip files), a **VST3 plugin binary**, CI payloads, and 32 WAV files
+   (`Spatial & Surround/Kemar_HRIR`, KEMAR head-related impulse responses, whose licence and
+   attribution aren't stated in the repo), with no licences stated. Vendor only what shinui runs: `.praat`, `.py`, `.tsv` and the
+   data files they read. That is the same set the catalog converter already uses.
+3. **19 scripts have no licence header.** The README's repository-wide MIT statement covers
+   them. Asking the author to add a `LICENSE` file would remove any doubt.
+4. **Praat on macOS.** Putting `Praat.app` inside `shinui.app` means re-signing and
+   notarizing it. On Linux, Praat needs GTK3, which shinui already depends on. It adds roughly
+   40 MB.
+5. **The Python venv** (numpy/scipy/soundfile for the `py` scripts): the packages are BSD, but
+   their wheels bundle other libraries (OpenBLAS, libsndfile under LGPL, gfortran runtime).
+   Installing it at first run avoids that; shipping it means adding those notices too.
+6. **Notices.** `THIRD_PARTY_NOTICES.md` currently says that nothing is bundled. It must be
+   rewritten when that changes, including a "how to get the source" section for CDP and Praat.
+
+**Options**
+- **A. Keep everything external** (as now). This is the simplest legally, but users have to
+  install Praat and CDP and fetch the scripts.
+- **B. Bundle CDP + praatAudioTools scripts, Praat stays external.** CDP builds from a pinned
+  tag in CI, and the scripts are vendored with their notices. This needs little more than
+  LGPL compliance, and only Praat is left for users to install.
+- **C. Bundle all three.** Fully self-contained. Adds GPL source-offer duties, and on macOS
+  the work of re-signing Praat.
+
+---
+
+## 4. Open decisions (ask before the related work starts)
+- §3: which bundling option (A/B/C), and when (packaging is "not now").
+- M0 housekeeping questions.
+- M1: user-facing text in the jobs list, the stale-result prompt, and the Files sidebar
+  (mockups show placeholders).
+- M3: patch file extension and name; node visual design (judged hands-on).
