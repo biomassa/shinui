@@ -13,6 +13,7 @@ import AutomationEditor, { type AutomationSpec } from "./AutomationEditor";
 import MarkerEditor, { type MarkerSpec } from "./MarkerEditor";
 import TableEditor, { type TableSpec } from "./TableEditor";
 import PictureViewer from "./PictureViewer";
+import LanesEditor, { type LanesSpec } from "./LanesEditor";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
 import { Cards, JobsButton } from "./Jobs";
@@ -53,9 +54,23 @@ export default function App() {
   const [markerEdit, setMarkerEdit] = createSignal<{ spec: MarkerSpec; done: (r: [string | null, number][] | null) => void } | null>(null);
   const [tableEdit, setTableEdit] = createSignal<{ spec: TableSpec; done: (r: number[][] | null) => void } | null>(null);
   const [picture, setPicture] = createSignal<{ url: string; title: string } | null>(null);
+  const [lanesEdit, setLanesEdit] = createSignal<{ spec: LanesSpec; done: (r: [number, number][][] | null) => void } | null>(null);
+  /** Resolves with each lane's points, or null if cancelled. */
+  const editLanes = (spec: LanesSpec) =>
+    new Promise<[number, number][][] | null>((resolve) => {
+      closeOverlays();
+      setLanesEdit({
+        spec,
+        done: (r) => {
+          setLanesEdit(null);
+          resolve(r);
+        },
+      });
+    });
   /** Only one editor is over the waveform at a time: opening one cancels the other. */
   const closeOverlays = () => {
     setPicture(null);
+    lanesEdit()?.done(null);
     autoEdit()?.done({ kind: "cancel" });
     markerEdit()?.done(null);
     tableEdit()?.done(null);
@@ -981,6 +996,19 @@ export default function App() {
             />
           )}
         </Show>
+        <Show when={lanesEdit()}>
+          {(l) => (
+            <LanesEditor
+              spec={l().spec}
+              x0={GUTTER + xOfFrame(processRange()[0])}
+              x1={GUTTER + xOfFrame(processRange()[1])}
+              width={area().w}
+              height={area().h}
+              onDone={(r) => l().done(r)}
+              onCancel={() => l().done(null)}
+            />
+          )}
+        </Show>
         <Show when={picture()}>
           {(pic) => <PictureViewer url={pic().url} title={pic().title} onClose={() => setPicture(null)} />}
         </Show>
@@ -1011,6 +1039,11 @@ export default function App() {
             editAutomation={editAutomation}
             editMarkers={editMarkers}
             editTable={editTable}
+            editLanes={editLanes}
+            playAfterApply={() => {
+              // After Apply's result has replaced the selection (or opened as the current file).
+              void stop().then(() => setTimeout(() => void start(), 300));
+            }}
             showPicture={(url, title) => {
               closeOverlays();
               setPicture({ url, title });

@@ -409,6 +409,69 @@ PAUSE_BUTTON_OVERRIDES: dict[str, int] = {
     "py/PhraseRewriter.praat": 2,
 }
 
+# Scripts whose input is drawn in Praat's Demo window (M2', decided 2026-12-07). Their loop is
+# marked `# >>> INPUT LOOP` / `# <<< INPUT LOOP`; the run copy replaces it with the points drawn
+# in the app (see `rewrite::rewrite_input_loop`), drops the `demo` calls and a bare `Play`. Each
+# curve becomes a param the app draws (`praat_drawn_curve`), not a form field. An entry answers
+# `gui_blocking` only when nothing GUI-blocking is left once that is done (`drawing_leftovers`).
+#   title       -- the drawing editor's bar title
+#   lines_after -- what the loop would have set on Enter
+#   curves      -- name (panel label), count/times/values/base (where the script keeps the
+#                  points), lane (editor label), min/max/step/default, optional (starts with no
+#                  points: off), range_param (a form field giving the lane's +- range),
+#                  snap_zero, marks
+DRAWING_HOISTS: dict[str, dict] = {
+    "Dynamics & Envelope/Draw_Intensity_Envelope.praat": {
+        "title": "Gain and pan",
+        # Upstream bug: the pan's last segment is `Formula (part): <last point>, tEnd, ...`, and
+        # Praat applies a part whose start equals its end to the whole Sound -- so a last pan
+        # point exactly at the end (which every curve drawn here has) made the whole pan that
+        # one value. Such a point moves 1 ms earlier, inaudibly. (Found 2026-12-07.)
+        "lines_after": [
+            "for i to nP[2]",
+            "    if ptT[100000 + i] > duration - 0.001",
+            "        ptT[100000 + i] = duration - 0.001",
+            "    endif",
+            "endfor",
+            'action$ = "apply"',
+        ],
+        "curves": [
+            {"name": "Gain envelope (dB)", "count": "nP[1]", "times": "ptT", "values": "ptV",
+             "base": 0, "lane": "Gain (dB)", "min": -120.0, "max": 120.0, "step": 0.1,
+             "default": 0.0, "range_param": "Range_dB"},
+            {"name": "Pan envelope", "count": "nP[2]", "times": "ptT", "values": "ptV",
+             "base": 100000, "lane": "Pan", "min": -1.0, "max": 1.0, "step": 0.01,
+             "default": 0.0, "optional": True, "snap_zero": 0.04,
+             "marks": [(-1.0, "L"), (0.0, "C"), (1.0, "R")]},
+        ],
+    },
+}
+
+
+def drawing_leftovers(source: str) -> str:
+    """The script as the run copy will have it, for re-checking `gui_blocking`: the marked loop
+    emptied, `demo` calls (with their `...` continuations) and bare `Play` lines dropped.
+    Mirrors `rewrite::rewrite_input_loop`."""
+    a = source.find("# >>> INPUT LOOP")
+    b = source.find("# <<< INPUT LOOP", a if a >= 0 else 0)
+    if a < 0 or b < 0:
+        return source
+    text = source[:a] + source[b:]
+    out, in_demo = [], False
+    for line in text.split("\n"):
+        t = line.lstrip()
+        if in_demo and t.startswith("..."):
+            continue
+        in_demo = False
+        if t == "demo" or t.startswith("demo ") or t.startswith("demo\t"):
+            in_demo = True
+            continue
+        if t.rstrip() == "Play":
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 PAUSE_HOISTS: dict[str, dict] = {
     # One unconditional block, and the author's own changelog explains exactly why it exists:
     # "an attempt to split the long form into two `form...endform` blocks failed ('Unknown
@@ -2573,6 +2636,9 @@ class Param:
     # pause block appends more params behind it.
     notes: list[Note] = field(default_factory=list)
     notes_after: list[Note] = field(default_factory=list)
+    # A curve drawn in the app for a Demo-window script (DRAWING_HOISTS); emits
+    # `praat_drawn_curve`. Not a form field.
+    drawn_curve: dict | None = None
 
 
 @dataclass
@@ -2619,6 +2685,8 @@ class Process:
     # Each hoisted page's `beginPause` title, by block index ("" when the title is not a plain
     # string literal). The app shows a page as a section under it. See `pause_titles`.
     pause_titles: list = field(default_factory=list)
+    # A Demo-window drawing script (DRAWING_HOISTS): {title, lines_after}; emits `praat_drawing`.
+    drawing: dict | None = None
 
 
 def unquote(text: str, colon_form: bool) -> str:
@@ -3445,6 +3513,11 @@ PHOTO_INPUTS: dict[str, str] = {
 # one. All are loud when the row or the text is gone, so an upstream edit is noticed instead of
 # silently undone.
 NOTE_EDITS: dict[str, dict] = {
+    # Its keys (click, U, Enter, Esc) are the Demo window's, which the app replaces with its own
+    # drawing editor (DRAWING_HOISTS).
+    "Dynamics & Envelope/Draw_Intensity_Envelope.praat": {
+        "remove": ["Click Gain or Pan panel, U = undo, Enter = apply, Esc = cancel"],
+    },
     # Presets set only the adaptive (right) channel's decays, and Balanced Memory repeats
     # Custom's defaults, so on a first listen the presets seem to do nothing. Asked 2026-11-03.
     "CDP/Spectral_Hysteresis.praat": {
@@ -3500,6 +3573,10 @@ def apply_note_edits(params: list, edits: dict) -> str | None:
 # is pure install cost, so anything imported by these helpers and nothing else comes back out of
 # `PY_ALLOWED_IMPORTS` -- see `cv2` there.
 NEVER_PLANNED: dict[str, str] = {
+    # An older copy upstream kept beside the current one: same author, same idea, v0.2 against
+    # `Spectral_Painter.praat` v0.7, which is in the catalog (decided 2026-12-07).
+    "Spectral/Spectral Painter.praat":
+        "v0.2 of Spectral_Painter.praat (v0.7), which is in the catalog",
     # Not a process: the library every other script in `CDP/` includes.
     "CDP/internal/cdp_engine.praat":
         "shared library of the CDP scripts, not a process",
@@ -4053,6 +4130,7 @@ def check_stale_keys() -> list[str]:
     for label, table in (
         ("PAUSE_HOISTS", PAUSE_HOISTS),
         ("DIRECTORY_HOISTS", DIRECTORY_HOISTS),
+        ("DRAWING_HOISTS", DRAWING_HOISTS),
         ("GENERATORS", GENERATORS),
         ("PHOTO_INPUTS", PHOTO_INPUTS),
         ("VARIADIC_INPUTS", VARIADIC_INPUTS),
@@ -4151,12 +4229,22 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
         # And a directory hoist answers it the same way again, for `chooseDirectory$`: the call
         # is rewritten out of the copy that runs. See DIRECTORY_HOISTS.
         dir_hoist = DIRECTORY_HOISTS.get(rel_key)
+        # A drawing hoist answers `gui_blocking` too, but only if nothing GUI-blocking is left
+        # once the loop and the `demo` calls are gone.
+        drawing = DRAWING_HOISTS.get(rel_key)
+        if drawing:
+            gui = next(pat for slug, pat, _, _ in EXCLUSIONS if slug == "gui_blocking")
+            left = gui.search(code_only(drawing_leftovers(source)))
+            if "# >>> INPUT LOOP" not in source or left:
+                why = f"left after the drawing hoist: {left.group(0)!r}" if left else "no INPUT LOOP markers"
+                excluded.append((str(rel), "gui_blocking", f"drawing hoist failed: {why}"))
+                continue
         hit = next(
             ((slug, why) for slug, pattern, why, over in EXCLUSIONS
              if pattern.search(scannable[over])
              # An override answers `gui_blocking` only. A script that also trips
              # `hardcoded_path` or `non_sound_input` is still excluded for that.
-             and not (slug == "gui_blocking" and (override or hoist))
+             and not (slug == "gui_blocking" and (override or hoist or drawing))
              # ...and a directory hoist answers `folder_chooser` alone, the same narrow way: the
              # call is rewritten out of the copy that runs, which says nothing about a `demo`
              # window or an editor. An override may answer it too -- four scripts reach the
@@ -4303,6 +4391,20 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
 
         for row in preset_rows:
             row.name = "Internal Preset"
+
+        # Drawn curves go after the form's own fields; they are assigned in place of the
+        # script's drawing loop, not passed (see DRAWING_HOISTS).
+        if drawing:
+            for proc in processes[first_new:]:
+                names = {p.name for p in proc.params}
+                for c in drawing["curves"]:
+                    if c.get("range_param") and c["range_param"] not in names:
+                        raise SystemExit(f"{rel_key}: DRAWING_HOISTS range_param {c['range_param']!r} "
+                                         f"is not a field of the form (upstream renamed it?)")
+                    proc.params.append(Param(name=c["name"], kind="number", default=c["default"],
+                                             minimum=c["min"], maximum=c["max"], step=c["step"],
+                                             drawn_curve=c))
+                proc.drawing = {"title": drawing["title"], "lines_after": drawing["lines_after"]}
 
     if preset_gaps:
         raise SystemExit(
@@ -4486,6 +4588,9 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 for index, lines in proc.pause_keep
             )
             out.append(f"praat_pause_keep = [{kept}]")
+        if proc.drawing:
+            lines = ", ".join(toml_string(l) for l in proc.drawing["lines_after"])
+            out.append(f"praat_drawing = {{ title = {toml_string(proc.drawing['title'])}, lines_after = [{lines}] }}")
         if proc.pause_titles and any(p.pause_block is not None for p in proc.params):
             out.append(f"praat_pause_titles = [{', '.join(toml_string(t) for t in proc.pause_titles)}]")
         if input_kind == "variadic_wav":
@@ -4527,6 +4632,21 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"name = {toml_string(param.name)}")
             if param.pause_block is not None:
                 out.append(f"praat_pause_block = {param.pause_block}")
+            if param.drawn_curve:
+                c = param.drawn_curve
+                fields = [f"count = {toml_string(c['count'])}", f"times = {toml_string(c['times'])}",
+                          f"values = {toml_string(c['values'])}", f"base = {c['base']}",
+                          f"lane = {toml_string(c['lane'])}"]
+                if c.get("optional"):
+                    fields.append("optional = true")
+                if c.get("range_param"):
+                    fields.append(f"range_param = {toml_string(c['range_param'])}")
+                if c.get("snap_zero"):
+                    fields.append(f"snap_zero = {toml_number(c['snap_zero'])}")
+                if c.get("marks"):
+                    marks = ", ".join(f"[{toml_number(v)}, {toml_string(t)}]" for v, t in c["marks"])
+                    fields.append(f"marks = [{marks}]")
+                out.append(f"praat_drawn_curve = {{ {', '.join(fields)} }}")
             if param.directory_var:
                 out.append(f"praat_directory_var = {toml_string(param.directory_var)}")
             if param.auto_seed:

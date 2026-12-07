@@ -330,8 +330,28 @@ Sub-steps:
 - [ ] Second-input / variadic / photo inputs chosen from open buffers or files
 
 ### M2′. Praat drawing scripts (parallel with M2)
-- [ ] Pilot: **Spectral Painter**. Read the script, list its GUI constructs, ask its design
-      questions, then build a canvas and rewrite the script
+- [ ] ~~Pilot: Spectral Painter~~ (2026-12-07: not a drawing script; the excluded
+      `Spectral Painter.praat` is v0.2 of `Spectral_Painter.praat` v0.7, already in the
+      catalog; stays excluded, the report says why).
+- [ ] Pilot: **Draw Intensity Envelope** (decided 2026-12-07, mockup
+      `shinui_draw_intensity_envelope_options`). The script's Demo-window loop (marked
+      `# >>> INPUT LOOP` / `# <<< INPUT LOOP`, as in UPIC, Spatial Trajectory Painter and
+      Peephole Montage) is replaced by the points drawn in shinui. Panel: "Gain envelope (dB)"
+      (starts flat at 0 dB) and "Pan envelope" (starts off: "off: channel count unchanged"),
+      Range dB, Pan law, Prevent clipping, and "Play after Apply" (off; shinui plays the result
+      after Apply; Praat's own Play is dropped). Editor: one overlay with both lanes, bar "Gain
+      and pan", lanes "Gain (dB)" and "Pan" with L / C / R marks; a click in the Pan lane adds
+      the first pan point (pan on), removing the last turns it off; pan snaps to C within 4%
+      Built 2026-12-07: catalog `praat_drawing` / `praat_drawn_curve` (converter
+      `DRAWING_HOISTS`), `rewrite::rewrite_input_loop` (loop → drawn points, `demo` calls and a
+      bare `Play` dropped), `LanesEditor`, "Play after Apply". Real-Praat test passes (stereo,
+      left → right, −20 dB dip). Checked in the app: panel, lanes, drawing, preview, Apply with
+      Play after Apply. Upstream bug worked around in the entry's `lines_after`: a last pan
+      point exactly at the end made the whole pan that value (`Formula (part)` with start =
+      end applies to the whole Sound); worth reporting to the author.
+      Found on the way (all processes): the panel reloaded its form after every splice, undo
+      or redo, resetting every setting; it now reloads only when the buffer id changes (not yet
+      re-checked in the app).
 - [ ] UPIC_Draw_Synthesis
 - [ ] Spatial_Trajectory_Painter
 - [ ] Draw_Intensity_Envelope

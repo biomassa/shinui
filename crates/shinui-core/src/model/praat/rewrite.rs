@@ -72,6 +72,8 @@ pub enum RewriteError {
     /// drops that field from the catalog, so the form must lose it too — Praat fills a form
     /// positionally, and a field the catalog no longer declares would still demand an argument.
     MissingFormLock { label: String },
+    /// A drawing script without its `# >>> INPUT LOOP` / `# <<< INPUT LOOP` markers.
+    MissingInputLoop,
 }
 
 impl std::fmt::Display for RewriteError {
@@ -89,6 +91,11 @@ impl std::fmt::Display for RewriteError {
             RewriteError::MissingDirectoryChooser { variable } => write!(
                 f,
                 "script no longer assigns {variable} from chooseDirectory$; \
+                 the plugin may have been updated — regenerate the catalog"
+            ),
+            RewriteError::MissingInputLoop => write!(
+                f,
+                "script no longer marks its drawing loop (# >>> INPUT LOOP); \
                  the plugin may have been updated — regenerate the catalog"
             ),
             RewriteError::MissingFormLock { label } => write!(
@@ -1191,6 +1198,7 @@ mod tests {
             for param in &def.params {
                 if param.name == "Internal Preset"
                     || param.praat_directory_var.is_some()
+                    || param.praat_drawn_curve.is_some()
                     || param.key_value_group.is_some()
                     || RESERVED.contains(&(def.key.as_str(), param.name.as_str()))
                 {
@@ -1689,6 +1697,46 @@ mod directory_tests {
     }
 }
 
+/// Prepares a Demo-window drawing script to run headless (`ProcessDef::praat_drawing`):
+///
+/// - the block between `# >>> INPUT LOOP` and `# <<< INPUT LOOP` becomes `lines` (the points
+///   drawn in this app, then what the loop sets on Enter);
+/// - every `demo …` command, with its `...` continuation lines, is dropped: the Demo window
+///   can't be used under `--run`, and what it drew was the editor this app replaces;
+/// - a bare `Play` is dropped: Praat never plays sound here (playing is the app's own option).
+pub fn rewrite_input_loop(source: &str, lines: &[String]) -> Result<String, RewriteError> {
+    let start = source.find("# >>> INPUT LOOP").ok_or(RewriteError::MissingInputLoop)?;
+    let end = source[start..].find("# <<< INPUT LOOP").ok_or(RewriteError::MissingInputLoop)? + start;
+    let mut replaced = String::with_capacity(source.len());
+    replaced.push_str(&source[..start]);
+    replaced.push_str("# >>> INPUT LOOP (replaced by the points drawn in shinui)\n");
+    for line in lines {
+        replaced.push_str(line);
+        replaced.push('\n');
+    }
+    replaced.push_str(&source[end..]);
+
+    let mut out = String::with_capacity(replaced.len());
+    let mut in_demo = false;
+    for line in replaced.lines() {
+        let t = line.trim_start();
+        if in_demo && t.starts_with("...") {
+            continue;
+        }
+        in_demo = false;
+        if t == "demo" || t.starts_with("demo ") || t.starts_with("demo\t") {
+            in_demo = true;
+            continue;
+        }
+        if t.trim_end() == "Play" {
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod form_lock_tests {
     use super::*;
@@ -1893,5 +1941,14 @@ mod form_lock_tests {
             .expect("rewrites");
         assert_eq!(out, source);
     }
-}
 
+    #[test]
+    fn a_drawing_loop_is_replaced_and_the_demo_window_and_play_go() {
+        let source = "x = 1\n# >>> INPUT LOOP\nwhile a$ = \"\"\n    demoWaitForInput ()\nendwhile\n# <<< INPUT LOOP\ndemo Text: 0, \"left\", 0, \"half\", \"a\"\n    ... + \"b\"\ny = 2\nPlay\n";
+        let out = rewrite_input_loop(source, &["nP[1] = 0".into(), "action$ = \"apply\"".into()]).unwrap();
+        assert!(out.contains("nP[1] = 0\naction$ = \"apply\"\n# <<< INPUT LOOP"));
+        assert!(!out.contains("demoWaitForInput") && !out.contains("demo Text") && !out.contains("+ \"b\""));
+        assert!(!out.lines().any(|l| l.trim() == "Play") && out.contains("y = 2"));
+        assert_eq!(rewrite_input_loop("no loop", &[]), Err(RewriteError::MissingInputLoop));
+    }
+}

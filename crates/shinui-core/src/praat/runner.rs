@@ -407,6 +407,10 @@ fn run_job_body(
             // detected in the text rather than declared, so there is nothing to gate it on. See
             // `rewrite::repair_branch_scoped_variables`.
             source = crate::model::praat::rewrite::repair_branch_scoped_variables(&source);
+            if let Some(lines) = &rewrite.input_loop {
+                source = crate::model::praat::rewrite::rewrite_input_loop(&source, lines)
+                    .map_err(|e| fail(e.to_string()))?;
+            }
         }
 
         // A Vector Chain whose calls upstream left one argument short (the script it calls
@@ -1260,6 +1264,48 @@ mod tests {
             Err(err) => panic!("chained script failed: {err}"),
         }
         let _ = std::fs::remove_dir_all(&state);
+    }
+
+    /// A Demo-window drawing script runs headless with the curves drawn in the app (M2′): the
+    /// input loop is replaced by the points, the `demo` calls and `Play` are gone. Draw
+    /// Intensity Envelope on a mono tone with a −20 dB dip in the middle and a left-to-right pan
+    /// must come back stereo, quieter in the middle, louder left at the start and right at the end.
+    #[test]
+    fn a_drawing_script_runs_with_the_drawn_curves() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Dynamics & Envelope/Draw_Intensity_Envelope.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_dynamics_envelope_draw_intensity_envelope").expect("in catalog");
+        use crate::model::cdp::ParamValue as V;
+        let values: Vec<_> = def
+            .params
+            .iter()
+            .map(|p| match p.name.as_str() {
+                "Gain envelope (dB)" => V::Breakpoints(vec![(0.0, 0.0), (1.0, -20.0), (2.0, 0.0)]),
+                "Pan envelope" => V::Breakpoints(vec![(0.0, -1.0), (2.0, 1.0)]),
+                _ => p.kind.default_value(),
+            })
+            .collect();
+        let mut job = job_with("", Duration::from_secs(60));
+        let tone: Vec<f32> = (0..88_200).map(|i| (i as f32 * 220.0 * std::f32::consts::TAU / 44_100.0).sin() * 0.5).collect();
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+        let out = run(&job).expect("runs");
+        assert_eq!(out.result.len(), 2, "pan turns a mono input stereo");
+        let peak = |ch: &[f32], at: f64| {
+            let i = (at * 44_100.0) as usize;
+            ch[i..i + 2_000].iter().fold(0f32, |m, x| m.max(x.abs()))
+        };
+        let (l, r) = (&out.result[0], &out.result[1]);
+        assert!(peak(l, 0.05) > 4.0 * peak(r, 0.05), "starts left: L {} R {}", peak(l, 0.05), peak(r, 0.05));
+        assert!(peak(r, 1.9) > 4.0 * peak(l, 1.9), "ends right");
+        let middle = peak(l, 0.98).max(peak(r, 0.98));
+        let start = peak(l, 0.05).max(peak(r, 0.05));
+        assert!(middle < start * 0.3, "the −20 dB dip: middle {middle}, start {start}");
     }
 
     /// The praatAudioTools commit shinui's git records for the `third_party/praat-audiotools`

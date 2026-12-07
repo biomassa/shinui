@@ -17286,6 +17286,73 @@ kind = "toggle"
 default = false
 
 [[process]]
+key = "praat_dynamics_envelope_draw_intensity_envelope"
+bin = "Dynamics & Envelope/Draw_Intensity_Envelope.praat"
+title = "Draw Intensity Envelope"
+category = "praat"
+subcategory = "Dynamics"
+short_description = "Draw a gain envelope (dB) and a pan envelope by hand in the Demo window, pure Praat, no Python"
+description = "Draw a gain envelope (dB) and a pan envelope by hand in the Demo window, pure Praat, no Python. The waveform is shown above the two drawing panels on the same time axis; points are joined by a line.\n\nClick          add a point in the Gain or Pan panel (clicking at the time of an existing point in that panel moves it) U              undo the last add/move (either panel) Enter          apply the envelopes, then play the result Escape         cancel (nothing is created)\n\nOutside the first and last point each curve is held constant (shown as a dotted extension). Pan clicks within 4% of centre snap to C."
+input = "wav"
+praat_drawing = { title = "Gain and pan", lines_after = ["for i to nP[2]", "    if ptT[100000 + i] > duration - 0.001", "        ptT[100000 + i] = duration - 0.001", "    endif", "endfor", "action$ = \"apply\""] }
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+
+[[process.params]]
+name = "Range_dB"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 30.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pan_law"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Equal power (-3 dB centre)", "Linear (-6 dB centre)"]
+default = 0
+
+[[process.params]]
+name = "Prevent_clipping"
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Gain envelope (dB)"
+praat_drawn_curve = { count = "nP[1]", times = "ptT", values = "ptV", base = 0, lane = "Gain (dB)", range_param = "Range_dB" }
+description = ""
+automatable = false
+kind = "number"
+min = -120.0
+max = 120.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pan envelope"
+praat_drawn_curve = { count = "nP[2]", times = "ptT", values = "ptV", base = 100000, lane = "Pan", optional = true, snap_zero = 0.04, marks = [[-1.0, "L"], [0.0, "C"], [1.0, "R"]] }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process]]
 key = "praat_dynamics_envelope_envelope_application"
 bin = "Dynamics & Envelope/Envelope_Application.praat"
 title = "Envelope Application"

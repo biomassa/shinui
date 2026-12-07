@@ -14,6 +14,7 @@ import ListEditor from "./ListEditor";
 import { MarkerStrip, type MarkerSpec } from "./MarkerEditor";
 import { newRow, TableGrid, type TableColumn, type TableSpec } from "./TableEditor";
 import HiliteBands from "./HiliteBands";
+import type { LanesSpec } from "./LanesEditor";
 
 export type AutomationResult = { kind: "done"; points: [number, number][] } | { kind: "cancel" } | { kind: "remove" };
 import { BACKEND_LABEL, byKey, markUsed } from "./processes";
@@ -39,6 +40,10 @@ export default function ProcessPanel(props: {
   editMarkers: (spec: MarkerSpec) => Promise<[string | null, number][] | null>;
   /** Opens the wide table editor over the waveform; null when cancelled. */
   editTable: (spec: TableSpec) => Promise<number[][] | null>;
+  /** Opens the drawing lanes (a Praat Demo-window script's curves) over the waveform. */
+  editLanes: (spec: LanesSpec) => Promise<[number, number][][] | null>;
+  /** Plays Apply's result (the selection it replaced, or the new file). */
+  playAfterApply: () => void;
   /** Opens a Praat picture large over the waveform. */
   showPicture: (url: string, title: string) => void;
   /** Length of what will be processed (the selection, or the whole file), in seconds. */
@@ -76,9 +81,12 @@ export default function ProcessPanel(props: {
   const readsAudio = () => !["none", "photo"].includes(def()?.input ?? "");
   const forcedNew = () => !!summary()?.newBuffer;
 
-  // Load the form whenever the process or the buffer changes.
+  // Load the form whenever the process or the buffer changes. By id: the App replaces the buffer's
+  // info object after every splice, undo or redo, and reloading on that wiped every setting back
+  // to its default after each Apply.
+  const bufferId = createMemo(() => props.buffer?.buffer ?? null);
   createEffect(
-    on([() => props.processKey, () => props.buffer?.buffer], async ([key, buffer]) => {
+    on([() => props.processKey, bufferId], async ([key, buffer]) => {
       setStatus({ kind: "idle" });
       setPictureUrl(null);
       const form = await api.processForm(key, buffer ?? null);
@@ -302,6 +310,51 @@ export default function ProcessPanel(props: {
     }
   }
 
+  // A Praat Demo-window drawing script (M2′): its curves are drawn in lanes over the waveform,
+  // and "Play after Apply" plays the result once Apply finishes (off at first; Praat's own Play
+  // is dropped from the run).
+  const drawing = () => (def() as unknown as { praat_drawing?: { title: string } | null })?.praat_drawing ?? null;
+  const [playAfter, setPlayAfter] = createSignal(false);
+  createEffect(on(() => props.processKey, () => setPlayAfter(false)));
+  type Curve = { lane: string; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
+  const curveOf = (i: number) => (def()?.params[i] as unknown as { praat_drawn_curve?: Curve | null })?.praat_drawn_curve ?? null;
+  /** A lane's value range: ± its range parameter's value, else the param's own bounds. */
+  const laneRange = (i: number): [number, number] => {
+    const c = curveOf(i);
+    const p = def()!.params[i] as unknown as { min: number; max: number };
+    if (c?.range_param) {
+      const j = def()!.params.findIndex((q) => q.name === c.range_param);
+      const r = j >= 0 ? ((values[j] as { Number?: number })?.Number ?? NaN) : NaN;
+      if (r > 0) return [-r, r];
+    }
+    return [p.min, p.max];
+  };
+  async function openLanes() {
+    const d = def();
+    const dr = drawing();
+    if (!d || !dr) return;
+    const idx = d.params.map((_, i) => i).filter((i) => curveOf(i));
+    const r = await props.editLanes({
+      title: dr.title,
+      duration: Math.max(0.001, props.duration),
+      lanes: idx.map((i) => {
+        const c = curveOf(i)!;
+        const [min, max] = laneRange(i);
+        return {
+          label: c.lane,
+          min,
+          max,
+          points: ((values[i] as { Breakpoints?: [number, number][] })?.Breakpoints ?? []).map(([t, v]) => [t, v] as [number, number]),
+          optional: !!c.optional,
+          snapZero: c.snap_zero ?? 0,
+          marks: c.marks ?? [],
+        };
+      }),
+    });
+    if (!r) return;
+    idx.forEach((i, k) => setValue(i, { Breakpoints: r[k] }));
+  }
+
   /** A process this panel can't run yet (formant data comes with the node window). */
   const unavailable = () => !!def()?.params.some((p) => p.kind === "formant_buffer_ref");
   async function run(preview: boolean) {
@@ -357,6 +410,7 @@ export default function ProcessPanel(props: {
     } else if (ev.kind === "jobFinished" && applyJobs.has(ev.job)) {
       applyJobs.delete(ev.job);
       void markUsed(props.processKey);
+      if (drawing() && playAfter()) props.playAfterApply();
     }
   });
   onCleanup(() => {
@@ -441,6 +495,36 @@ export default function ProcessPanel(props: {
     // serde flattens the parameter's kind into it: { name, kind: "number", min, max, … }.
     const k = p as unknown as Record<string, unknown> & { kind: string };
     const v = () => values[i] as Record<string, unknown>;
+    // A curve drawn for a Praat Demo-window script: its thumbnail, or "off" while an optional
+    // one has no points; either opens the drawing lanes.
+    if (curveOf(i)) {
+      const pts = () => (v()?.Breakpoints as [number, number][]) ?? [];
+      return (
+        <div class="prm" title={p.description}>
+          <label class="prm-label">
+            <span>
+              {p.name}
+              <button class="auto-toggle" classList={{ on: pts().length > 0 }} aria-label={`Draw ${p.name}`} title="Draw" onClick={(e) => { e.preventDefault(); void openLanes(); }}>
+                ∿
+              </button>
+            </span>
+          </label>
+          <Show
+            when={pts().length}
+            fallback={
+              <button class="curve-thumb curve-off" onClick={() => void openLanes()}>
+                off: channel count unchanged
+              </button>
+            }
+          >
+            <CurveThumb
+              spec={{ name: p.name, min: laneRange(i)[0], max: laneRange(i)[1], exponential: false, integer: false, points: pts(), duration: Math.max(0.001, props.duration) }}
+              onClick={() => void openLanes()}
+            />
+          </Show>
+        </div>
+      );
+    }
     // Lists of values: Praat's number lists and CDP's required value lists.
     if (k.kind === "number_list" || (k.kind === "number" && k.required_list && !k.list_is_time_sequence)) {
       return (
@@ -839,6 +923,12 @@ export default function ProcessPanel(props: {
                 )}
               </For>
               <For each={notesBefore(d().params.length)}>{(n) => <div class="prm-group">{n.text}</div>}</For>
+              <Show when={drawing()}>
+                <label class="prm prm-check">
+                  <input type="checkbox" checked={playAfter()} onChange={(e) => setPlayAfter(e.currentTarget.checked)} />
+                  Play after Apply
+                </label>
+              </Show>
             </div>
 
             <Show when={spectral()}>

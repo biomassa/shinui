@@ -150,6 +150,10 @@ pub struct PauseRewrite {
     /// Per script and opt-in, so the general rule above is untouched: a default is right until a
     /// specific script is shown to loop on it. `None` means "use each block's declared default".
     pub button_override: Option<u32>,
+    /// For a drawing script (`ProcessDef::praat_drawing`): the lines that replace its marked
+    /// Demo-window input loop — the drawn points, then the drawing's `lines_after`. See
+    /// `rewrite::rewrite_input_loop`.
+    pub input_loop: Option<Vec<String>>,
 }
 
 /// The assignment standing in for one hoisted param, or `None` for a param that travels as an
@@ -360,6 +364,7 @@ pub fn plan_praat_job_with(
     // Same split, for the folder a script would otherwise ask for with `chooseDirectory$`: the
     // form has no slot for it either, so it is assigned in the copy rather than passed.
     let mut directories: Vec<(String, String)> = Vec::new();
+    let mut drawn: Vec<String> = Vec::new();
     // Numbers split out of one `key=value` field rejoin into a single argument at the position
     // of the first — see `ParamDef::key_value_group`. They are emitted consecutively by the
     // converter, so tracking just the run in progress is enough.
@@ -387,6 +392,20 @@ pub fn plan_praat_job_with(
             continue;
         }
         open_group = None;
+        // A drawn curve has no form slot: its points are assigned where the script's drawing
+        // loop would have filled them.
+        if let Some(curve) = &param.praat_drawn_curve {
+            let ParamValue::Breakpoints(points) = value else {
+                return Err(PraatPlanError::ParamTypeMismatch { param: param.name.clone() });
+            };
+            drawn.push(format!("{} = {}", curve.count, points.len()));
+            for (k, (t, v)) in points.iter().enumerate() {
+                let at = curve.base + k + 1;
+                drawn.push(format!("{}[{at}] = {}", curve.times, praat_number(*t)));
+                drawn.push(format!("{}[{at}] = {}", curve.values, praat_number(*v)));
+            }
+            continue;
+        }
         if let Some(variable) = &param.praat_directory_var {
             let ParamValue::Text(path) = value else {
                 return Err(PraatPlanError::ParamTypeMismatch { param: param.name.clone() });
@@ -418,7 +437,13 @@ pub fn plan_praat_job_with(
         .iter()
         .map(|keep| (keep.block, keep.lines.clone()))
         .collect();
+    let input_loop = def.praat_drawing.as_ref().map(|drawing| {
+        let mut lines = drawn;
+        lines.extend(drawing.lines_after.iter().cloned());
+        lines
+    });
     let pause_rewrite = (!blocks.is_empty()
+        || input_loop.is_some()
         || !kept.is_empty()
         || !form_locks.is_empty()
         || !directories.is_empty()
@@ -430,6 +455,7 @@ pub fn plan_praat_job_with(
             form_locks,
             directories,
             button_override: def.praat_pause_button,
+            input_loop,
         });
     let input_count = praat_input_count(def, picked_inputs);
     let save_picture = draws_picture(def, values);
@@ -495,6 +521,11 @@ pub fn plan_praat_job_with(
         argument_fixes,
         cdp_dir,
     })
+}
+
+/// A number as Praat reads it: plain decimal, enough digits to round-trip.
+fn praat_number(x: f64) -> String {
+    if x.is_finite() { format!("{x}") } else { "0".into() }
 }
 
 /// Whether this Praat script hands its audio to CDP, and so needs `cdp_dir` set up as well as
@@ -607,7 +638,7 @@ mod tests {
             required_list: false,
             list_is_time_sequence: false,
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -652,7 +683,7 @@ mod tests {
             interactive: false,
             praat_form_locks: Vec::new(),
             praat_builtin: false,
-            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(),
+            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,
             sidecar_extension: None,
             min_inputs: None,
@@ -957,7 +988,7 @@ mod tests {
                       clicked = endPause: \"Cancel\", \"Render\", 2, 1\n\
                       appendInfoLine: region_start\n";
         let auto = ParamDef {
-            praat_pause_block: Some(0),
+            praat_pause_block: Some(0), praat_drawn_curve: None,
             praat_auto_seed: Some("sugStart".into()),
             ..number("Region_start", 0.0)
         };
@@ -994,7 +1025,7 @@ mod tests {
 
         for seed in ["a + b", "x$", ".local", "1x", "", "x\nexitScript ()"] {
             let def = praat_def(vec![ParamDef {
-                praat_pause_block: Some(0),
+                praat_pause_block: Some(0), praat_drawn_curve: None,
                 praat_auto_seed: Some(seed.into()),
                 ..number("Region_start", 0.0)
             }]);
@@ -1171,11 +1202,18 @@ mod pause_hoist_tests {
         let (catalog, _) = CdpCatalog::load(None);
         let mut failures = Vec::new();
         for def in catalog.processes.iter().filter(|p| p.backend() == Backend::Praat) {
-            // An auto row opens on `Auto`, as in the dialog, not on its placeholder number.
+            // An auto row opens on `Auto`, as in the dialog, not on its placeholder number, and a
+            // drawn curve on its flat line.
             let values: Vec<ParamValue> = def
                 .params
                 .iter()
-                .map(|p| if p.praat_auto_seed.is_some() { ParamValue::Auto } else { p.kind.default_value() })
+                .map(|p| {
+                    if p.praat_auto_seed.is_some() || p.praat_drawn_curve.is_some() {
+                        p.default_value()
+                    } else {
+                        p.kind.default_value()
+                    }
+                })
                 .collect();
             if let Err(err) = plan_praat_job(def, &values, &checkout()) {
                 failures.push(format!("{}: {err}", def.key));

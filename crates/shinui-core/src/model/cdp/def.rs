@@ -893,6 +893,11 @@ pub struct ParamDef {
     /// entry never satisfies.
     #[serde(default)]
     pub praat_pause_block: Option<usize>,
+    /// `Some` for a curve the script reads from its Demo-window drawing loop: the points drawn in
+    /// this app are assigned in place of that loop (see [`PraatDrawnCurve`]). Its value is
+    /// `ParamValue::Breakpoints` (seconds from the selection's start, value); not a form field.
+    #[serde(default)]
+    pub praat_drawn_curve: Option<PraatDrawnCurve>,
     /// `Some(var)` for a param **hoisted out of a Praat `chooseDirectory$` call** — `var` is the
     /// variable that call assigns, spelled as the script spells it, `$` included (`corpusDir$`).
     ///
@@ -1096,6 +1101,47 @@ pub struct PraatPauseKeep {
     pub lines: Vec<String>,
 }
 
+/// A Praat script that takes its input by drawing in the Demo window (M2′, decided 2026-12-07).
+///
+/// The scripts mark that loop `# >>> INPUT LOOP` / `# <<< INPUT LOOP`. Under `--run` the Demo
+/// window can't be used, so the run copy replaces the loop with the points drawn in this app
+/// (each [`PraatDrawnCurve`] param), then `lines_after` (what the loop would have set on Enter,
+/// e.g. `action$ = "apply"`). The Demo drawing calls and a bare `Play` are dropped from the copy.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PraatDrawing {
+    /// The drawing editor's bar title ("Gain and pan").
+    pub title: String,
+    /// Lines run after the points are set.
+    #[serde(default)]
+    pub lines_after: Vec<String>,
+}
+
+/// Where one drawn curve lives in the script: `count = n`, then `times[base + i]` and
+/// `values[base + i]` for i = 1..n (Praat arrays), as the script's own loop would fill them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PraatDrawnCurve {
+    /// The count variable, e.g. `nP[1]`.
+    pub count: String,
+    pub times: String,
+    pub values: String,
+    #[serde(default)]
+    pub base: usize,
+    /// The lane label in the drawing editor ("Gain (dB)").
+    pub lane: String,
+    /// Starts with no points (off); the script treats an empty curve as not drawn.
+    #[serde(default)]
+    pub optional: bool,
+    /// A parameter whose value sets the lane's range as ± that value (Range_dB).
+    #[serde(default)]
+    pub range_param: Option<String>,
+    /// Values within this of 0 snap to 0 (the script's own snap to centre).
+    #[serde(default)]
+    pub snap_zero: f64,
+    /// Labelled marks on the value axis, e.g. (-1, "L"), (0, "C"), (1, "R").
+    #[serde(default)]
+    pub marks: Vec<(f64, String)>,
+}
+
 /// One argument to put back into a Vector Chain's `runScript:` call.
 ///
 /// Upstream adds a field to a script and does not always update the chains that call it, and
@@ -1277,6 +1323,10 @@ pub struct ProcessDef {
     /// "" when the script builds it from variables. The panel shows a page as a section under it.
     #[serde(default)]
     pub praat_pause_titles: Vec<String>,
+    /// `Some` for a script whose input is drawn in Praat's Demo window: its marked input loop is
+    /// replaced by the points drawn here. See [`PraatDrawing`].
+    #[serde(default)]
+    pub praat_drawing: Option<PraatDrawing>,
     /// True for a process whose binary can't correctly read the `WAVE_FORMAT_EXTENSIBLE`
     /// WAV header `hound` (this project's WAV library) writes for any file with
     /// `bits_per_sample > 16` — which is every input file this app ever sends CDP, since
@@ -1488,6 +1538,11 @@ impl ParamDef {
     pub fn default_value(&self) -> ParamValue {
         if self.praat_auto_seed.is_some() {
             return ParamValue::Auto;
+        }
+        // A drawn curve: one point at the default, which the script holds constant everywhere;
+        // none when it starts off (`optional`).
+        if let (Some(curve), ParamKind::Number { default, .. }) = (&self.praat_drawn_curve, &self.kind) {
+            return ParamValue::Breakpoints(if curve.optional { Vec::new() } else { vec![(0.0, *default)] });
         }
         match &self.kind {
             ParamKind::Number { default, integer, .. } => {
@@ -1727,7 +1782,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1766,7 +1821,7 @@ mod tests {
             interactive: false,
             praat_form_locks: Vec::new(),
             praat_builtin: false,
-            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(),
+            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
             needs_head_tail_marks: false,
             head_tail_marks_unpaired: false,
@@ -1800,7 +1855,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1820,7 +1875,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1850,7 +1905,7 @@ mod tests {
             interactive: false,
             praat_form_locks: Vec::new(),
             praat_builtin: false,
-            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(),
+            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
             needs_head_tail_marks: false,
             head_tail_marks_unpaired: false,
@@ -1889,7 +1944,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1951,7 +2006,7 @@ mod tests {
             interactive: false,
             praat_form_locks: Vec::new(),
             praat_builtin: false,
-            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(),
+            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
             needs_head_tail_marks: false,
             head_tail_marks_unpaired: false,
@@ -1989,7 +2044,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2023,7 +2078,7 @@ mod tests {
             interactive: false,
             praat_form_locks: Vec::new(),
             praat_builtin: false,
-            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(),
+            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
             needs_head_tail_marks: false,
             head_tail_marks_unpaired: false,
@@ -2070,7 +2125,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2103,7 +2158,7 @@ mod tests {
             interactive: false,
             praat_form_locks: Vec::new(),
             praat_builtin: false,
-            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(),
+            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
             needs_head_tail_marks: false,
             head_tail_marks_unpaired: false,
@@ -2138,7 +2193,7 @@ mod tests {
             // The real argv is `crystal rotate <mode> fi [fi2..] fo vdat ...` — the datafile
             // sits *after* the outfile, so this is the ordinary (default) placement.
             before_outfile: false,
-            praat_pause_block: None,
+            praat_pause_block: None, praat_drawn_curve: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2168,7 +2223,7 @@ mod tests {
             interactive: false,
             praat_form_locks: Vec::new(),
             praat_builtin: false,
-            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(),
+            praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,
             sidecar_extension: None,
             needs_head_tail_marks: false,

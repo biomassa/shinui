@@ -65,6 +65,11 @@ pub fn form_for(def: &ProcessDef, doc: Option<&Document>, range: Option<(usize, 
 /// that raises its level, crystal data four points and a short event envelope.
 fn seeded(p: &ParamDef, duration: f64) -> ParamValue {
     let value = p.default_value();
+    // A curve drawn for a Demo-window script: flat at its default, or off (no points) when
+    // optional — the script treats an empty curve as not drawn (decided 2026-12-07).
+    if let (Some(curve), ParamKind::Number { default, .. }) = (&p.praat_drawn_curve, &p.kind) {
+        return ParamValue::Breakpoints(if curve.optional { Vec::new() } else { vec![(0.0, *default), (duration, *default)] });
+    }
     match (&p.kind, value) {
         (ParamKind::Number { default, min, max, step, integer, .. }, ParamValue::Number(_)) if p.required_envelope => {
             // Flat, with a one-step bump in the middle: `fractal wave`/`spectrum` hang on any
