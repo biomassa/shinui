@@ -13,8 +13,42 @@ use crate::praat::PraatError;
 /// output included.
 pub fn describe(e: &NodeError) -> (String, Vec<String>) {
     let lines = lines(e);
-    let reason = lines.first().cloned().unwrap_or_default();
+    // A program that says why it failed: its own message is the reason (decided 2026-12-07),
+    // "<step>: <message>"; the exit code stays in the details.
+    let own = match e {
+        NodeError::Cdp(CdpError::NonZeroExit { step, output, .. }) => cdp_message(output).map(|m| format!("{step}: {m}")),
+        NodeError::Praat(PraatError::NonZeroExit { output, .. }) => praat_message(output).map(|m| format!("Praat: {m}")),
+        _ => None,
+    };
+    let reason = own.or_else(|| lines.first().cloned()).unwrap_or_default();
     (reason, lines)
+}
+
+/// CDP's own error text: what follows its last `ERROR:` on the first line that has one, without
+/// its boilerplate ("INCORRECT USE", "CANNOT ACHIEVE TASK:"). Progress counters are separated by
+/// `\r`, so lines are split on both.
+fn cdp_message(output: &str) -> Option<String> {
+    const BOILERPLATE: [&str; 4] = ["INCORRECT USE", "CANNOT ACHIEVE TASK", "DATA ERROR", "PROGRAM ERROR"];
+    output
+        .split(['\r', '\n'])
+        .filter(|l| l.contains("ERROR:"))
+        .flat_map(|l| l.split("ERROR:").skip(1).map(str::trim).collect::<Vec<_>>())
+        .map(|piece| piece.trim_end_matches(':').trim())
+        .find(|piece| !piece.is_empty() && !BOILERPLATE.iter().any(|b| piece.eq_ignore_ascii_case(b)))
+        .map(str::to_string)
+}
+
+/// Praat's own error text: the line after `Error: `, joined with the next one when it ends in a
+/// colon ("Unknown variable:" / "« 1 / undefinedVar").
+fn praat_message(output: &str) -> Option<String> {
+    let mut lines = output.lines().map(str::trim);
+    let first = lines.find_map(|l| l.strip_prefix("Error:"))?.trim().to_string();
+    if first.ends_with(':') {
+        if let Some(next) = lines.next().filter(|l| !l.is_empty()) {
+            return Some(format!("{first} {}", next.trim_start_matches('«').trim()));
+        }
+    }
+    (!first.is_empty()).then_some(first)
 }
 
 fn lines(e: &NodeError) -> Vec<String> {
@@ -141,10 +175,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_reason_is_the_first_line_and_the_details_keep_the_program_output() {
+    fn the_reason_is_the_programs_own_message_and_the_details_keep_everything() {
         let e = NodeError::Cdp(CdpError::NonZeroExit { step: "blur avrg".into(), code: Some(1), output: "ERROR: bad\nmore".into() });
         let (reason, details) = describe(&e);
-        assert_eq!(reason, "'blur avrg' exited with 1");
+        assert_eq!(reason, "blur avrg: bad");
         assert_eq!(details, vec!["'blur avrg' exited with 1", "ERROR: bad", "more"]);
+    }
+
+    #[test]
+    fn cdp_messages_lose_progress_and_boilerplate() {
+        // Real outputs (focus freeze, repitch pchtotext).
+        let freeze = "\r0 min  1.57 sec\r0 min  2.03 sec  ERROR: INCORRECT USE ERROR: Impossible time sequence in freeze file.  \n";
+        assert_eq!(cdp_message(freeze).as_deref(), Some("Impossible time sequence in freeze file."));
+        let pitch = "\r0 min  0.00 secERROR: CANNOT ACHIEVE TASK:\nERROR: No valid pitch found.\n\n\n";
+        assert_eq!(cdp_message(pitch).as_deref(), Some("No valid pitch found."));
+        assert_eq!(cdp_message("0 min 1.0 sec\n"), None);
+        let e = NodeError::Cdp(CdpError::NonZeroExit { step: "focus freeze".into(), code: Some(255), output: freeze.into() });
+        assert_eq!(describe(&e).0, "focus freeze: Impossible time sequence in freeze file.");
+        // Nothing to quote: the exit line stays the reason.
+        let quiet = NodeError::Cdp(CdpError::NonZeroExit { step: "x".into(), code: Some(3), output: String::new() });
+        assert_eq!(describe(&quiet).0, "'x' exited with 3");
+    }
+
+    #[test]
+    fn praat_messages_come_from_its_error_line() {
+        // Real outputs (praat --run).
+        let open = "Error: Cannot open file “/nonexistent.wav”.\nHint: one of the folders or files in this file path does not exist.\nScript line 1 not performed or completed:\n";
+        assert_eq!(praat_message(open).as_deref(), Some("Cannot open file “/nonexistent.wav”."));
+        let var = "Error: Unknown variable:\n« 1 / undefinedVar\nScript line 1 not performed or completed:\n";
+        assert_eq!(praat_message(var).as_deref(), Some("Unknown variable: 1 / undefinedVar"));
+        let e = NodeError::Praat(PraatError::NonZeroExit { code: Some(1), output: "Error: Custom stop reason\nScript exited.\n".into() });
+        assert_eq!(describe(&e).0, "Praat: Custom stop reason");
     }
 }

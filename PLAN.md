@@ -281,6 +281,9 @@ Sub-steps:
         freeze (stored as `PLAIN_MARK`, a space, written as the bare time). CDP refuses an "a"
         directly followed by a "b"; both are shown red. A new marker after an "a" is plain,
         otherwise "a". Checked in the app: a, plain, b previews.
+      Failure reasons (2026-12-07): a CDP or Praat failure's one-line reason is the program's
+      own message, "<step>: <message>" (CDP: after its last "ERROR:", boilerplate dropped;
+      Praat: "Praat: " + its "Error:" line); the exit code and full output stay in the details.
       Checked in the app 2026-12-07: lists, time lists, Freeze markers, Tap Delay and
       Repeater (grid and wide editor), Hilite Band, Rotor's own-time curve (Length, last-point
       drag), Psow's detected pitch track, Crystal (point grid, red outside the sphere,
