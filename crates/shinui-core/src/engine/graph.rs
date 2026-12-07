@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use crate::engine::BufferId;
 use crate::model::cdp::def::{IoKind, ParamValue, ProcessDef};
+use crate::model::cdp::envelope_bank::EnvelopeBank;
 use crate::model::cdp::native::{CROSSFADE_KEY, MIXER_KEY};
 use crate::model::cdp::pipeline::PvocSettings;
 use crate::model::cdp::CdpCatalog;
@@ -127,6 +128,9 @@ pub struct Graph {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     pub defaults: GraphDefaults,
+    /// Automation curves, normalized 0–1 on both axes; parameters point at them with
+    /// `ParamValue::EnvelopeRef` and they are projected onto each node's input at run time.
+    pub envelopes: EnvelopeBank,
     next_id: u32,
 }
 

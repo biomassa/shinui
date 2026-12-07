@@ -113,8 +113,11 @@ rules), never the design for the UI or the API.
       (audio, spectral, sets), edges, N-input Mixer ports, validation (missing inputs, types,
       cycles, sets into a selection, FFT mismatch, bypass) and the dual-spectral warning. 15 tests.
       Not yet: patch file (M3), sample-rate/channel checks (need audio, at run time)
-- [ ] Scheduler: parallel topological render, per-node disk cache (content hashes, catalog and
-      script commit, FFT settings, envelopes, seed), LRU eviction
+- [x] Step 4 (2026-12-07): `shinui-core::engine::cache`: XXH3-128 keys over everything that
+      changes a result, content-hashed inputs (~3.2 GB/s), envelopes keyed by shape, bypass
+      shares its input's key; disk store (staged commits, no index file, LRU eviction, pins,
+      clear); in-memory LRU. 14 tests
+- [ ] Scheduler: parallel topological render over the graph and the cache
 - [ ] Converter pass: flag Praat scripts that write to shared places (`praat_shared_writes`);
       the pool runs flagged scripts one at a time; per-job Praat `--pref-dir`
 - [ ] Worker pool (cores − 1, setting), per-job cancel, progress events; reuse the core's CDP,
