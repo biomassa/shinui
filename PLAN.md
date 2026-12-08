@@ -515,7 +515,7 @@ Revised 2026-12-08 after the user tried it (supersedes "no values on cards" and 
 inspector): a node shows its first 10 visible settings inside it (hidden ones skipped; Praat's
 extra pages after the main ones); with more than 10, an "Edit all" button in the header opens a
 floating, movable, scrollable panel beside the node with every setting and page (Esc or × closes).
-Nodes whose result is audio keep an empty waveform box until their first render (no size jump); node waveforms are green (#a6e3a1). Nodes are 260 px wide, text inside 13 px, titles 14 px, bars 26 px; titles wrap to 2 lines, then cut with the full name in a tooltip. Numbers are
+Nodes whose result is audio keep an empty waveform box until their first render (no size jump); node waveforms are green (#a6e3a1). Nodes are 260 px wide, text inside 13 px, titles 14 px, bars 26 px; titles wrap as far as they need (never cut; user, 2026-12-08). Numbers are
 bar fields everywhere (the process panel too): name and value in one bar filled to the value, drag
 sideways to change, Shift for fine, double-click to type, Ctrl+click resets to the default; with no range the bar is empty and a drag
 moves by the step (or 1 % of the value), Shift 10× finer. Inside nodes: on/off as checkbox rows,
@@ -571,6 +571,11 @@ its name when both don't fit; segmented buttons wrap their text.
       driven node's input waveform behind; saved in patch files (module points, cable `param`,
       own curves in the bank, EnvelopeRef with the value to return to). Only CDP marks settings
       automatable (622); Praat and Airwindows have none, so their nodes have no envelope inlets.
+- Decided 2026-12-08 (user): a cable dropped on an inlet of the other kind (audio ↔ spectral)
+  asks "Insert Analyse?" / "Insert Resynthesise?" (Insert / Cancel; Enter, Esc) in a small popup
+  placed in free space (the cable's middle, else beside the target node); Insert puts the node
+  midway, wired both sides. Nothing is cut anywhere, node titles included. Free inlets are rings in their kind's colour
+  (blue audio, peach spectral, yellow envelope).
 - Decided 2026-12-08 (user): no "Inlet n isn't connected." notice; Edit all and the other
   floating panels fit the visible canvas and scroll.
 - [x] Time-based settings in nodes, slice 3 (2026-12-08; checked on Xvfb with Stutter, Tap Delay,

@@ -661,6 +661,7 @@ export default function NodeWindow() {
   function onCanvasDown(e: MouseEvent) {
     if (e.button !== 0 && e.button !== 1) return;
     setFinder(null);
+    setConvert(null);
     if (e.button === 0 && e.shiftKey) {
       const [x, y] = toCanvas(e.clientX, e.clientY);
       setBox({ x0: x, y0: y, x1: x, y1: y });
@@ -720,6 +721,7 @@ export default function NodeWindow() {
     if (e.button !== 0) return;
     e.stopPropagation();
     raise(id);
+    setConvert(null);
     setFinder(null);
     setSelectedEdge(null);
     let sel = selected();
@@ -797,6 +799,67 @@ export default function NodeWindow() {
     window.addEventListener("mouseup", up);
   }
 
+  // A cable dropped on an inlet of the other kind (audio ↔ spectral) asks whether to put Analyse
+  // or Resynthesise between them, in a small popup at the drop point (decided 2026-12-08).
+  const [convert, setConvert] = createSignal<{ x: number; y: number; from: number; to: number; inlet: number; kind: "analyse" | "resynthesise" } | null>(null);
+  function dropCable(ev: MouseEvent, from: number, to: number, inlet: number, alreadyRemembered: boolean) {
+    if (to === from) return;
+    const a = node(from);
+    const b = node(to);
+    const out = a ? outletType(a) : null;
+    const into = b ? inletTypes(b)[inlet] : null;
+    const kind = (out === "audio" || out === "audioSet") && into === "spectral" ? "analyse" : out === "spectral" && into === "audio" ? "resynthesise" : null;
+    if (!kind) {
+      if (alreadyRemembered) setPatch("edges", (es) => [...es.filter((x) => !(x.to === to && x.inlet === inlet && x.param === undefined)), { from, to, inlet }]);
+      else connect(from, to, inlet);
+      return;
+    }
+    setConvert({ ...freeSpot(ev, from, to, inlet), from, to, inlet, kind });
+  }
+  /** Where the popup covers no node: the cable's middle, else left of, above or below the
+   * target node, else the drop point (user, 2026-12-08). Canvas-area pixels, top-left corner. */
+  function freeSpot(ev: MouseEvent, from: number, to: number, inlet: number): { x: number; y: number } {
+    const r = canvas.getBoundingClientRect();
+    const w = 300;
+    const h = 46;
+    const nodes = [...canvas.querySelectorAll(".nw-node")].map((el) => el.getBoundingClientRect());
+    const free = (x: number, y: number) =>
+      x >= 0 && y >= 0 && x + w <= r.width && y + h <= r.height &&
+      !nodes.some((n) => x + r.left < n.right + 6 && x + r.left + w > n.left - 6 && y + r.top < n.bottom + 6 && y + r.top + h > n.top - 6);
+    const toScreen = ([cx, cy]: [number, number]): [number, number] => [cx * view().zoom + view().x, cy * view().zoom + view().y];
+    const a = node(from);
+    const b = node(to);
+    const target = canvas.querySelector(`.nw-node[data-id="${to}"]`)?.getBoundingClientRect();
+    const tries: [number, number][] = [];
+    if (a && b) {
+      const [x1, y1] = toScreen(outPos(a));
+      const [x2, y2] = toScreen(inPos(b, inlet));
+      tries.push([(x1 + x2) / 2 - w / 2, (y1 + y2) / 2 - h / 2]);
+    }
+    if (target) {
+      const tx = target.left - r.left;
+      const ty = target.top - r.top;
+      tries.push([tx - w - 16, ty], [tx, ty - h - 12], [tx, target.bottom - r.top + 12], [target.right - r.left + 16, ty]);
+    }
+    const spot = tries.find(([x, y]) => free(x, y));
+    return spot ? { x: spot[0], y: spot[1] } : { x: ev.clientX - r.left + 10, y: ev.clientY - r.top - 18 };
+  }
+  async function insertConversion() {
+    const c = convert();
+    setConvert(null);
+    const a = c && node(c.from);
+    const b = c && node(c.to);
+    if (!c || !a || !b) return;
+    const [x1, y1] = outPos(a);
+    const [x2, y2] = inPos(b, c.inlet);
+    const id = await addNode({ utility: c.kind }, (x1 + x2) / 2, (y1 + y2) / 2);
+    setPatch("edges", (es) => [
+      ...es.filter((x) => !(x.to === c.to && x.inlet === c.inlet && x.param === undefined)),
+      { from: c.from, to: id, inlet: 0 },
+      { from: id, to: c.to, inlet: c.inlet },
+    ]);
+  }
+
   /** Drags a new cable from `from`'s outlet; dropped on an inlet, it connects. */
   function startWire(e: MouseEvent, from: number) {
     e.stopPropagation();
@@ -817,7 +880,7 @@ export default function NodeWindow() {
         return;
       }
       const t = inletAt(ev);
-      if (t) connect(from, Number(t.dataset.node), Number(t.dataset.inlet));
+      if (t) dropCable(ev, from, Number(t.dataset.node), Number(t.dataset.inlet), false);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -843,10 +906,7 @@ export default function NodeWindow() {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
       const t = inletAt(ev);
-      if (t) {
-        const [to2, in2] = [Number(t.dataset.node), Number(t.dataset.inlet)];
-        if (to2 !== from) setPatch("edges", (es) => [...es.filter((x) => !(x.to === to2 && x.inlet === in2 && x.param === undefined)), { from, to: to2, inlet: in2 }]);
-      }
+      if (t) dropCable(ev, from, Number(t.dataset.node), Number(t.dataset.inlet), true);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -1002,7 +1062,8 @@ export default function NodeWindow() {
   onMount(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (finder()) setFinder(null);
+        if (convert()) setConvert(null);
+        else if (finder()) setFinder(null);
         else if (timeEdit()) setTimeEdit(null);
         else if (curveEdit()) setCurveEdit(null);
         else if (editAll()) setEditAll(null);
@@ -1684,6 +1745,7 @@ export default function NodeWindow() {
                 return (
                   <div
                     class="nw-node"
+                    data-id={n.id}
                     classList={{ sel: selected().has(n.id), bypass: live().bypass }}
                     style={{ left: `${live().pos[0]}px`, top: `${live().pos[1]}px`, "z-index": zOf(n.id), "min-height": `${PORT_Y0 + PORT_DY * Math.max(0, inletTypes(live()).length - 1) + 22}px` }}
                     onMouseDown={(e) => onNodeDown(e, n.id)}
@@ -1945,6 +2007,20 @@ export default function NodeWindow() {
               Envelope
             </span>
           </div>
+
+          <Show when={convert()}>
+            {(c) => (
+              <div class="nw-convert" style={{ left: `${c().x}px`, top: `${c().y}px` }} onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                <span>{c().kind === "analyse" ? "Insert Analyse?" : "Insert Resynthesise?"}</span>
+                <button class="nw-btn primary" ref={(el) => setTimeout(() => el.focus())} onClick={() => void insertConversion()}>
+                  Insert
+                </button>
+                <button class="nw-btn" onClick={() => setConvert(null)}>
+                  Cancel
+                </button>
+              </div>
+            )}
+          </Show>
 
           <Show when={finder()}>
             {(f) => (

@@ -371,7 +371,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
   height: 28px; padding: 0 8px; border: 1px solid var(--surface1); border-radius: 6px;
   background: var(--surface0); color: var(--text); font: inherit; min-width: 0; flex: 1;
 }
-.prm-pick { text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prm-pick { text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 28px; padding-top: 4px; padding-bottom: 4px; }
 .prm-inline { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--subtext0); flex: 1; }
 .prm-group { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtext0); margin-top: 4px; }
 .prm-note { font-size: 11px; color: var(--overlay0); }
@@ -441,7 +441,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .marker-letter rect { fill: var(--peach); }
 .marker-letter text { fill: var(--crust); font-size: 11px; font-weight: 600; text-anchor: middle; }
 .table-grid table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-.table-grid th { color: var(--subtext0); font-weight: 400; text-align: right; padding: 2px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80px; }
+.table-grid th { color: var(--subtext0); font-weight: 400; text-align: right; padding: 2px 3px; white-space: normal; overflow-wrap: anywhere; max-width: 80px; vertical-align: bottom; }
 .table-grid td { padding: 1px 2px; }
 .table-grid td input { width: 100%; min-width: 0; text-align: right; }
 .table-grid tr.on td input { border-color: var(--red); }

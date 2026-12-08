@@ -68,8 +68,8 @@
 .nw-head { display: flex; align-items: flex-start; gap: 6px; padding: 7px 9px; border-bottom: 1px solid var(--surface1); }
 .nw-stripe { width: 4px; height: 14px; border-radius: 2px; flex: none; }
 .nw-title {
-  flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  /* Wraps as far as it needs: nothing is cut (user, 2026-12-08). */
+  flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere;
 }
 .nw-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
 .nw-head-tags { display: flex; align-items: center; gap: 5px; }
@@ -106,7 +106,7 @@
 .nw-thumb { height: 30px; background: var(--crust); border-radius: 4px; overflow: hidden; }
 .nw-line { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
 .nw-line > span:first-child { color: var(--subtext0); }
-.nw-line > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nw-line > span:last-child { overflow-wrap: anywhere; text-align: right; }
 .nw-status { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .nw-status.big { font-size: 12px; gap: 8px; }
 .nw-dot { width: 7px; height: 7px; border-radius: 4px; flex: none; }
@@ -116,7 +116,7 @@
 }
 .nw-port.in { left: -6px; background: var(--base); border: 2px solid; }
 /* "free", not "empty": styles.css has a global .empty (the editor's drop hint) with pointer-events: none. */
-.nw-port.in.free { border-color: var(--surface2) !important; }
+/* Free inlets are rings in their kind's colour (blue audio, peach spectral; user, 2026-12-08). */
 .nw-port.out { right: -6px; }
 .nw-port:hover { transform: scale(1.3); }
 
@@ -181,7 +181,13 @@
   position: absolute; left: -15px; top: 9px; width: 8px; height: 8px; border-radius: 50%; z-index: 2; cursor: crosshair;
   background: var(--base); border: 2px solid #f9e2af;
 }
-.nw-env-port.free { border-color: var(--surface2); }
+/* A free envelope inlet: a yellow ring like the envelope colour. */
 .nw-env-port:hover { transform: scale(1.3); }
 .nw-curve-panel { width: auto; }
 .curve-editor { display: block; cursor: crosshair; }
+/* "Insert Analyse?" / "Insert Resynthesise?" at a cable's drop point. */
+.nw-convert {
+  position: absolute; z-index: 11; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+  background: var(--mantle); border: 1px solid var(--surface1); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 13px; white-space: nowrap;
+}
