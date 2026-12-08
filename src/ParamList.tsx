@@ -1,7 +1,7 @@
 // The parameters of one process: the process panel's list, and (M3) a node's inspector. Praat's
 // settings pages become collapsible sections; time-based kinds open their editors over the
 // waveform when `editors` is given, and otherwise show their thumbnails only.
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { ParamDef, ParamValue, ProcessDef } from "./api";
 import { CurveThumb, type AutomationSpec } from "./AutomationEditor";
@@ -10,6 +10,8 @@ import ListEditor from "./ListEditor";
 import { MarkerStrip, type MarkerSpec } from "./MarkerEditor";
 import { TableGrid, type TableColumn, type TableSpec } from "./TableEditor";
 import HiliteBands from "./HiliteBands";
+import BarField, { EnvBar } from "./BarField";
+import ChoiceField from "./ChoiceField";
 import { ArcsThumb, type Arc } from "./ArcsEditor";
 
 export type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
@@ -41,13 +43,74 @@ export interface ParamListCtx {
   fieldNumber: (role: string, fallback: number) => number;
   /** The editors over the waveform; without them time-based kinds can't be edited. */
   editors?: ParamEditors;
+  /** In a node (M3): envelope inlets on automatable rows, ∿ automation inside the node, and
+   * settings driven by a curve shown as that curve with the range it sweeps. */
+  envelopes?: EnvelopeHooks;
 }
 
-export default function ParamList(props: { ctx: ParamListCtx }) {
+export interface EnvRefValue {
+  name: string;
+  min: number;
+  max: number;
+  invert: boolean;
+  restore?: number;
+}
+
+export interface EnvelopeHooks {
+  /** A bank curve's points (0–1 both ways), or null. */
+  curve: (name: string) => [number, number][] | null;
+  /** The setting is driven by an Envelope module's cable. */
+  cabled: (i: number) => boolean;
+  /** ∿: automate inside the node (a curve of its own), or stop. */
+  automate: (i: number) => void;
+  unautomate: (i: number) => void;
+  /** Opens the larger editor on the setting's own curve. */
+  edit: (i: number) => void;
+  /** The setting's envelope inlet. */
+  port: (i: number) => JSX.Element;
+}
+
+/** Whether a setting can follow a curve: an automatable number with a range. */
+export function automatable(p: ParamDef): boolean {
+  const k = p as unknown as { kind: string; min?: number | null; max?: number | null; required_envelope?: boolean };
+  return !!p.automatable && k.kind === "number" && typeof k.min === "number" && typeof k.max === "number" && isFinite(k.min) && isFinite(k.max) && k.max > k.min && !k.required_envelope;
+}
+
+/** A node's rows (decided 2026-12-08): every automatable setting, then the others in their order
+ * until `limit` rows; shown in the original order. The rest are under Edit all. */
+export function nodeParams(ctx: ParamListCtx, limit: number): number[] {
+  const all = visibleParams(ctx);
+  const d = ctx.def();
+  const auto = new Set(all.filter((i) => automatable(d.params[i])));
+  const room = Math.max(0, limit - auto.size);
+  const others = new Set(all.filter((i) => !auto.has(i)).slice(0, room));
+  return all.filter((i) => auto.has(i) || others.has(i));
+}
+
+/** The parameters a list shows, in the order a node shows them: hidden ones and the fields an
+ * arcs drawing edits itself left out, Praat's extra pages after the main ones. */
+export function visibleParams(ctx: ParamListCtx): number[] {
+  const d = ctx.def();
+  const drawing = (d as unknown as { praat_drawing?: { count_param?: string | null } | null }).praat_drawing ?? null;
+  const shown = d.params
+    .map((p, i) => [p, i] as const)
+    .filter(([p, i]) => {
+      if (ctx.hidden(p, i)) return false;
+      const c = ctx.curveOf(i);
+      if (c?.arc && !(c.arc === 1 && c.role === "pitch")) return false;
+      if ((p as unknown as { praat_assign?: string | null }).praat_assign) return false;
+      if (drawing?.count_param === p.name) return false;
+      return true;
+    });
+  const page = (i: number) => (d.params[i] as unknown as { praat_pause_block?: number | null }).praat_pause_block ?? null;
+  return [...shown.filter(([, i]) => page(i) === null), ...shown.filter(([, i]) => page(i) !== null)].map(([, i]) => i);
+}
+
+/** `limit`: a node's compact list, the first `limit` visible parameters with no pages or notes. */
+export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) {
   const ctx = props.ctx;
   const def = () => ctx.def();
   const values = ctx.values;
-  const defaults = () => ctx.defaults();
   const setValue = (i: number, v: ParamValue) => ctx.setValue(i, v);
   const inputCount = () => ctx.inputCount();
   const ed = () => ctx.editors;
@@ -169,6 +232,7 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
       const fixedRows = !!k.rows_match_input_count;
       const rows = () => (v()?.Table as number[][]) ?? [];
       const openWide = async () => {
+        if (!ed()) return; // time-based kinds are edited over the waveform only
         const before = snapshot([i]);
         const put = (t: number[][]) => setValue(i, { Table: t });
         const r = await ed()!.editTable({ render: ed()!.rendering(put), name: p.name, columns, rows: rows(), timeColumn, fixedRows, duration: Math.max(0.001, ctx.duration()) });
@@ -179,9 +243,11 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
         <div class="prm" title={p.description}>
           <div class="prm-label">
             <span>{p.name}</span>
-            <button class="btn small" onClick={() => void openWide()}>
-              Edit
-            </button>
+            <Show when={ed()}>
+              <button class="btn small" onClick={() => void openWide()}>
+                Edit
+              </button>
+            </Show>
           </div>
           <TableGrid name={p.name} columns={columns} rows={rows()} timeColumn={timeColumn} fixedRows={fixedRows} onChange={(r) => setValue(i, { Table: r })} />
         </div>
@@ -219,6 +285,7 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
         pinEnds: 0,
       });
       const editEnv = async () => {
+        if (!ed()) return; // time-based kinds are edited over the waveform only
         const before = snapshot([i]);
         const put = (pts: [number, number][]) => setValue(i, { CrystalVdat: { vertices: cv().vertices, envelope: pts } });
         const r = await ed()!.editAutomation({ ...envSpec(cv().envelope), render: ed()!.rendering(put) });
@@ -262,6 +329,7 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
       const markers = (): [string | null, number][] =>
         timeList ? ((v()?.List as number[]) ?? []).map((t) => [null, t]) : ((v()?.MarkerTimeList as [string, number][]) ?? []);
       const open = async () => {
+        if (!ed()) return; // time-based kinds are edited over the waveform only
         const before = snapshot([i]);
         const put = (list: [string | null, number][]) =>
           setValue(i, timeList ? { List: list.map(([, t]) => t) } : { MarkerTimeList: list.map(([m, t]) => [m ?? "a", t]) });
@@ -306,6 +374,7 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
       });
       /** Opens the editor on `pts`; `fallback` is the value to return to if it's cancelled. */
       async function edit(pts: [number, number][], fallback: ParamValue) {
+        if (!ed()) return; // time-based kinds are edited over the waveform only
         const r = await ed()!.editAutomation({ ...spec(pts), render: ed()!.rendering((points: [number, number][]) => setValue(i, { Breakpoints: points })) });
         if (r.kind === "done") setValue(i, { Breakpoints: r.points });
         else if (r.kind === "remove") setValue(i, { Number: lastNumber.get(i) ?? (k.default as number) });
@@ -324,53 +393,100 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
         const d = Math.max(0.001, ctx.duration());
         void edit([[0, x], [d, x]], { Number: x });
       };
-      const toPos = (x: number) => (log ? Math.log(x / min!) / Math.log(max! / min!) : (x - min!) / (max! - min!));
-      const fromPos = (t: number) => {
-        let x = log ? min! * Math.pow(max! / min!, t) : min! + t * (max! - min!);
-        if (k.integer) x = Math.round(x);
-        return +x.toPrecision(6);
-      };
-      return (
-        <div class="prm">
-          <label class="prm-label" title={p.description}>
-            <span>
-              {p.name}
-              <Show when={p.automatable && bounded}>
-                <button class="auto-toggle" classList={{ on: !!points() }} aria-label={`Automate ${p.name}`} title="Automate" onClick={(e) => { e.preventDefault(); automate(); }}>
+      const autoButton = () => (
+        <Show when={p.automatable && bounded && ed()}>
+          <button class="auto-toggle" classList={{ on: !!points() }} aria-label={`Automate ${p.name}`} title="Automate" onClick={(e) => { e.preventDefault(); automate(); }}>
+            ∿
+          </button>
+        </Show>
+      );
+      const env = ctx.envelopes;
+      const ref = () => (v()?.EnvelopeRef as EnvRefValue | undefined) ?? null;
+      if (env && automatable(p)) {
+        const own = () => !!ref() && !env.cabled(i);
+        return (
+          <div class="prm prm-env" title={p.description}>
+            {env.port(i)}
+            <div class="bar-row">
+              <Show
+                when={ref()}
+                fallback={
+                  <BarField
+                    name={p.name}
+                    value={num()}
+                    min={min}
+                    max={max}
+                    step={(k.step as number) || null}
+                    integer={!!k.integer}
+                    exponential={!!log}
+                    onChange={(x) => setValue(i, { Number: x })}
+                    onReset={() => ctx.defaults()[i] && setValue(i, structuredClone(ctx.defaults()[i]))}
+                  />
+                }
+              >
+                <EnvBar
+                  name={p.name}
+                  value={ref()!}
+                  curve={env.curve(ref()!.name) ?? []}
+                  bounds={[min!, max!]}
+                  integer={!!k.integer}
+                  onChange={(r) => setValue(i, { EnvelopeRef: r })}
+                  onOpen={() => own() && env.edit(i)}
+                />
+              </Show>
+              <Show when={!env.cabled(i)}>
+                <button
+                  class="auto-toggle"
+                  classList={{ on: own() }}
+                  aria-label={`Automate ${p.name}`}
+                  title="Automate"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (own()) env.unautomate(i);
+                    else env.automate(i);
+                  }}
+                >
                   ∿
                 </button>
               </Show>
-            </span>
-            <Show when={!points()} fallback={<span class="prm-value auto-label">automated</span>}>
-            <input
-              class="prm-value"
-              type="number"
-              value={num()}
-              step={(k.step as number) || "any"}
-              onChange={(e) => {
-                const x = parseFloat(e.currentTarget.value);
-                if (!isNaN(x)) setValue(i, { Number: x });
-              }}
-            />
-            </Show>
-          </label>
-          <Show when={points()}>
-            <CurveThumb spec={spec(points()!)} onClick={() => void edit(points()!, { Breakpoints: points()! })} />
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div class="prm">
+          <Show
+            when={points()}
+            fallback={
+              <div class="bar-row">
+                <BarField
+                  name={p.name}
+                  title={p.description}
+                  value={num()}
+                  min={min}
+                  max={max}
+                  step={(k.step as number) || null}
+                  integer={!!k.integer}
+                  exponential={!!log}
+                  onChange={(x) => setValue(i, { Number: x })}
+                  onReset={() => ctx.defaults()[i] && setValue(i, structuredClone(ctx.defaults()[i]))}
+                />
+                {autoButton()}
+              </div>
+            }
+          >
+            <label class="prm-label" title={p.description}>
+              <span>
+                {p.name}
+                {autoButton()}
+              </span>
+              <span class="prm-value auto-label">automated</span>
+            </label>
+            <CurveThumb spec={spec(points()!)} onClick={() => ed() && void edit(points()!, { Breakpoints: points()! })} />
           </Show>
           <Show when={ctx.pitchError?.()[i]}>
             <div class="prm-error">{ctx.pitchError?.()[i]}</div>
-          </Show>
-          <Show when={bounded && !points()}>
-            <input
-              class="prm-slider"
-              type="range"
-              min="0"
-              max="1000"
-              aria-label={p.name}
-              value={Math.round(Math.min(1, Math.max(0, toPos(num()))) * 1000)}
-              onInput={(e) => setValue(i, { Number: fromPos(+e.currentTarget.value / 1000) })}
-              onDblClick={() => setValue(i, structuredClone(defaults()[i]))}
-            />
           </Show>
         </div>
       );
@@ -386,6 +502,14 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
     if (k.kind === "choice") {
       const options = k.options as string[];
       const cur = () => (v()?.Choice as number) ?? 0;
+      const choiceOptions = options.map((o, j) => ({ value: String(j), label: o }));
+      if (props.limit !== undefined)
+        return (
+          <div class="prm-oneline" title={p.description}>
+            <span>{p.name}</span>
+            <ChoiceField label={p.name} options={choiceOptions} value={String(cur())} onChange={(x) => setValue(i, { Choice: +x })} />
+          </div>
+        );
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
@@ -394,9 +518,7 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
           <Show
             when={options.length <= 4}
             fallback={
-              <select class="prm-select" aria-label={p.name} value={cur()} onChange={(e) => setValue(i, { Choice: +e.currentTarget.value })}>
-                <For each={options}>{(o, j) => <option value={j()}>{o}</option>}</For>
-              </select>
+              <ChoiceField label={p.name} options={choiceOptions} value={String(cur())} onChange={(x) => setValue(i, { Choice: +x })} />
             }
           >
             <div class="seg" role="radiogroup" aria-label={p.name}>
@@ -454,7 +576,10 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
   };
 
   return (
-    <>
+    <Show
+      when={props.limit === undefined}
+      fallback={<For each={nodeParams(ctx, props.limit ?? 10)}>{(i) => Param(def().params[i], i)}</For>}
+    >
       <For each={def().params}>
         {(p, i) => (
           <>
@@ -472,7 +597,7 @@ export default function ParamList(props: { ctx: ParamListCtx }) {
         )}
       </For>
       <For each={notesBefore(def().params.length)}>{(n) => <div class="prm-group">{n.text}</div>}</For>
-    </>
+    </Show>
   );
 }
 

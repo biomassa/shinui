@@ -20,7 +20,9 @@ html, body, #root {
   height: 100%;
   background: var(--base);
   color: var(--text);
-  font: 13px system-ui, sans-serif;
+  /* Inter, not system-ui: on this desktop system-ui maps to TeX Gyre Heros, which loses strokes at
+     small sizes in WebKitGTK (decided 2026-12-08). */
+  font: 13px Inter, "Noto Sans", sans-serif;
   overflow: hidden;
   user-select: none;
 }
@@ -375,8 +377,8 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .prm-note { font-size: 11px; color: var(--overlay0); }
 .seg { display: flex; background: var(--crust); border-radius: 7px; padding: 3px; gap: 2px; }
 .seg button {
-  flex: 1; height: 24px; border: 0; border-radius: 5px; background: none; color: var(--subtext0);
-  font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1; min-height: 24px; padding: 3px 4px; border: 0; border-radius: 5px; background: none; color: var(--subtext0);
+  font: inherit; font-size: 12px; cursor: pointer; white-space: normal; overflow-wrap: anywhere; line-height: 15px;
 }
 .seg button.on { background: var(--surface1); color: var(--text); }
 .seg button:disabled { color: var(--overlay0); cursor: default; }
@@ -495,3 +497,53 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .arc-tick { width: 12px; color: var(--sky); }
 .arc-menu-sep { height: 1px; background: var(--surface1); margin: 4px 2px; }
 .arc-off-band { fill: rgba(243, 139, 168, 0.08); }
+
+/* Bar fields: the app's number control (decided 2026-12-08). Text is laid out with flex and a
+   whole-pixel line height, not centred with a transform: WebKitGTK drops thin strokes of glyphs
+   that land on half pixels. */
+.bar-field {
+  position: relative; flex: 1; min-width: 0; min-height: 24px; border-radius: 4px; background: var(--crust);
+  cursor: ew-resize; overflow: hidden; font-size: 12px; display: flex; align-items: center; gap: 8px; padding: 4px 8px;
+}
+.bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--surface1); pointer-events: none; }
+.bar-name, .bar-value { position: relative; pointer-events: none; white-space: nowrap; line-height: 16px; }
+.bar-name { white-space: normal; }
+/* Nothing is cut (decided 2026-12-08): a name that doesn't fit beside its value wraps. */
+.bar-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--subtext1, #bac2de); }
+.bar-value { flex: none; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; color: var(--text); }
+.bar-input {
+  position: absolute; inset: 0; width: 100%; border: 0; border-radius: 4px; padding: 0 8px; background: var(--crust);
+  color: var(--text); font: inherit; outline: 1px solid var(--sky); text-align: right;
+}
+.bar-row { display: flex; align-items: center; gap: 6px; }
+.prm-oneline { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--subtext1, #bac2de); }
+/* A choice row: name and dropdown on one line when both fit, else the dropdown goes under the name. */
+.prm-oneline { flex-wrap: wrap; row-gap: 4px; }
+.prm-oneline > span { flex: 1 0 auto; max-width: 100%; overflow-wrap: anywhere; line-height: 18px; }
+.prm-oneline > .choice-field { flex: 0 1 auto; max-width: 100%; margin-left: auto; }
+
+
+/* shinui's own dropdown (decided 2026-12-08). */
+.choice-field {
+  display: flex; align-items: center; gap: 8px; min-height: 26px; min-width: 0; padding: 4px 8px; border: 1px solid var(--surface1);
+  border-radius: 6px; background: var(--surface0); color: var(--text); font: inherit; font-size: inherit; text-align: left; cursor: pointer;
+}
+.choice-field:hover:not(:disabled), .choice-field.open { border-color: var(--surface2); }
+.choice-field:focus-visible { outline: 1px solid var(--sky); }
+.choice-field:disabled { opacity: 0.5; cursor: default; }
+.choice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 16px; }
+.choice-caret { flex: none; color: var(--subtext0); font-size: 11px; }
+.prm > .choice-field { width: 100%; }
+.choice-list {
+  position: fixed; z-index: 10000; max-height: 300px; overflow-y: auto; padding: 4px; background: var(--mantle);
+  border: 1px solid var(--surface1); border-radius: 7px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 13px;
+}
+.choice-option { padding: 5px 8px; border-radius: 5px; line-height: 17px; overflow-wrap: anywhere; cursor: pointer; color: var(--text); }
+.choice-option.hi { background: var(--surface0); }
+.choice-option.on { color: var(--sky); }
+.choice-group { padding: 6px 8px 2px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtext0); }
+.choice-field.grow { flex: 1; }
+/* A setting driven by a curve (M3). */
+.env-bar { outline: 1px solid #f9e2af; outline-offset: -1px; cursor: pointer; }
+.env-bar-curve { position: absolute; left: 0; top: 3px; width: 100%; height: calc(100% - 6px); opacity: 0.75; pointer-events: none; }
+.prm-env { position: relative; }

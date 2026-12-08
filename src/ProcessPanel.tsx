@@ -15,6 +15,7 @@ import { newRow, type TableColumn, type TableSpec } from "./TableEditor";
 import type { LanesSpec } from "./LanesEditor";
 import { type Arc, type ArcsSpec } from "./ArcsEditor";
 import ParamList, { type Curve } from "./ParamList";
+import ChoiceField from "./ChoiceField";
 
 export type AutomationResult = { kind: "done"; points: [number, number][] } | { kind: "cancel" } | { kind: "remove" };
 import { BACKEND_LABEL, byKey, markUsed } from "./processes";
@@ -607,24 +608,17 @@ export default function ProcessPanel(props: {
                 </button>
               </div>
               <div class="panel-row">
-                <select
-                  class="prm-select"
-                  aria-label="Preset"
+                <ChoiceField
+                  class="grow"
+                  label="Preset"
+                  options={[
+                    { value: "default", label: "Preset: Default" },
+                    ...factory().map((f) => ({ value: `f:${f.option}`, label: f.name, group: "Factory" })),
+                    ...userList().map((u) => ({ value: `u:${u.name}`, label: u.name, group: "Yours" })),
+                  ]}
                   value={presetName() ?? "default"}
-                  onChange={(e) => choosePreset(e.currentTarget.value)}
-                >
-                  <option value="default">Preset: Default</option>
-                  <Show when={factory().length > 0}>
-                    <optgroup label="Factory">
-                      <For each={factory()}>{(f) => <option value={`f:${f.option}`}>{f.name}</option>}</For>
-                    </optgroup>
-                  </Show>
-                  <Show when={userList().length > 0}>
-                    <optgroup label="Yours">
-                      <For each={userList()}>{(u) => <option value={`u:${u.name}`}>{u.name}</option>}</For>
-                    </optgroup>
-                  </Show>
-                </select>
+                  onChange={choosePreset}
+                />
                 <button class="btn" onClick={() => setSaving(true)}>
                   Save
                 </button>
@@ -693,18 +687,14 @@ export default function ProcessPanel(props: {
               <div class="panel-sec">
                 <div class="prm-group">Analysis</div>
                 <div class="panel-row">
-                  <label class="prm-inline">
+                  <div class="prm-inline">
                     FFT size
-                    <select class="prm-select" value={pvoc().points} onChange={(e) => setPvoc({ ...pvoc(), points: +e.currentTarget.value })}>
-                      <For each={FFT_SIZES}>{(n) => <option value={n}>{n}</option>}</For>
-                    </select>
-                  </label>
-                  <label class="prm-inline">
+                    <ChoiceField label="FFT size" options={FFT_SIZES.map((n) => ({ value: String(n), label: String(n) }))} value={String(pvoc().points)} onChange={(x) => setPvoc({ ...pvoc(), points: +x })} />
+                  </div>
+                  <div class="prm-inline">
                     Overlap
-                    <select class="prm-select" value={pvoc().overlap} onChange={(e) => setPvoc({ ...pvoc(), overlap: +e.currentTarget.value })}>
-                      <For each={OVERLAPS}>{(n) => <option value={n}>{n}</option>}</For>
-                    </select>
-                  </label>
+                    <ChoiceField label="Overlap" options={OVERLAPS.map((n) => ({ value: String(n), label: String(n) }))} value={String(pvoc().overlap)} onChange={(x) => setPvoc({ ...pvoc(), overlap: +x })} />
+                  </div>
                 </div>
               </div>
             </Show>
@@ -712,10 +702,12 @@ export default function ProcessPanel(props: {
             <Show when={d().input === "dual_wav" || d().input === "dual_ana"}>
               <div class="panel-sec">
                 <div class="prm-group">Second input</div>
-                <select class="prm-select" aria-label="Second input" value={second() ?? ""} onChange={(e) => setSecond(e.currentTarget.value === "" ? null : +e.currentTarget.value)}>
-                  <option value="">Choose a file…</option>
-                  <For each={props.buffers}>{(b) => <option value={b.buffer}>{b.name}</option>}</For>
-                </select>
+                <ChoiceField
+                  label="Second input"
+                  options={[{ value: "", label: "Choose a file…" }, ...props.buffers.map((b) => ({ value: String(b.buffer), label: b.name }))]}
+                  value={second() === null ? "" : String(second())}
+                  onChange={(x) => setSecond(x === "" ? null : +x)}
+                />
               </div>
             </Show>
             <Show when={d().input === "variadic_wav"}>
