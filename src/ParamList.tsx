@@ -68,6 +68,9 @@ export interface EnvelopeHooks {
   edit: (i: number) => void;
   /** The setting's envelope inlet. */
   port: (i: number) => JSX.Element;
+  /** The node's own editor for a time-based setting (relative time lists, markers, time
+   * tables, curve-only settings), or null to use the usual one. */
+  custom?: (i: number) => JSX.Element | null;
 }
 
 /** Whether a setting can follow a curve: an automatable number with a range. */
@@ -154,6 +157,8 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   const notesBefore = (i: number) => def()?.param_notes.filter((n) => n.before === i) ?? [];
 
   const Param = (p: ParamDef, i: number) => {
+    const own = ctx.envelopes?.custom?.(i);
+    if (own) return own;
     // serde flattens the parameter's kind into it: { name, kind: "number", min, max, … }.
     const k = p as unknown as Record<string, unknown> & { kind: string };
     const v = () => values[i] as Record<string, unknown>;

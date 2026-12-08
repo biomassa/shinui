@@ -283,3 +283,30 @@ pub fn write_patch_file(path: String, contents: String) -> Result<(), String> {
         e.to_string()
     })
 }
+
+/// A process's starting values for a node (M3 slice 3): times are fractions of the node's input
+/// (the engine's seeding with a 1-second length), and the time-based kinds — time lists,
+/// `focus freeze` markers, tables with a time column — come wrapped as relative times, which the
+/// engine projects onto the real input at run time. Curve-only settings stay breakpoints over
+/// 0–1; the window turns them into curves of their own.
+#[tauri::command]
+pub fn node_form(key: String, state: tauri::State<'_, AppState>) -> Option<crate::ProcessForm> {
+    use shinui_core::model::cdp::def::{ParamKind, ParamValue};
+    let def = state.engine.catalog().process(&key)?.clone();
+    let (def, values) = shinui_core::engine::forms::form_for(&def, None, None);
+    let values = def
+        .params
+        .iter()
+        .zip(values)
+        .map(|(p, v)| {
+            let relative = |value: ParamValue, column| ParamValue::RelativeTimes { value: Box::new(value), column };
+            match (&p.kind, v) {
+                (ParamKind::Number { .. }, v @ ParamValue::List(_)) if p.required_list && p.list_is_time_sequence => relative(v, None),
+                (ParamKind::MarkerTimeList { .. }, v @ ParamValue::MarkerTimeList(_)) => relative(v, None),
+                (ParamKind::Table { time_column: Some(c), .. }, v @ ParamValue::Table(_)) => relative(v, Some(*c)),
+                (_, v) => v,
+            }
+        })
+        .collect();
+    Some(crate::ProcessForm { def, values })
+}

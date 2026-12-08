@@ -770,7 +770,8 @@ pub fn run() {
             patch::result_bytes,
             patch::result_peaks,
             patch::read_patch_file,
-            patch::write_patch_file
+            patch::write_patch_file,
+            patch::node_form
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

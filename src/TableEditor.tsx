@@ -14,6 +14,8 @@ export interface TableColumn {
   scale: string;
   integer?: boolean;
   must_be_distinct?: boolean;
+  /** Shown after each value, e.g. "%" for a node's time column (decided 2026-12-08). */
+  suffix?: string;
 }
 
 export interface TableSpec {
@@ -86,7 +88,7 @@ export function TableGrid(props: {
               <tr classList={{ on: props.selected === i }} onClick={() => props.onSelect?.(i)}>
                 <Index each={row()}>
                   {(x, j) => (
-                    <td>
+                    <td classList={{ "has-suffix": !!props.columns[j].suffix }}>
                       <input
                         type="number"
                         value={x()}
@@ -97,6 +99,9 @@ export function TableGrid(props: {
                           if (!isNaN(n)) set(i, j, n);
                         }}
                       />
+                      <Show when={props.columns[j].suffix}>
+                        <span class="cell-suffix">{props.columns[j].suffix}</span>
+                      </Show>
                     </td>
                   )}
                 </Index>

@@ -192,12 +192,29 @@ fn interp(points: &[(f64, f64)], t: f64) -> f64 {
     last_v
 }
 
-/// Replaces every `EnvelopeRef` with breakpoints projected onto `duration` seconds.
+/// Times given as fractions of the input, in seconds of `duration`.
+fn project_times(value: &ParamValue, column: Option<usize>, duration: f64) -> ParamValue {
+    match value {
+        ParamValue::List(times) => ParamValue::List(times.iter().map(|t| t * duration).collect()),
+        ParamValue::MarkerTimeList(marks) => ParamValue::MarkerTimeList(marks.iter().map(|&(m, t)| (m, t * duration)).collect()),
+        ParamValue::Table(rows) => ParamValue::Table(
+            rows.iter()
+                .map(|row| row.iter().enumerate().map(|(c, &x)| if Some(c) == column { x * duration } else { x }).collect())
+                .collect(),
+        ),
+        ParamValue::Breakpoints(points) => ParamValue::Breakpoints(points.iter().map(|&(t, v)| (t * duration, v)).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Replaces every `EnvelopeRef` with breakpoints projected onto `duration` seconds, and every
+/// `RelativeTimes` with its times in seconds of `duration`.
 pub fn resolve_values(values: &[ParamValue], bank: &EnvelopeBank, duration: f64) -> Result<Vec<ParamValue>, NodeError> {
     values
         .iter()
         .map(|v| match v {
             ParamValue::EnvelopeRef(r) => bank.resolve(r, duration).map(ParamValue::Breakpoints).map_err(NodeError::Envelope),
+            ParamValue::RelativeTimes { value, column } => Ok(project_times(value, *column, duration)),
             ParamValue::FormantBufferRef => Err(NodeError::Unsupported("formant buffers in graphs".into())),
             other => Ok(other.clone()),
         })
@@ -548,6 +565,24 @@ mod tests {
         assert_eq!(out[1], ParamValue::Number(3.0));
     }
 
+
+    #[test]
+    fn relative_times_are_projected_onto_the_input() {
+        let rel = |value, column| ParamValue::RelativeTimes { value: Box::new(value), column };
+        let out = resolve_values(
+            &[
+                rel(ParamValue::List(vec![0.0, 0.25, 1.0]), None),
+                rel(ParamValue::MarkerTimeList(vec![('a', 0.5), (' ', 0.75)]), None),
+                rel(ParamValue::Table(vec![vec![0.5, 9.0], vec![1.0, 3.0]]), Some(0)),
+            ],
+            &EnvelopeBank::default(),
+            4.0,
+        )
+        .unwrap();
+        assert_eq!(out[0], ParamValue::List(vec![0.0, 1.0, 4.0]));
+        assert_eq!(out[1], ParamValue::MarkerTimeList(vec![('a', 2.0), (' ', 3.0)]));
+        assert_eq!(out[2], ParamValue::Table(vec![vec![2.0, 9.0], vec![4.0, 3.0]]));
+    }
     #[test]
     fn only_praat_tasks_take_the_shared_lane() {
         let exec = RealExecutor {

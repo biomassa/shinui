@@ -638,6 +638,14 @@ fn plan_param(
         ParamValue::EnvelopeRef(reference) => {
             unreachable!("unresolved envelope reference {:?} reached plan_param", reference.name)
         }
+        // Normally projected by the engine first; if not, the planned input's length serves.
+        ParamValue::RelativeTimes { .. } => {
+            let projected = crate::engine::exec::resolve_values(std::slice::from_ref(value), &Default::default(), duration_secs)
+                .ok()
+                .and_then(|mut v| v.pop())
+                .unwrap_or_else(|| value.clone());
+            plan_param(param, &projected, duration_secs, pvoc, sample_rate, brk_files, brk_index)
+        }
         ParamValue::Breakpoints(points) => {
             let super::def::ParamKind::Number { scale, .. } = &param.kind else {
                 unreachable!("Breakpoints value paired with non-Number ParamKind")

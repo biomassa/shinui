@@ -2,7 +2,7 @@
 // Output nodes on a canvas, after the approved mockup (Patcher.dc.html) and the choices of
 // 2026-12-08 (PLAN.md, M3). The engine checks the patch after every edit (`graph_check`) and
 // renders it on Render, or the node being listened at, automatically.
-import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { createStore, produce, reconcile, unwrap } from "solid-js/store";
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -14,6 +14,10 @@ import type { BufferInfo, EngineEvent, ParamValue, ProcessDef, ProcessSummary } 
 import { allProcesses, BACKEND_LABEL, loadProcesses, search } from "../processes";
 import ParamList, { nodeParams, visibleParams } from "../ParamList";
 import CurveEditor from "./CurveEditor";
+import MarkerLane from "./MarkerLane";
+import { EnvBar } from "../BarField";
+import { TableGrid, type TableColumn } from "../TableEditor";
+import { invoke } from "@tauri-apps/api/core";
 import ChoiceField from "../ChoiceField";
 import MenuBar from "../MenuBar";
 import { matches, type Command, type MenuDef } from "../commands";
@@ -55,6 +59,7 @@ const SHOWN = 10;
 const PORT_Y0 = 18;
 const PORT_DY = 22;
 const UNTITLED = "Untitled patch";
+const nodeForm = (key: string) => invoke<{ def: ProcessDef; values: ParamValue[] } | null>("node_form", { key });
 const FOLDER_KEY = "shinui.patchFolder";
 const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
 const OVERLAPS = [1, 2, 3, 4];
@@ -62,7 +67,7 @@ const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab
 const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1" };
 
 /** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
-type CurveTarget = { module: number } | { own: [number, number] };
+type CurveTarget = { module: number } | { own: [number, number] } | { bp: [number, number] };
 type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope";
 type DragItem = { utility: Utility } | { key: string };
 
@@ -365,6 +370,7 @@ export default function NodeWindow() {
   async function addNode(item: DragItem, x: number, y: number): Promise<number> {
     const id = nextId(patch);
     let kind: Kind;
+    const ownCurves: { name: string; points: [number, number][] }[] = [];
     if ("utility" in item) {
       const firstInput = patch.nodes.find((n) => n.kind.type === "input");
       const buf = firstInput?.kind.type === "input" && firstInput.kind.source.type !== "unassigned" ? firstInput.kind.source.buffer : startBuffer;
@@ -379,14 +385,23 @@ export default function NodeWindow() {
                 ? { type: "envelope", points: [[0, 0], [1, 1]] }
                 : { type: "resynthesise" };
     } else {
-      const inp = patch.nodes.find((n) => n.kind.type === "input" && n.kind.source.type !== "unassigned");
-      const seedBuf = inp?.kind.type === "input" && inp.kind.source.type !== "unassigned" ? inp.kind.source.buffer : null;
-      const form = item.key === MIXER_KEY ? null : await api.processForm(item.key, seedBuf);
+      // Starting values with times as fractions of the input (slice 3); curve-only settings
+      // become curves of their own over 0–100 %.
+      const form = item.key === MIXER_KEY ? null : await nodeForm(item.key);
       const d = form?.def ?? (await loadDef(item.key, item.key === MIXER_KEY ? 2 : null));
       const values = form?.values ?? d?.params.map(defaultValue) ?? [];
+      d?.params.forEach((p, i) => {
+        const k = p as unknown as { kind: string; min: number; max: number; required_envelope?: boolean; curve_axis?: string };
+        const bp = (values[i] as { Breakpoints?: [number, number][] }).Breakpoints;
+        if (k.kind !== "number" || !k.required_envelope || k.curve_axis === "own" || !bp || !isFinite(k.min) || !isFinite(k.max)) return;
+        const span = k.max - k.min || 1;
+        ownCurves.push({ name: ownName(id, i), points: bp.map(([t, v]) => [t, Math.min(1, Math.max(0, (v - k.min) / span))] as [number, number]) });
+        values[i] = { EnvelopeRef: { name: ownName(id, i), min: k.min, max: k.max, invert: false } };
+      });
       kind = { type: "process", key: item.key, values, inlets: item.key === MIXER_KEY ? 2 : null };
     }
     remember();
+    if (ownCurves.length) setPatch("envelopes", "envelopes", (cs) => [...cs, ...ownCurves]);
     setPatch("nodes", (ns) => [...ns, { id, kind, bypass: false, pos: [Math.round(x - NODE_W / 2), Math.round(y - 20)] }]);
     setSelected(new Set([id]));
     setSelectedEdge(null);
@@ -484,6 +499,25 @@ export default function NodeWindow() {
     const c = curveEdit();
     if (c && "own" in c.what && c.what.own[0] === id && c.what.own[1] === i) setCurveEdit(null);
   }
+  /** A curve-only setting with its own time (a pattern, an event): its breakpoints seen as 0–1
+   * both ways (time over its own length, value over the setting's range). */
+  function bpCurve(id: number, i: number): [number, number][] | null {
+    const n = node(id);
+    if (n?.kind.type !== "process") return null;
+    const bp = (n.kind.values[i] as { Breakpoints?: [number, number][] }).Breakpoints;
+    if (!bp?.length) return null;
+    const [lo, hi] = rangeOf(id, i);
+    const len = bp[bp.length - 1][0] || 1;
+    return bp.map(([t, v]) => [t / len, Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1)))]);
+  }
+  function setBpCurve(id: number, i: number, pts: [number, number][]) {
+    const n = node(id);
+    if (n?.kind.type !== "process") return;
+    const bp = (n.kind.values[i] as { Breakpoints?: [number, number][] }).Breakpoints ?? [];
+    const len = bp[bp.length - 1]?.[0] || 1;
+    const [lo, hi] = rangeOf(id, i);
+    setKind(id, (k) => k.type === "process" && (k.values[i] = { Breakpoints: pts.map(([t, v]) => [+(t * len).toFixed(5), +(lo + v * (hi - lo)).toPrecision(6)]) }), true);
+  }
   const bankCurve = (name: string): [number, number][] | null => {
     const m = /^env(\d+)$/.exec(name);
     if (m) {
@@ -493,6 +527,7 @@ export default function NodeWindow() {
     return patch.envelopes.envelopes.find((c) => c.name === name)?.points ?? null;
   };
   function setCurve(what: CurveTarget, pts: [number, number][]) {
+    if ("bp" in what) return setBpCurve(what.bp[0], what.bp[1], pts);
     if ("module" in what) setKind(what.module, (k) => k.type === "envelope" && (k.points = pts), true);
     else {
       remember(true);
@@ -509,6 +544,7 @@ export default function NodeWindow() {
   }
   /** The waveform behind a curve: the input of the node it drives. */
   function curvePeaks(what: CurveTarget): number[] | undefined {
+    if ("bp" in what) return undefined;
     const target = "module" in what ? patch.edges.find((e) => e.from === what.module && e.param !== undefined)?.to : what.own[0];
     if (target === undefined) return undefined;
     const src = patch.edges.find((e) => e.to === target && e.param === undefined && e.inlet === 0)?.from;
@@ -967,6 +1003,7 @@ export default function NodeWindow() {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (finder()) setFinder(null);
+        else if (timeEdit()) setTimeEdit(null);
         else if (curveEdit()) setCurveEdit(null);
         else if (editAll()) setEditAll(null);
         else if (!typingIn(e)) {
@@ -1167,6 +1204,121 @@ export default function NodeWindow() {
 
   // ---- inspector pieces -----------------------------------------------------------------------
 
+  // ---- time-based settings (slice 3): times are fractions of the node's input ------------------
+
+  type Rel = { RelativeTimes: { value: { List?: number[]; MarkerTimeList?: [string, number][]; Table?: number[][] }; column: number | null } };
+  const [timeEdit, setTimeEdit] = createSignal<{ id: number; param: number; x: number; y: number } | null>(null);
+  /** The waveform behind a setting's editor: the node's input, once rendered. */
+  function inputPeaks(id: number): number[] | undefined {
+    const src = patch.edges.find((e) => e.to === id && e.param === undefined && e.inlet === 0)?.from;
+    const sn = src !== undefined ? node(src) : undefined;
+    const key = sn ? thumbKey(sn) : null;
+    return key ? peaksFor[key] : undefined;
+  }
+  const envOf = (id: number, i: number) => {
+    const n = node(id);
+    return n?.kind.type === "process" ? ((n.kind.values[i] as { EnvelopeRef?: EnvRef })?.EnvelopeRef ?? null) : null;
+  };
+  const relOf = (id: number, i: number) => {
+    const n = node(id);
+    return n?.kind.type === "process" ? ((n.kind.values[i] as Rel)?.RelativeTimes ?? null) : null;
+  };
+  const marksOf = (r: Rel["RelativeTimes"]): [string | null, number][] =>
+    r.value.MarkerTimeList ? r.value.MarkerTimeList.map(([l, t]) => [l, t] as [string, number]) : (r.value.List ?? []).map((t) => [null, t] as [null, number]);
+  function setMarks(id: number, i: number, marks: [string | null, number][]) {
+    const r = relOf(id, i);
+    if (!r) return;
+    const value = r.value.MarkerTimeList ? { MarkerTimeList: marks.map(([l, t]) => [l ?? " ", t]) } : { List: marks.map(([, t]) => t) };
+    setKind(id, (k) => k.type === "process" && (k.values[i] = { RelativeTimes: { value, column: r.column } } as ParamValue), true);
+  }
+  function openTimes(id: number, i: number) {
+    const r = canvas.getBoundingClientRect();
+    setTimeEdit({ id, param: i, x: Math.max(8, r.width / 2 - 300), y: 60 });
+  }
+  /** The node's editor for a time-based setting, or null for the usual one. */
+  function timeEditor(id: number, i: number, inPanel: boolean): JSX.Element | null {
+    const n = node(id);
+    if (n?.kind.type !== "process") return null;
+    const d = procDef(n);
+    const p = d?.params[i] as unknown as { name: string; description: string; kind: string; min: number; max: number; required_envelope?: boolean; integer?: boolean; markers?: string[]; columns?: TableColumn[] } | undefined;
+    if (!p) return null;
+    const v = n.kind.values[i] as Rel & { EnvelopeRef?: EnvRef };
+    // Curve-only settings: their own curve, shown like an automated one.
+    if (p.required_envelope && v.EnvelopeRef) {
+      return (
+        <div class="prm prm-env" title={p.description}>
+          <div class="bar-row">
+            <EnvBar
+              name={p.name}
+              value={envOf(id, i) ?? v.EnvelopeRef}
+              curve={bankCurve((envOf(id, i) ?? v.EnvelopeRef).name) ?? []}
+              bounds={[p.min, p.max]}
+              integer={!!p.integer}
+              onChange={(r) => setKind(id, (k) => k.type === "process" && (k.values[i] = { EnvelopeRef: r }), true)}
+              onOpen={() => openCurve({ own: [id, i] })}
+            />
+          </div>
+        </div>
+      );
+    }
+    // Curve-only with its own time: edited in place, the larger editor on request.
+    if (p.required_envelope && (v as { Breakpoints?: unknown }).Breakpoints) {
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+            <Show when={!inPanel}>
+              <button class="nw-edit-all" aria-label="Open larger editor" title="Open larger editor" onMouseDown={(e) => e.stopPropagation()} onClick={() => openCurve({ bp: [id, i] })}>
+                <Maximize2 size={12} />
+              </button>
+            </Show>
+          </div>
+          <CurveEditor width={inPanel ? 300 : 240} height={60} color="#89dceb" points={bpCurve(id, i) ?? []} onChange={(pts) => setBpCurve(id, i, pts)} />
+        </div>
+      );
+    }
+    const r = v.RelativeTimes;
+    if (!r) return null;
+    if (r.value.Table) {
+      // A table's time column in % of the input.
+      const tc = r.column;
+      const columns = (p.columns ?? []).map((c, j) => (j === tc ? { ...c, suffix: "%", min: 0, max: 100 } : c));
+      const rows = () => ((relOf(id, i)?.value.Table ?? []) as number[][]).map((row) => row.map((x, j) => (j === tc ? +(x * 100).toFixed(3) : x)));
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <TableGrid
+            name={p.name}
+            columns={columns}
+            rows={rows()}
+            timeColumn={null}
+            fixedRows={false}
+            onChange={(rs) =>
+              setKind(id, (k) => k.type === "process" && (k.values[i] = { RelativeTimes: { value: { Table: rs.map((row) => row.map((x, j) => (j === tc ? x / 100 : x))) }, column: tc } } as ParamValue), true)
+            }
+          />
+        </div>
+      );
+    }
+    // A time list or markers: a lane over 0–100 % of the input.
+    const letters = p.kind === "marker_time_list" ? (p.markers ?? []) : [];
+    return (
+      <div class="prm" title={p.description}>
+        <div class="prm-label">
+          <span>{p.name}</span>
+          <Show when={!inPanel}>
+            <button class="nw-edit-all" aria-label="Open larger editor" title="Open larger editor" onMouseDown={(e) => e.stopPropagation()} onClick={() => openTimes(id, i)}>
+              <Maximize2 size={12} />
+            </button>
+          </Show>
+        </div>
+        <MarkerLane width={inPanel ? 300 : 240} height={34} marks={marksOf(relOf(id, i) ?? r)} letters={letters} peaks={inputPeaks(id)} onChange={(m) => setMarks(id, i, m)} />
+      </div>
+    );
+  }
+
   const ctxFor = (n: PNode, inPanel = false) => {
     const k = () => node(n.id)?.kind as Extract<Kind, { type: "process" }> | undefined;
     const d = () => defs[defKey(k()?.key ?? "", k()?.inlets)];
@@ -1195,6 +1347,7 @@ export default function NodeWindow() {
         automate: (i: number) => automateOwn(n.id, i),
         unautomate: (i: number) => unautomateOwn(n.id, i),
         edit: (i: number) => openCurve({ own: [n.id, i] }),
+        custom: (i: number) => timeEditor(n.id, i, inPanel),
         // The inlet sits on the row in the node; the Edit all panel shows none.
         port: (i: number) =>
           inPanel ? null : (
@@ -1690,15 +1843,50 @@ export default function NodeWindow() {
           </div>
           </div>
 
+          <Show when={timeEdit()}>
+            {(t) => {
+              const r = () => relOf(t().id, t().param);
+              const heading = () => {
+                const n = node(t().id);
+                const d = n && procDef(n);
+                return `${n ? title(n) : ""} · ${d?.params[t().param]?.name ?? ""}`;
+              };
+              const letters = () => {
+                const n = node(t().id);
+                const p = n && (procDef(n)?.params[t().param] as unknown as { kind: string; markers?: string[] } | undefined);
+                return p?.kind === "marker_time_list" ? (p.markers ?? []) : [];
+              };
+              return (
+                <Show when={r()}>
+                  <div class="nw-editall nw-curve-panel" style={{ left: `${t().x}px`, top: `${t().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                    <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, timeEdit, setTimeEdit)}>
+                      <span>{heading()}</span>
+                      <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setTimeEdit(null)}>
+                        ×
+                      </button>
+                    </div>
+                    <div class="nw-editall-body">
+                      <MarkerLane width={600} height={120} marks={marksOf(r()!)} letters={letters()} peaks={inputPeaks(t().id)} onChange={(m) => setMarks(t().id, t().param, m)} />
+                    </div>
+                  </div>
+                </Show>
+              );
+            }}
+          </Show>
+
           <Show when={curveEdit()}>
             {(c) => {
-              const pts = () => ("module" in c().what ? bankCurve(envName((c().what as { module: number }).module)) : bankCurve(ownName(...(c().what as { own: [number, number] }).own))) ?? [];
+              const pts = () => {
+                const w = c().what;
+                return ("module" in w ? bankCurve(envName(w.module)) : "bp" in w ? bpCurve(w.bp[0], w.bp[1]) : bankCurve(ownName(...w.own))) ?? [];
+              };
               const heading = () => {
                 const w = c().what;
                 if ("module" in w) return "Envelope";
-                const n = node(w.own[0]);
+                const [id, i] = "bp" in w ? w.bp : w.own;
+                const n = node(id);
                 const d = n && procDef(n);
-                return `${n ? title(n) : ""} · ${d?.params[w.own[1]]?.name ?? ""}`;
+                return `${n ? title(n) : ""} · ${d?.params[i]?.name ?? ""}`;
               };
               return (
                 <Show when={pts().length}>
@@ -1710,7 +1898,7 @@ export default function NodeWindow() {
                       </button>
                     </div>
                     <div class="nw-editall-body">
-                      <CurveEditor width={600} height={240} points={pts()} peaks={curvePeaks(c().what)} onChange={(p) => setCurve(c().what, p)} />
+                      <CurveEditor width={600} height={240} points={pts()} peaks={"bp" in c().what ? undefined : curvePeaks(c().what)} onChange={(p) => setCurve(c().what, p)} />
                     </div>
                   </div>
                 </Show>

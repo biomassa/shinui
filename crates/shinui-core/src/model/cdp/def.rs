@@ -349,6 +349,12 @@ pub enum ParamValue {
     /// `crystal rotate`'s two-section VDAT datafile — see `ParamKind::CrystalVdat` and
     /// `CrystalVdat`'s own doc comments for the shape and why it isn't two separate params.
     CrystalVdat(CrystalVdat),
+    /// Times given as fractions (0–1) of the node's input rather than seconds — a node-window
+    /// (M3) value: a patch doesn't know how long its input will be, so a time list, `focus
+    /// freeze` markers or a table's time column are stored relative and projected onto the input
+    /// the node actually gets at run time (`engine::exec::resolve_values`), the way a bank curve
+    /// is. `column` is the time column for a `Table`; ignored otherwise. Never reaches a runner.
+    RelativeTimes { value: Box<ParamValue>, column: Option<usize> },
     /// No value: the script computes this one itself, from its input, at run time. Only valid
     /// for a param with [`ParamDef::praat_auto_seed`] set, and only ever reaches Praat as the
     /// assignment `<variable> = <seed>` in the rewritten pause block — the same expression

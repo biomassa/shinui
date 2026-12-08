@@ -571,6 +571,19 @@ its name when both don't fit; segmented buttons wrap their text.
       driven node's input waveform behind; saved in patch files (module points, cable `param`,
       own curves in the bank, EnvelopeRef with the value to return to). Only CDP marks settings
       automatable (622); Praat and Airwindows have none, so their nodes have no envelope inlets.
+- [x] Time-based settings in nodes, slice 3 (2026-12-08; checked on Xvfb with Stutter, Tap Delay,
+      Fractal Distort): engine `ParamValue::RelativeTimes { value, column }` (times as fractions of
+      the node's input, projected at run time like bank curves; `plan_param` projects it too if
+      it ever gets there); `node_form` gives starting values with times as fractions (time lists,
+      `focus freeze` markers, tables with a time column come wrapped). In nodes: time lists and
+      markers as a lane over 0–100 % with the input's waveform behind (click adds, drag moves,
+      double-click removes, a click on a marker cycles a → b → none) plus a larger editor; a
+      table's time column keeps its header and shows "%" after each value (user's choice); curve-only settings over the input's time become
+      curves of their own (shown like automated settings, editor on click); curve-only settings
+      with their own time are edited in place (their own length kept) plus the larger editor.
+      Not yet: Praat drawn curves and UPIC arcs in nodes; settings whose range scales with the
+      input's length (`range_scales_with_input_duration`) still start at 1 s; nodes from before
+      slice 3 keep their seconds and the old display.
 - [x] Patch file format (save/load), slice 2 (2026-12-08): `*.shinui-patch` (JSON, `format`,
       `version` 1, nodes/edges/envelopes/view; Inputs by file path, a result with no file saved
       without a source plus the warning "Input <n> uses a result that isn't saved as a file; it's
