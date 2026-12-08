@@ -314,3 +314,58 @@ pub fn node_form(key: String, state: tauri::State<'_, AppState>) -> Option<crate
         .collect();
     Some(crate::ProcessForm { def, values })
 }
+
+/// One tui-wave chain for the import list (slice 4).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChainEntry {
+    name: String,
+    steps: usize,
+    /// "user": ~/.config/tui-wave/cdp_chains; "vector": the Vector Chain presets shipped in docs/.
+    group: &'static str,
+    path: String,
+}
+
+fn tui_wave_chains_dir() -> std::path::PathBuf {
+    let config = std::env::var("XDG_CONFIG_HOME").map(std::path::PathBuf::from).unwrap_or_else(|_| {
+        std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config")
+    });
+    config.join("tui-wave").join("cdp_chains")
+}
+
+/// The Vector Chain presets (repository `docs/`; packaging will bundle them as a resource).
+fn vector_chains_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/vector-chain-presets")
+}
+
+fn chains_in(dir: &std::path::Path, group: &'static str) -> Vec<ChainEntry> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
+    let mut out: Vec<ChainEntry> = entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("toml"))
+        .filter_map(|p| {
+            let text = std::fs::read_to_string(&p).ok()?;
+            let chain = shinui_core::model::cdp::chain_preset::chain_from_toml(&text).ok()?;
+            Some(ChainEntry { name: chain.name, steps: chain.steps.len(), group, path: p.display().to_string() })
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
+}
+
+#[tauri::command]
+pub fn list_tui_chains() -> Vec<ChainEntry> {
+    let mut all = chains_in(&tui_wave_chains_dir(), "user");
+    all.extend(chains_in(&vector_chains_dir(), "vector"));
+    all
+}
+
+/// A tui-wave chain as a patch (see `engine::import`).
+#[tauri::command]
+pub fn import_tui_chain(path: String, state: tauri::State<'_, AppState>) -> Result<(String, Patch), String> {
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let chain = shinui_core::model::cdp::chain_preset::chain_from_toml(&text)?;
+    let patch = shinui_core::engine::import::chain_to_patch(&chain, state.engine.catalog());
+    Ok((chain.name, patch))
+}

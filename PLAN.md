@@ -608,7 +608,24 @@ its name when both don't fit; segmented buttons wrap their text.
       editor lists files opened that way. Dialogs start in the last folder used (first time: the
       first Input file's folder, else home). Errors: "Can't open patch" / "Can't save patch",
       "<file> isn't a shinui patch.", "<file> was saved by a newer shinui.". Checked on Xvfb.
-- [ ] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes)
+- [x] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes),
+      slice 4 (2026-12-08): `engine::import::chain_to_patch` follows tui-wave's run rules (one
+      Analyse/Resynthesise per run of adjacent ana→ana steps, cut where a From branch reads a
+      member; a pair for a lone spectral step, an Analyse per input of a dual_ana step; FFT
+      1024 × 3; two-input = arriving signal + branches[0]; variadic = arriving + branches;
+      Mixer/Crossfade = branches only; Tap/Buffer/From sources; generators take no input; output
+      from the chain, new buffer when forced). Tests: the 13 shipped Vector Chains import as valid
+      graphs; the user's 17 tui-wave chains too (checked once). Window: File ▸ Import tui-wave
+      chain…, chain list panel, Envelope modules for bank curves, main Input on the active file,
+      patch named after the chain until saved. Checked on Xvfb (test-saved imported and rendered).
+      Decided 2026-12-08 (user): File ▸ Import tui-wave chain… opens a floating panel "Import
+      tui-wave chain" with sections "Your chains" (~/.config/tui-wave/cdp_chains) and "Vector Chain
+      presets" (docs/vector-chain-presets), rows = name + "N steps", a click imports (replacing
+      the patch, with the unsaved prompt), Esc or × closes. Shared bank curves become Envelope
+      modules cabled into every setting that used them (ranges kept). The main Input takes the
+      active file's selection; inputs of branches that used a picked file start unassigned.
+      Layout: left to right, each branch on its own row below its step. The imported patch is
+      named after the chain until saved (Save suggests "<chain>.shinui-patch").
 - [ ] Node window UI (second Tauri window): canvas, browser, inspector, listen-at-node,
       bypass, re-roll, cache status
 - [ ] Hands-on review with the user → iterate on the interface (the user may want tidier

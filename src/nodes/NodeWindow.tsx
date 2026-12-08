@@ -82,7 +82,9 @@ export default function NodeWindow() {
   // The patch's file (slice 2): its path, and its contents as last saved or opened.
   const [path, setPath] = createSignal<string | null>(stash?.path ?? null);
   const [saved, setSaved] = createSignal<string | null>(stash?.saved ?? null);
-  const name = () => (path() ? baseName(path()!) : UNTITLED);
+  /** An imported chain's name, until the patch is saved under a name of its own. */
+  const [chainName, setChainName] = createSignal<string | null>(stash?.chainName ?? null);
+  const name = () => (path() ? baseName(path()!) : (chainName() ?? UNTITLED));
   const label = () => `Patch: ${name()}`;
   /** Unsaved changes; a never-saved patch with nodes counts as changed. */
   const dirty = () => (saved() === null ? patch.nodes.length > 0 : JSON.stringify(patch) !== saved());
@@ -152,12 +154,12 @@ export default function NodeWindow() {
     on(
       () => JSON.stringify(patch),
       () => {
-        saveStash({ patch: unwrap(patch), view: view(), path: path(), saved: saved() });
+        saveStash({ patch: unwrap(patch), view: view(), path: path(), saved: saved(), chainName: chainName() });
         recheck();
       },
     ),
   );
-  createEffect(on([view, path, saved], () => saveStash({ patch: unwrap(patch), view: view(), path: path(), saved: saved() }), { defer: true }));
+  createEffect(on([view, path, saved, chainName], () => saveStash({ patch: unwrap(patch), view: view(), path: path(), saved: saved(), chainName: chainName() }), { defer: true }));
   createEffect(() => void getCurrentWindow().setTitle(`Nodes — ${name()}`));
 
   // Edits make a node's last failure stale.
@@ -984,6 +986,7 @@ export default function NodeWindow() {
       setFinder(null);
       setPatch(reconcile(p));
       setPath(file);
+      setChainName(null);
       // A fresh starter counts as unchanged until it's edited; an opened file as saved.
       setSaved(JSON.stringify(p));
       setSelected(new Set<number>());
@@ -1033,6 +1036,58 @@ export default function NodeWindow() {
     replacePatch(resolveInputs(parsed.nodes, parsed.edges, parsed.envelopes, buffers()), chosen, parsed.view);
   }
 
+  // ---- tui-wave chains (slice 4) ------------------------------------------------------------------
+
+  type ChainEntry = { name: string; steps: number; group: "user" | "vector"; path: string };
+  const [importList, setImportList] = createSignal<{ entries: ChainEntry[]; x: number; y: number } | null>(null);
+  async function showImport() {
+    const entries = await invoke<ChainEntry[]>("list_tui_chains");
+    const r = canvas.getBoundingClientRect();
+    setImportList({ entries, x: Math.max(8, r.width / 2 - 200), y: 40 });
+  }
+  async function importChain(entry: ChainEntry) {
+    if (!(await settleUnsaved())) return;
+    setImportList(null);
+    let chainTitle: string;
+    let p: Patch;
+    try {
+      [chainTitle, p] = await invoke<[string, Patch]>("import_tui_chain", { path: entry.path });
+    } catch (e) {
+      await dialog(`${entry.name}: ${e}`, { title: "Can't open patch", kind: "error" });
+      return;
+    }
+    // The main Input takes the active file's selection (decided 2026-12-08).
+    const open = buffers();
+    const buf = open.find((b) => b.buffer === startBuffer)?.buffer ?? open[0]?.buffer ?? null;
+    const main = p.nodes.find((n) => n.id === 1 && n.kind.type === "input");
+    if (main && buf !== null) main.kind = { type: "input", source: { type: "selection", buffer: buf } };
+    // Each shared bank curve becomes an Envelope module cabled into every setting using it.
+    let next = nextId(p);
+    const modules = new Map<string, number>();
+    const used = (name: string) => p.envelopes.envelopes.find((c) => c.name === name);
+    for (const n of [...p.nodes]) {
+      if (n.kind.type !== "process") continue;
+      n.kind.values.forEach((v, i) => {
+        const r = (v as { EnvelopeRef?: EnvRef }).EnvelopeRef;
+        const curve = r && used(r.name);
+        if (!r || !curve) return;
+        let m = modules.get(r.name);
+        if (m === undefined) {
+          m = next++;
+          modules.set(r.name, m);
+          p.nodes.push({ id: m, kind: { type: "envelope", points: curve.points.map(([t, y]) => [t, y] as [number, number]) }, bypass: false, pos: [n.pos[0] - 300, n.pos[1] - 300] });
+        }
+        (n.kind as { values: ParamValue[] }).values[i] = { EnvelopeRef: { ...r, name: envName(m) } };
+        p.edges.push({ from: m, to: n.id, inlet: 0, param: i });
+      });
+    }
+    p.envelopes = { envelopes: p.envelopes.envelopes.filter((c) => !modules.has(c.name)) };
+    replacePatch(p, null, { x: 0, y: modules.size ? 300 : 0, zoom: 1 });
+    // Named after the chain until saved; counts as unsaved.
+    setChainName(chainTitle);
+    setSaved(null);
+  }
+
   // ---- menus and keys ---------------------------------------------------------------------------
 
   const typingIn = (e: Event) => {
@@ -1042,6 +1097,7 @@ export default function NodeWindow() {
   const commands: Record<string, Command> = {
     newPatch: { label: "New patch", keys: ["Ctrl+N"], run: () => void newPatch() },
     openPatch: { label: "Open patch…", keys: ["Ctrl+O"], run: () => void openPatch() },
+    importChain: { label: "Import tui-wave chain…", run: () => void showImport() },
     save: { label: "Save", keys: ["Ctrl+S"], run: () => void save() },
     saveAs: { label: "Save as…", keys: ["Ctrl+Shift+S"], run: () => void saveAs() },
     closeWindow: { label: "Close window", keys: ["Ctrl+W"], run: () => void getCurrentWindow().close() },
@@ -1058,14 +1114,15 @@ export default function NodeWindow() {
     },
   };
   const menus: MenuDef[] = [
-    { label: "File", mnemonic: "f", items: [{ command: "newPatch" }, { command: "openPatch" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { separator: true }, { command: "closeWindow" }] },
+    { label: "File", mnemonic: "f", items: [{ command: "newPatch" }, { command: "openPatch" }, { command: "importChain" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { separator: true }, { command: "closeWindow" }] },
     { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "remove" }, { command: "selectAll" }] },
   ];
 
   onMount(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (convert()) setConvert(null);
+        if (importList()) setImportList(null);
+        else if (convert()) setConvert(null);
         else if (finder()) setFinder(null);
         else if (timeEdit()) setTimeEdit(null);
         else if (curveEdit()) setCurveEdit(null);
@@ -2229,6 +2286,36 @@ export default function NodeWindow() {
               Envelope
             </span>
           </div>
+
+          <Show when={importList()}>
+            {(l) => (
+              <div class="nw-editall nw-import" style={{ left: `${l().x}px`, top: `${l().y}px`, "--top": `${l().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, importList, setImportList)}>
+                  <span>Import tui-wave chain</span>
+                  <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setImportList(null)}>
+                    ×
+                  </button>
+                </div>
+                <div class="nw-editall-body">
+                  <For each={[["user", "Your chains"], ["vector", "Vector Chain presets"]] as const}>
+                    {([group, heading]) => (
+                      <Show when={l().entries.some((e) => e.group === group)}>
+                        <div class="prm-group">{heading}</div>
+                        <For each={l().entries.filter((e) => e.group === group)}>
+                          {(e) => (
+                            <button class="nw-item nw-chain" onClick={() => void importChain(e)}>
+                              <span>{e.name}</span>
+                              <span class="nw-badge">{e.steps === 1 ? "1 step" : `${e.steps} steps`}</span>
+                            </button>
+                          )}
+                        </For>
+                      </Show>
+                    )}
+                  </For>
+                </div>
+              </div>
+            )}
+          </Show>
 
           <Show when={convert()}>
             {(c) => (

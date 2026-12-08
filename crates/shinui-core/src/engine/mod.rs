@@ -11,6 +11,7 @@ pub mod exec;
 pub mod forms;
 pub mod pitch;
 pub mod graph;
+pub mod import;
 pub mod messages;
 pub mod patch;
 pub mod pool;

@@ -194,3 +194,7 @@
 /* UPIC's arcs editor in a floating panel (slice 3). */
 .nw-arcs-panel { width: auto; overflow: hidden; }
 .nw-arcs-box { position: relative; width: 880px; height: 480px; }
+/* The tui-wave chain list (slice 4). */
+.nw-import { width: 380px; }
+.nw-chain { cursor: pointer; align-items: baseline; }
+.nw-chain > span:first-child { overflow-wrap: anywhere; }

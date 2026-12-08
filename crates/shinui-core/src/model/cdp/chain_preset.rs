@@ -101,7 +101,7 @@ pub(crate) fn translated_vector_chains() -> Option<Vec<CdpChain>> {
 /// malformed chain file is skipped (not counted, not panicking), every other valid chain
 /// still loads — the same "one bad entry doesn't take the rest down with it" philosophy as
 /// `preset.rs::load_presets_in`, just applied across files instead of within one.
-fn list_chains_in(dir: &Path) -> Vec<CdpChain> {
+pub fn list_chains_in(dir: &Path) -> Vec<CdpChain> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut chains: Vec<CdpChain> = entries
         .filter_map(|e| e.ok())
@@ -507,4 +507,12 @@ mod tests {
         let loaded = list_chains_in(&dir.0);
         assert_eq!(loaded.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["Alpha", "Zebra"]);
     }
+}
+
+/// Reads one chain file's text (a tui-wave chain, for the node window's importer), with the
+/// pre-branches `side_chain` shape folded in as `list_chains_in` does.
+pub fn chain_from_toml(text: &str) -> Result<CdpChain, String> {
+    let mut chain: CdpChain = toml::from_str(text).map_err(|e| e.to_string())?;
+    chain.migrate_legacy();
+    Ok(chain)
 }

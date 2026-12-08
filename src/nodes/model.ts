@@ -223,6 +223,8 @@ export interface Stash {
   /** The patch's file, and its contents as last saved or opened (to tell unsaved changes). */
   path?: string | null;
   saved?: string | null;
+  /** An imported tui-wave chain's name, until saved. */
+  chainName?: string | null;
 }
 
 export function loadStash(): Stash | null {
