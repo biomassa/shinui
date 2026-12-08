@@ -62,6 +62,7 @@ export interface ProcessSummary {
   group: string | null;
   shortDescription: string;
   input: string;
+  output: string;
   newBuffer: boolean;
   combiner: boolean;
 }

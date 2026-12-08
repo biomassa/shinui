@@ -1,0 +1,1892 @@
+// The node window (M3, slice 1): a patch of Input, process, Mixer, Analyse/Resynthesise and
+// Output nodes on a canvas, after the approved mockup (Patcher.dc.html) and the choices of
+// 2026-12-08 (PLAN.md, M3). The engine checks the patch after every edit (`graph_check`) and
+// renders it on Render, or the node being listened at, automatically.
+import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show } from "solid-js";
+import { createStore, produce, reconcile, unwrap } from "solid-js/store";
+import { emitTo } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { message as dialog, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { homeDir } from "@tauri-apps/api/path";
+import { Headphones, Maximize2, Play, Search, Square } from "lucide-solid";
+import * as api from "../api";
+import type { BufferInfo, EngineEvent, ParamValue, ProcessDef, ProcessSummary } from "../api";
+import { allProcesses, BACKEND_LABEL, loadProcesses, search } from "../processes";
+import ParamList, { nodeParams, visibleParams } from "../ParamList";
+import CurveEditor from "./CurveEditor";
+import ChoiceField from "../ChoiceField";
+import MenuBar from "../MenuBar";
+import { matches, type Command, type MenuDef } from "../commands";
+import { baseName, folderOf, parseFile, PATCH_EXT, readPatchFile, resolveInputs, toFile, writePatchFile } from "./file";
+import {
+  cacheUsage,
+  clearCache,
+  defaultValue,
+  forgetResult,
+  graphCheck,
+  loadStash,
+  message,
+  MIXER_KEY,
+  nextId,
+  nodeProcessDef,
+  renderPatch,
+  resultBytes,
+  resultPeaks,
+  saveStash,
+  starter,
+  toWire,
+  type Check,
+  type EnvRef,
+  envName,
+  ownName,
+  type Kind,
+  type NodeCheck,
+  type Patch,
+  type PEdge,
+  type PNode,
+  type PortType,
+  type Problem,
+} from "./model";
+import "./nodes.css";
+
+const NODE_W = 260;
+/** Settings shown inside a node; the rest are under "Edit all" (decided 2026-12-08). */
+const SHOWN = 10;
+const PORT_Y0 = 18;
+const PORT_DY = 22;
+const UNTITLED = "Untitled patch";
+const FOLDER_KEY = "shinui.patchFolder";
+const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
+const OVERLAPS = [1, 2, 3, 4];
+const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab387", audioSet: "#89dceb", envelope: "#f9e2af" };
+const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1" };
+
+/** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
+type CurveTarget = { module: number } | { own: [number, number] };
+type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope";
+type DragItem = { utility: Utility } | { key: string };
+
+export default function NodeWindow() {
+  const params = new URLSearchParams(location.search);
+  const startBuffer = params.get("buffer") !== null ? Number(params.get("buffer")) : null;
+  const stash = loadStash();
+  const [patch, setPatch] = createStore<Patch>(stash?.patch ?? starter(startBuffer));
+  // A stashed zoom near 100 % comes back as exactly 100 %: text is sharpest there.
+  const [view, setView] = createSignal(((v) => ({ ...v, zoom: Math.abs(v.zoom - 1) < 0.06 ? 1 : v.zoom }))(stash?.view ?? { x: 0, y: 0, zoom: 1 }));
+  // The patch's file (slice 2): its path, and its contents as last saved or opened.
+  const [path, setPath] = createSignal<string | null>(stash?.path ?? null);
+  const [saved, setSaved] = createSignal<string | null>(stash?.saved ?? null);
+  const name = () => (path() ? baseName(path()!) : UNTITLED);
+  const label = () => `Patch: ${name()}`;
+  /** Unsaved changes; a never-saved patch with nodes counts as changed. */
+  const dirty = () => (saved() === null ? patch.nodes.length > 0 : JSON.stringify(patch) !== saved());
+  const [selected, setSelected] = createSignal<Set<number>>(new Set());
+  const [selectedEdge, setSelectedEdge] = createSignal<number | null>(null);
+  const [check, setCheck] = createSignal<Check>({ nodes: [], problems: [], warnings: [] });
+  const [buffers, setBuffers] = createSignal<BufferInfo[]>([]);
+  const [defs, setDefs] = createStore<Record<string, ProcessDef>>({});
+  const [progress, setProgress] = createStore<Record<number, number | null>>({});
+  const [failures, setFailures] = createStore<Record<number, string>>({});
+  const [listening, setListening] = createSignal<number | null>(null);
+  const [note, setNote] = createSignal<string | null>(null);
+  const [cache, setCache] = createSignal<[number, number]>([0, 0]);
+  const [finder, setFinder] = createSignal<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const [hoverProblem, setHoverProblem] = createSignal<string | null>(null);
+  /** Our jobs: id → the nodes it renders and whether it's a preview. */
+  const jobs = new Map<number, { targets: number[]; preview: boolean }>();
+  const [running, setRunning] = createSignal(0);
+  let playingKey: string | null = null;
+
+  const node = (id: number) => patch.nodes.find((n) => n.id === id);
+  const nodeCheck = (id: number): NodeCheck | undefined => check().nodes.find((n) => n.id === id);
+  const summary = (key: string) => allProcesses().find((p) => p.key === key);
+  const defKey = (key: string, inlets: number | null | undefined) => (key === MIXER_KEY ? `${key}#${inlets ?? 2}` : key);
+
+  // ---- undo ---------------------------------------------------------------------------------
+
+  const undoStack: string[] = [];
+  const redoStack: string[] = [];
+  let lastPush = 0;
+  /** Records the patch before an edit. `coalesce`: edits within half a second count as one. */
+  function remember(coalesce = false) {
+    const now = Date.now();
+    if (coalesce && now - lastPush < 500) {
+      lastPush = now;
+      return;
+    }
+    lastPush = now;
+    undoStack.push(JSON.stringify(unwrap(patch)));
+    if (undoStack.length > 200) undoStack.shift();
+    redoStack.length = 0;
+  }
+  function step(back: boolean) {
+    const from = back ? undoStack : redoStack;
+    const to = back ? redoStack : undoStack;
+    const s = from.pop();
+    if (!s) return;
+    to.push(JSON.stringify(unwrap(patch)));
+    setPatch(reconcile(JSON.parse(s) as Patch));
+    setSelected(new Set<number>());
+    setSelectedEdge(null);
+  }
+
+  // ---- checking and the stash ---------------------------------------------------------------
+
+  let checkTimer: number | undefined;
+  let checkSeq = 0;
+  function recheck(delay = 150) {
+    clearTimeout(checkTimer);
+    checkTimer = window.setTimeout(async () => {
+      const seq = ++checkSeq;
+      const c = await graphCheck(toWire(unwrap(patch)));
+      if (seq === checkSeq) setCheck(c);
+    }, delay);
+  }
+  createEffect(
+    on(
+      () => JSON.stringify(patch),
+      () => {
+        saveStash({ patch: unwrap(patch), view: view(), path: path(), saved: saved() });
+        recheck();
+      },
+    ),
+  );
+  createEffect(on([view, path, saved], () => saveStash({ patch: unwrap(patch), view: view(), path: path(), saved: saved() }), { defer: true }));
+  createEffect(() => void getCurrentWindow().setTitle(`Nodes — ${name()}`));
+
+  // Edits make a node's last failure stale.
+  createEffect(on(() => JSON.stringify(patch), () => setFailures(reconcile({})), { defer: true }));
+
+  // ---- mixer inlets: always one free one (decided 2026-12-08) --------------------------------
+
+  createEffect(
+    on(
+      () => JSON.stringify(patch.edges) + patch.nodes.length,
+      () => {
+        for (const n of patch.nodes) {
+          if (n.kind.type !== "process" || n.kind.key !== MIXER_KEY) continue;
+          const used = patch.edges.filter((e) => e.to === n.id && e.param === undefined).reduce((m, e) => Math.max(m, e.inlet + 1), 0);
+          const want = Math.max(2, used + 1);
+          if ((n.kind.inlets ?? 2) !== want) void setMixerInlets(n.id, want);
+        }
+      },
+    ),
+  );
+  async function setMixerInlets(id: number, inlets: number) {
+    const d = await loadDef(MIXER_KEY, inlets);
+    if (!d) return;
+    setPatch(
+      produce((p) => {
+        const n = p.nodes.find((x) => x.id === id);
+        if (!n || n.kind.type !== "process") return;
+        n.kind.inlets = inlets;
+        const vals = n.kind.values.slice(0, d.params.length);
+        for (let i = vals.length; i < d.params.length; i++) vals.push(defaultValue(d.params[i]));
+        n.kind.values = vals;
+      }),
+    );
+  }
+
+  async function loadDef(key: string, inlets: number | null | undefined): Promise<ProcessDef | null> {
+    const k = defKey(key, inlets);
+    if (defs[k]) return defs[k];
+    const d = await nodeProcessDef(key, key === MIXER_KEY ? (inlets ?? 2) : null);
+    if (d) setDefs(k, d);
+    return d;
+  }
+  // Every process node's definition, for its inspector and card.
+  createEffect(() => {
+    for (const n of patch.nodes) if (n.kind.type === "process") void loadDef(n.kind.key, n.kind.inlets);
+  });
+
+  // ---- engine events ------------------------------------------------------------------------
+
+  async function refreshBuffers() {
+    setBuffers(await api.listBuffers());
+  }
+
+  // The node pressed last is drawn on top. Kept apart from the patch: stacking is a view matter.
+  const [stack, setStack] = createSignal<number[]>([]);
+  const raise = (id: number) => setStack((s) => [...s.filter((x) => x !== id), id]);
+  const zOf = (id: number) => stack().indexOf(id) + 1;
+
+  /** A stashed patch can name files from an earlier run (file ids don't survive a restart):
+   * those Inputs switch to the file active in the editor, else the first open one. */
+  function retargetStaleInputs() {
+    const open = buffers();
+    if (!open.length) return;
+    const target = open.find((b) => b.buffer === startBuffer)?.buffer ?? open[0].buffer;
+    const stale = patch.nodes.filter((n) => n.kind.type === "input" && (n.kind.source.type === "unassigned" || !open.some((b) => b.buffer === (n.kind as { source: { buffer: number } }).source.buffer)));
+    if (!stale.length) return;
+    setPatch(
+      produce((p) => {
+        for (const n of p.nodes)
+          if (n.kind.type === "input" && stale.some((x) => x.id === n.id)) n.kind.source = { type: n.kind.source.type === "whole" ? "whole" : "selection", buffer: target };
+      }),
+    );
+  }
+  async function refreshCache() {
+    setCache(await cacheUsage());
+  }
+
+  function onEvent(ev: EngineEvent) {
+    switch (ev.kind) {
+      case "bufferOpened":
+      case "bufferChanged":
+        void refreshBuffers();
+        recheck(50);
+        break;
+      case "nodeStarted":
+        if (jobs.has(ev.job)) setProgress(ev.node, 0);
+        break;
+      case "nodeProgress":
+        if (jobs.has(ev.job)) setProgress(ev.node, ev.fraction);
+        break;
+      case "nodeDone":
+        if (jobs.has(ev.job)) setProgress(produce((p) => delete p[ev.node]));
+        break;
+      case "jobFinished": {
+        const j = jobs.get(ev.job);
+        if (!j) break;
+        finish(ev.job);
+        if (j.preview) {
+          const d = ev.delivered.find((x) => x.kind === "preview") as { key: string | null } | undefined;
+          if (d?.key && listening() !== null && j.targets.includes(listening()!)) void playKey(d.key);
+        }
+        break;
+      }
+      case "jobFailed":
+        if (!jobs.has(ev.job)) break;
+        finish(ev.job);
+        if (!ev.cancelled) setFailures(ev.node, ev.reason);
+        break;
+      case "jobCancelled":
+        if (jobs.has(ev.job)) finish(ev.job);
+        break;
+      case "jobRefused":
+        if (jobs.has(ev.job)) {
+          finish(ev.job);
+          setNote(ev.reason);
+        }
+        break;
+    }
+  }
+  function finish(job: number) {
+    const j = jobs.get(job);
+    jobs.delete(job);
+    setRunning(jobs.size);
+    // Nodes report their own end; anything left over goes once nothing of ours runs.
+    if (j && jobs.size === 0) setProgress(reconcile({}));
+    recheck(30);
+    void refreshCache();
+  }
+
+  onMount(() => {
+    void Promise.all([loadProcesses(), refreshBuffers(), refreshCache()]).then(() => {
+      retargetStaleInputs();
+      recheck(0);
+    });
+    // Listeners are registered here, before any await, so their cleanups belong to this window.
+    let un: (() => void) | undefined;
+    let gone = false;
+    void api.onEngineEvent(onEvent).then((u) => (gone ? u() : (un = u)));
+    const focus = () => void refreshBuffers();
+    window.addEventListener("focus", focus);
+    onCleanup(() => {
+      gone = true;
+      un?.();
+      window.removeEventListener("focus", focus);
+    });
+  });
+
+  // ---- rendering ----------------------------------------------------------------------------
+
+  function inputName(): string {
+    const inp = patch.nodes.find((n) => n.kind.type === "input" && n.kind.source.type !== "unassigned");
+    const b = inp && inp.kind.type === "input" && inp.kind.source.type !== "unassigned" ? buffers().find((x) => x.buffer === (inp.kind as { source: { buffer: number } }).source.buffer) : null;
+    return b ? b.name.replace(/\.[^.]+$/, "") : name();
+  }
+
+  async function render(targets: number[], preview: boolean) {
+    setNote(null);
+    try {
+      const job = await renderPatch({ patch: toWire(unwrap(patch)), targets, preview, jobLabel: label(), undoLabel: label(), resultName: `${inputName()} – patch` });
+      jobs.set(job, { targets, preview });
+      setRunning(jobs.size);
+      void emitTo("main", "patch-job", { job, label: label(), preview });
+    } catch (e) {
+      const refused = e as { problems?: Problem[] };
+      setNote(refused.problems?.length ? refused.problems.map(message).join(" ") : String(e));
+    }
+  }
+  const outputs = () => patch.nodes.filter((n) => n.kind.type === "output");
+  function renderAll() {
+    const t = outputs().map((n) => n.id);
+    if (!t.length) return setNote(message({ code: "nothingToRender" } as Problem));
+    void render(t, false);
+  }
+  function stopAll() {
+    for (const job of jobs.keys()) void api.cancelJob(job);
+  }
+
+  // ---- listening ------------------------------------------------------------------------------
+
+  async function playKey(key: string) {
+    if (playingKey === key) return;
+    playingKey = key;
+    await api.playResult(key, null);
+  }
+  function toggleListen(id: number) {
+    if (listening() === id) {
+      setListening(null);
+      playingKey = null;
+      void api.stopResult();
+    } else setListening(id);
+  }
+  // The listened node renders by itself when it needs to, and plays once it's ready.
+  createEffect(() => {
+    const id = listening();
+    if (id === null) return;
+    const c = nodeCheck(id);
+    if (!c) return;
+    if (c.cached) void playKey(c.cached);
+    else if (c.ready && ![...jobs.values()].some((j) => j.preview && j.targets.includes(id))) void render([id], true);
+  });
+  createEffect(() => {
+    const id = listening();
+    if (id !== null && !node(id)) {
+      setListening(null);
+      void api.stopResult();
+    }
+  });
+
+  // ---- editing --------------------------------------------------------------------------------
+
+  async function addNode(item: DragItem, x: number, y: number): Promise<number> {
+    const id = nextId(patch);
+    let kind: Kind;
+    if ("utility" in item) {
+      const firstInput = patch.nodes.find((n) => n.kind.type === "input");
+      const buf = firstInput?.kind.type === "input" && firstInput.kind.source.type !== "unassigned" ? firstInput.kind.source.buffer : startBuffer;
+      kind =
+        item.utility === "input"
+          ? { type: "input", source: buf === null ? { type: "unassigned" } : { type: "selection", buffer: buf } }
+          : item.utility === "output"
+            ? { type: "output", dest: { type: "new_buffer" } }
+            : item.utility === "analyse"
+              ? { type: "analyse", points: 1024, overlap: 3 }
+              : item.utility === "envelope"
+                ? { type: "envelope", points: [[0, 0], [1, 1]] }
+                : { type: "resynthesise" };
+    } else {
+      const inp = patch.nodes.find((n) => n.kind.type === "input" && n.kind.source.type !== "unassigned");
+      const seedBuf = inp?.kind.type === "input" && inp.kind.source.type !== "unassigned" ? inp.kind.source.buffer : null;
+      const form = item.key === MIXER_KEY ? null : await api.processForm(item.key, seedBuf);
+      const d = form?.def ?? (await loadDef(item.key, item.key === MIXER_KEY ? 2 : null));
+      const values = form?.values ?? d?.params.map(defaultValue) ?? [];
+      kind = { type: "process", key: item.key, values, inlets: item.key === MIXER_KEY ? 2 : null };
+    }
+    remember();
+    setPatch("nodes", (ns) => [...ns, { id, kind, bypass: false, pos: [Math.round(x - NODE_W / 2), Math.round(y - 20)] }]);
+    setSelected(new Set([id]));
+    setSelectedEdge(null);
+    return id;
+  }
+
+  function connect(from: number, to: number, inlet: number) {
+    if (from === to) return;
+    if (patch.edges.some((e) => e.from === from && e.to === to && e.inlet === inlet)) return;
+    remember();
+    // A cable into a taken inlet replaces the one there (decided 2026-12-08).
+    setPatch("edges", (es) => [...es.filter((e) => !(e.to === to && e.inlet === inlet && e.param === undefined)), { from, to, inlet }]);
+  }
+
+  function removeSelection() {
+    const nodes = selected();
+    const edge = selectedEdge();
+    if (!nodes.size && edge === null) return;
+    remember();
+    batch(() => {
+      setPatch(
+        produce((p) => {
+          const gone = p.edges.filter((e, j) => j === edge || nodes.has(e.from) || nodes.has(e.to));
+          for (const e of gone) if (e.param !== undefined && !nodes.has(e.to)) releaseSetting(p, e.to, e.param);
+          p.nodes = p.nodes.filter((n) => !nodes.has(n.id));
+          p.edges = p.edges.filter((e) => !gone.includes(e));
+          // Curves of settings automated inside removed nodes go with them.
+          p.envelopes.envelopes = p.envelopes.envelopes.filter((c) => !/^own(\d+)_/.test(c.name) || !nodes.has(Number(/^own(\d+)_/.exec(c.name)![1])));
+        }),
+      );
+      setSelected(new Set<number>());
+      setSelectedEdge(null);
+    });
+  }
+
+  // ---- envelopes ------------------------------------------------------------------------------
+
+  /** A setting's full range (automatable settings have one). */
+  const rangeOf = (id: number, i: number): [number, number] => {
+    const n = node(id);
+    const d = n?.kind.type === "process" ? defs[defKey(n.kind.key, n.kind.inlets)] : undefined;
+    const p = d?.params[i] as unknown as { min: number; max: number } | undefined;
+    return [p?.min ?? 0, p?.max ?? 1];
+  };
+  const numberOf = (v: ParamValue | undefined, fallback: number) => ((v as { Number?: number })?.Number ?? fallback);
+  /** Back to a plain number when a curve stops driving a setting (inside a store update). */
+  function releaseSetting(p: Patch, id: number, i: number) {
+    const n = p.nodes.find((x) => x.id === id);
+    if (!n || n.kind.type !== "process") return;
+    const r = (n.kind.values[i] as { EnvelopeRef?: EnvRef })?.EnvelopeRef;
+    if (!r) return;
+    const d = defs[defKey(n.kind.key, n.kind.inlets)];
+    const dflt = d ? numberOf(defaultValue(d.params[i]), 0) : 0;
+    n.kind.values[i] = { Number: r.restore ?? dflt };
+    p.envelopes.envelopes = p.envelopes.envelopes.filter((c) => c.name !== ownName(id, i));
+  }
+  /** Cables an Envelope module into a setting, replacing what drove it. */
+  function connectEnvelope(from: number, to: number, param: number) {
+    if (node(from)?.kind.type !== "envelope" || node(to)?.kind.type !== "process") return;
+    remember();
+    const [lo, hi] = rangeOf(to, param);
+    setPatch(
+      produce((p) => {
+        releaseSetting(p, to, param);
+        p.edges = p.edges.filter((e) => !(e.to === to && e.param === param));
+        const n = p.nodes.find((x) => x.id === to);
+        if (n?.kind.type !== "process") return;
+        const restore = numberOf(n.kind.values[param], lo);
+        n.kind.values[param] = { EnvelopeRef: { name: envName(from), min: lo, max: hi, invert: false, restore } };
+        p.edges.push({ from, to, inlet: 0, param });
+      }),
+    );
+  }
+  /** ∿ inside a node: a curve of the setting's own, starting flat at its value. */
+  function automateOwn(id: number, i: number) {
+    const n = node(id);
+    if (n?.kind.type !== "process") return;
+    const [lo, hi] = rangeOf(id, i);
+    const x = numberOf(n.kind.values[i], lo);
+    const y = Math.min(1, Math.max(0, (x - lo) / (hi - lo || 1)));
+    remember();
+    setPatch(
+      produce((p) => {
+        const m = p.nodes.find((q) => q.id === id);
+        if (m?.kind.type !== "process") return;
+        p.envelopes.envelopes = [...p.envelopes.envelopes.filter((c) => c.name !== ownName(id, i)), { name: ownName(id, i), points: [[0, y], [1, y]] }];
+        m.kind.values[i] = { EnvelopeRef: { name: ownName(id, i), min: lo, max: hi, invert: false, restore: x } };
+      }),
+    );
+    openCurve({ own: [id, i] });
+  }
+  function unautomateOwn(id: number, i: number) {
+    remember();
+    setPatch(produce((p) => releaseSetting(p, id, i)));
+    const c = curveEdit();
+    if (c && "own" in c.what && c.what.own[0] === id && c.what.own[1] === i) setCurveEdit(null);
+  }
+  const bankCurve = (name: string): [number, number][] | null => {
+    const m = /^env(\d+)$/.exec(name);
+    if (m) {
+      const n = node(Number(m[1]));
+      return n?.kind.type === "envelope" ? n.kind.points : null;
+    }
+    return patch.envelopes.envelopes.find((c) => c.name === name)?.points ?? null;
+  };
+  function setCurve(what: CurveTarget, pts: [number, number][]) {
+    if ("module" in what) setKind(what.module, (k) => k.type === "envelope" && (k.points = pts), true);
+    else {
+      remember(true);
+      const name = ownName(what.own[0], what.own[1]);
+      setPatch("envelopes", "envelopes", (cs) => cs.map((c) => (c.name === name ? { ...c, points: pts } : c)));
+    }
+  }
+
+  // The larger curve editor: a floating panel like Edit all.
+  const [curveEdit, setCurveEdit] = createSignal<{ what: CurveTarget; x: number; y: number } | null>(null);
+  function openCurve(what: CurveTarget) {
+    const r = canvas.getBoundingClientRect();
+    setCurveEdit({ what, x: Math.max(8, r.width / 2 - 300), y: 60 });
+  }
+  /** The waveform behind a curve: the input of the node it drives. */
+  function curvePeaks(what: CurveTarget): number[] | undefined {
+    const target = "module" in what ? patch.edges.find((e) => e.from === what.module && e.param !== undefined)?.to : what.own[0];
+    if (target === undefined) return undefined;
+    const src = patch.edges.find((e) => e.to === target && e.param === undefined && e.inlet === 0)?.from;
+    const sn = src !== undefined ? node(src) : undefined;
+    const key = sn ? thumbKey(sn) : null;
+    return key ? peaksFor[key] : undefined;
+  }
+
+  function setKind(id: number, update: (k: Kind) => void, coalesce = false) {
+    remember(coalesce);
+    setPatch(
+      produce((p) => {
+        const n = p.nodes.find((x) => x.id === id);
+        if (n) update(n.kind);
+      }),
+    );
+  }
+
+  // ---- canvas geometry ----------------------------------------------------------------------
+
+  let canvas!: HTMLDivElement;
+  const toCanvas = (cx: number, cy: number): [number, number] => {
+    const r = canvas.getBoundingClientRect();
+    const v = view();
+    return [(cx - r.left - v.x) / v.zoom, (cy - r.top - v.y) / v.zoom];
+  };
+
+  function inletTypes(n: PNode): PortType[] {
+    // A Mixer shows one more inlet than the engine sees (its free one).
+    if (n.kind.type === "process" && n.kind.key === MIXER_KEY) return Array(n.kind.inlets ?? 2).fill("audio");
+    const c = nodeCheck(n.id);
+    if (c && c.inlets.length) return c.inlets;
+    switch (n.kind.type) {
+      case "input":
+      case "envelope":
+        return [];
+      case "output":
+      case "analyse":
+        return ["audio"];
+      case "resynthesise":
+        return ["spectral"];
+      case "process": {
+        if (n.kind.key === MIXER_KEY) return Array(n.kind.inlets ?? 2).fill("audio");
+        const s = summary(n.kind.key);
+        const input = s?.input ?? "wav";
+        if (input === "none" || input === "photo") return [];
+        if (input.startsWith("dual")) return input.endsWith("ana") ? ["spectral", "spectral"] : ["audio", "audio"];
+        if (input === "ana") return ["spectral"];
+        return ["audio"];
+      }
+    }
+  }
+  const outletType = (n: PNode): PortType | null => {
+    if (n.kind.type === "output") return null;
+    if (n.kind.type === "envelope") return "envelope";
+    return nodeCheck(n.id)?.outlet ?? (n.kind.type === "analyse" ? "spectral" : "audio");
+  };
+  const outPos = (n: PNode): [number, number] => [n.pos[0] + NODE_W, n.pos[1] + PORT_Y0];
+  const inPos = (n: PNode, i: number): [number, number] => [n.pos[0], n.pos[1] + PORT_Y0 + PORT_DY * i];
+  const cablePath = (a: [number, number], b: [number, number]) => {
+    const dx = Math.max(40, Math.abs(b[0] - a[0]) / 2);
+    return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`;
+  };
+  const bezierAt = (a: [number, number], b: [number, number], t: number): [number, number] => {
+    const dx = Math.max(40, Math.abs(b[0] - a[0]) / 2);
+    const p = [a, [a[0] + dx, a[1]], [b[0] - dx, b[1]], b] as [number, number][];
+    const u = 1 - t;
+    return [0, 1].map((k) => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]) as [number, number];
+  };
+  // Envelope inlets sit on setting rows, so their places are measured after layout.
+  const [layoutTick, setLayoutTick] = createSignal(0);
+  createEffect(on([() => JSON.stringify(patch), view, check, () => Object.keys(defs).length], () => requestAnimationFrame(() => setLayoutTick((t) => t + 1))));
+  const envPortPos = (to: number, param: number): [number, number] | null => {
+    layoutTick();
+    const el = canvas?.querySelector(`[data-env-node="${to}"][data-env-param="${param}"]`);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return toCanvas(r.left + r.width / 2, r.top + r.height / 2);
+  };
+  const edgeEnds = (e: PEdge): [[number, number], [number, number]] | null => {
+    const a = node(e.from);
+    const b = node(e.to);
+    if (!a || !b) return null;
+    if (e.param !== undefined) {
+      const end = envPortPos(e.to, e.param);
+      return end ? [outPos(a), end] : null;
+    }
+    return [outPos(a), inPos(b, e.inlet)];
+  };
+  /** The cable passing within `r` canvas pixels of (x, y), for dropping a node onto it. */
+  function cableAt(x: number, y: number, r = 12): number {
+    let best = -1;
+    let bestD = r;
+    patch.edges.forEach((e, i) => {
+      const ends = edgeEnds(e);
+      if (!ends) return;
+      for (let t = 0; t <= 1; t += 0.02) {
+        const [px, py] = bezierAt(ends[0], ends[1], t);
+        const d = Math.hypot(px - x, py - y);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+    });
+    return best;
+  }
+
+  // ---- canvas interaction ---------------------------------------------------------------------
+
+  const [wire, setWire] = createSignal<{ from: number; x: number; y: number } | null>(null);
+  const [box, setBox] = createSignal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+
+  function onCanvasDown(e: MouseEvent) {
+    if (e.button !== 0 && e.button !== 1) return;
+    setFinder(null);
+    if (e.button === 0 && e.shiftKey) {
+      const [x, y] = toCanvas(e.clientX, e.clientY);
+      setBox({ x0: x, y0: y, x1: x, y1: y });
+      const move = (ev: MouseEvent) => {
+        const [mx, my] = toCanvas(ev.clientX, ev.clientY);
+        setBox((b) => b && { ...b, x1: mx, y1: my });
+      };
+      const up = () => {
+        const b = box();
+        if (b) {
+          const [lx, hx, ly, hy] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1), Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)];
+          setSelected(new Set(patch.nodes.filter((n) => n.pos[0] + NODE_W > lx && n.pos[0] < hx && n.pos[1] + 40 > ly && n.pos[1] < hy).map((n) => n.id)));
+          setSelectedEdge(null);
+        }
+        setBox(null);
+        window.removeEventListener("mousemove", move);
+        window.removeEventListener("mouseup", up);
+      };
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+      return;
+    }
+    // Dragging empty canvas pans; a click without a drag clears the selection.
+    const start = { cx: e.clientX, cy: e.clientY, v: view() };
+    let moved = false;
+    const move = (ev: MouseEvent) => {
+      const dx = ev.clientX - start.cx;
+      const dy = ev.clientY - start.cy;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      setView({ ...start.v, x: start.v.x + dx, y: start.v.y + dy });
+    };
+    const up = () => {
+      if (!moved) {
+        setSelected(new Set<number>());
+        setSelectedEdge(null);
+      }
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  function onWheel(e: WheelEvent) {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const v = view();
+    let zoom = Math.min(2, Math.max(0.3, v.zoom * Math.exp(-e.deltaY * 0.0015)));
+    // Snap to 100 % on the way through, where text is sharpest.
+    if (Math.abs(zoom - 1) < 0.06 && Math.abs(v.zoom - 1) > 1e-6) zoom = 1;
+    const px = e.clientX - r.left;
+    const py = e.clientY - r.top;
+    setView({ zoom, x: px - ((px - v.x) * zoom) / v.zoom, y: py - ((py - v.y) * zoom) / v.zoom });
+  }
+
+  function onNodeDown(e: MouseEvent, id: number) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    raise(id);
+    setFinder(null);
+    setSelectedEdge(null);
+    let sel = selected();
+    if (e.shiftKey) {
+      sel = new Set(sel);
+      if (sel.has(id)) sel.delete(id);
+      else sel.add(id);
+      setSelected(sel);
+      return;
+    }
+    if (!sel.has(id)) {
+      sel = new Set([id]);
+      setSelected(sel);
+    }
+    const [sx, sy] = toCanvas(e.clientX, e.clientY);
+    const origin = new Map(patch.nodes.filter((n) => sel.has(n.id)).map((n) => [n.id, [...n.pos] as [number, number]]));
+    let moved = false;
+    const move = (ev: MouseEvent) => {
+      const [mx, my] = toCanvas(ev.clientX, ev.clientY);
+      if (!moved) {
+        if (Math.hypot(mx - sx, my - sy) < 3) return;
+        moved = true;
+        remember();
+      }
+      setPatch(
+        produce((p) => {
+          for (const n of p.nodes) {
+            const o = origin.get(n.id);
+            if (o) n.pos = [Math.round(o[0] + mx - sx), Math.round(o[1] + my - sy)];
+          }
+        }),
+      );
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  /** The inlet under the pointer when a cable is dropped. Looked up by position: WebKitGTK can
+   * report the element the press started on as the mouse-up's target. */
+  const inletAt = (ev: MouseEvent) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-inlet]") as HTMLElement | null;
+  const envPortAt = (ev: MouseEvent) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-env-param]") as HTMLElement | null;
+
+  /** Picks up the envelope cable at a setting's inlet: dropped on another one it moves, else it goes. */
+  function grabEnvPort(e: MouseEvent, to: number, param: number) {
+    const edge = patch.edges.find((x) => x.to === to && x.param === param);
+    if (!edge) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const from = edge.from;
+    remember();
+    setPatch(
+      produce((p) => {
+        releaseSetting(p, to, param);
+        p.edges = p.edges.filter((x) => !(x.to === to && x.param === param));
+      }),
+    );
+    const [x, y] = toCanvas(e.clientX, e.clientY);
+    setWire({ from, x, y });
+    const move = (ev: MouseEvent) => {
+      const [mx, my] = toCanvas(ev.clientX, ev.clientY);
+      setWire({ from, x: mx, y: my });
+    };
+    const up = (ev: MouseEvent) => {
+      setWire(null);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      const ep = envPortAt(ev);
+      if (ep) connectEnvelope(from, Number(ep.dataset.envNode), Number(ep.dataset.envParam));
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  /** Drags a new cable from `from`'s outlet; dropped on an inlet, it connects. */
+  function startWire(e: MouseEvent, from: number) {
+    e.stopPropagation();
+    e.preventDefault();
+    const [x, y] = toCanvas(e.clientX, e.clientY);
+    setWire({ from, x, y });
+    const move = (ev: MouseEvent) => {
+      const [mx, my] = toCanvas(ev.clientX, ev.clientY);
+      setWire({ from, x: mx, y: my });
+    };
+    const up = (ev: MouseEvent) => {
+      setWire(null);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (node(from)?.kind.type === "envelope") {
+        const ep = envPortAt(ev);
+        if (ep) connectEnvelope(from, Number(ep.dataset.envNode), Number(ep.dataset.envParam));
+        return;
+      }
+      const t = inletAt(ev);
+      if (t) connect(from, Number(t.dataset.node), Number(t.dataset.inlet));
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  /** Picks up the cable in an inlet: dropped on another inlet it moves, on empty canvas it goes. */
+  function grabInlet(e: MouseEvent, to: number, inlet: number) {
+    const i = patch.edges.findIndex((x) => x.to === to && x.inlet === inlet && x.param === undefined);
+    if (i < 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const from = patch.edges[i].from;
+    remember();
+    setPatch("edges", (es) => es.filter((_, j) => j !== i));
+    const [x, y] = toCanvas(e.clientX, e.clientY);
+    setWire({ from, x, y });
+    const move = (ev: MouseEvent) => {
+      const [mx, my] = toCanvas(ev.clientX, ev.clientY);
+      setWire({ from, x: mx, y: my });
+    };
+    const up = (ev: MouseEvent) => {
+      setWire(null);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      const t = inletAt(ev);
+      if (t) {
+        const [to2, in2] = [Number(t.dataset.node), Number(t.dataset.inlet)];
+        if (to2 !== from) setPatch("edges", (es) => [...es.filter((x) => !(x.to === to2 && x.inlet === in2 && x.param === undefined)), { from, to: to2, inlet: in2 }]);
+      }
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  /** A node dropped onto a cable goes into it: the cable's source feeds it, it feeds the target. */
+  async function place(item: DragItem, x: number, y: number) {
+    const hit = cableAt(x, y);
+    const id = await addNode(item, x, y);
+    if (hit < 0) return;
+    const e = patch.edges[hit];
+    const n = node(id);
+    if (!e || !n || !inletTypes(n).length || outletType(n) === null) return;
+    setPatch("edges", (es) => [...es.filter((_, j) => j !== hit), { from: e.from, to: id, inlet: 0 }, { from: id, to: e.to, inlet: e.inlet }]);
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    const raw = e.dataTransfer?.getData("application/x-shinui-node");
+    if (!raw) return;
+    const [x, y] = toCanvas(e.clientX, e.clientY);
+    void place(JSON.parse(raw) as DragItem, x, y);
+  }
+
+  // ---- patch files (slice 2) -------------------------------------------------------------------
+
+  async function startFolder(): Promise<string> {
+    const last = localStorage.getItem(FOLDER_KEY);
+    if (last) return last;
+    // First time: the folder of the patch's first Input file, else the home folder.
+    const first = patch.nodes.find((n) => n.kind.type === "input" && n.kind.source.type !== "unassigned");
+    const p = first && first.kind.type === "input" && first.kind.source.type !== "unassigned" ? buffers().find((b) => b.buffer === (first.kind as { source: { buffer: number } }).source.buffer)?.path : null;
+    return p ? folderOf(p) : await homeDir();
+  }
+  const rememberFolder = (p: string) => localStorage.setItem(FOLDER_KEY, folderOf(p));
+
+  async function writeTo(p: string): Promise<boolean> {
+    const { text, unsaved } = toFile(unwrap(patch), view(), buffers());
+    try {
+      await writePatchFile(p, text);
+    } catch (e) {
+      await dialog(`${baseName(p)}${PATCH_EXT}: ${e}`, { title: "Can't save patch", kind: "error" });
+      return false;
+    }
+    batch(() => {
+      setPath(p);
+      setSaved(JSON.stringify(patch));
+    });
+    rememberFolder(p);
+    for (const n of unsaved) await dialog(`Input ${n} uses a result that isn't saved as a file; it's saved without a source.`, { kind: "warning" });
+    return true;
+  }
+  async function saveAs(): Promise<boolean> {
+    const chosen = await saveDialog({ defaultPath: `${await startFolder()}/${name()}${PATCH_EXT}`, filters: [{ name: "shinui patch", extensions: ["shinui-patch"] }] });
+    if (!chosen) return false;
+    return writeTo(chosen.endsWith(PATCH_EXT) ? chosen : `${chosen}${PATCH_EXT}`);
+  }
+  const save = () => (path() ? writeTo(path()!) : saveAs());
+
+  /** Before replacing the patch: false if the user cancels. */
+  async function settleUnsaved(): Promise<boolean> {
+    if (!dirty()) return true;
+    const r = await dialog(`Save changes to “${name()}”?`, { buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
+    if (r === "Yes" || r === "Save") return save();
+    return r === "No" || r === "Don't save";
+  }
+
+  function replacePatch(p: Patch, file: string | null, v?: { x: number; y: number; zoom: number }) {
+    batch(() => {
+      if (listening() !== null) toggleListen(listening()!);
+      setEditAll(null);
+      setFinder(null);
+      setPatch(reconcile(p));
+      setPath(file);
+      // A fresh starter counts as unchanged until it's edited; an opened file as saved.
+      setSaved(JSON.stringify(p));
+      setSelected(new Set<number>());
+      setSelectedEdge(null);
+      if (v) setView(v);
+      undoStack.length = 0;
+      redoStack.length = 0;
+    });
+  }
+
+  async function newPatch() {
+    if (!(await settleUnsaved())) return;
+    const open = buffers();
+    const buf = open.find((b) => b.buffer === startBuffer)?.buffer ?? open[0]?.buffer ?? null;
+    replacePatch(starter(buf), null, { x: 0, y: 0, zoom: 1 });
+  }
+
+  async function openPatch() {
+    if (!(await settleUnsaved())) return;
+    const chosen = await openDialog({ defaultPath: await startFolder(), multiple: false, filters: [{ name: "shinui patch", extensions: ["shinui-patch"] }] });
+    if (typeof chosen !== "string") return;
+    const file = `${baseName(chosen)}${PATCH_EXT}`;
+    let text: string;
+    try {
+      text = await readPatchFile(chosen);
+    } catch (e) {
+      await dialog(`${file}: ${e}`, { title: "Can't open patch", kind: "error" });
+      return;
+    }
+    const parsed = parseFile(text);
+    if (!parsed.ok) {
+      await dialog(parsed.reason === "newer" ? `${file} was saved by a newer shinui.` : `${file} isn't a shinui patch.`, { title: "Can't open patch", kind: "error" });
+      return;
+    }
+    rememberFolder(chosen);
+    // Files the Inputs name that aren't open: ask, then open them in the editor.
+    const missing = parsed.paths.filter((p) => !buffers().some((b) => b.path === p));
+    if (missing.length) {
+      const r = await dialog(`This patch uses files that aren't open:\n${missing.map((p) => `• ${p}`).join("\n")}`, { buttons: { ok: "Open files", cancel: "Leave unassigned" } });
+      if (r === "Ok" || r === "Open files") {
+        for (const p of missing) await api.openFile(p).catch(() => undefined);
+        // The editor lists them too (opening a file doesn't announce itself the way a result does).
+        void emitTo("main", "buffers-changed");
+      }
+      await refreshBuffers();
+    }
+    replacePatch(resolveInputs(parsed.nodes, parsed.edges, parsed.envelopes, buffers()), chosen, parsed.view);
+  }
+
+  // ---- menus and keys ---------------------------------------------------------------------------
+
+  const typingIn = (e: Event) => {
+    const t = e.target as HTMLElement | null;
+    return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+  };
+  const commands: Record<string, Command> = {
+    newPatch: { label: "New patch", keys: ["Ctrl+N"], run: () => void newPatch() },
+    openPatch: { label: "Open patch…", keys: ["Ctrl+O"], run: () => void openPatch() },
+    save: { label: "Save", keys: ["Ctrl+S"], run: () => void save() },
+    saveAs: { label: "Save as…", keys: ["Ctrl+Shift+S"], run: () => void saveAs() },
+    closeWindow: { label: "Close window", keys: ["Ctrl+W"], run: () => void getCurrentWindow().close() },
+    undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => step(true), enabled: () => undoStack.length > 0 },
+    redo: { label: "Redo", keys: ["Ctrl+Shift+Z", "Ctrl+Y"], run: () => step(false), enabled: () => redoStack.length > 0 },
+    remove: { label: "Delete", keys: ["Del", "Backspace"], run: () => removeSelection(), enabled: () => selected().size > 0 || selectedEdge() !== null },
+    selectAll: {
+      label: "Select all",
+      keys: ["Ctrl+A"],
+      run: () => {
+        setSelected(new Set(patch.nodes.map((n) => n.id)));
+        setSelectedEdge(null);
+      },
+    },
+  };
+  const menus: MenuDef[] = [
+    { label: "File", mnemonic: "f", items: [{ command: "newPatch" }, { command: "openPatch" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { separator: true }, { command: "closeWindow" }] },
+    { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "remove" }, { command: "selectAll" }] },
+  ];
+
+  onMount(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (finder()) setFinder(null);
+        else if (curveEdit()) setCurveEdit(null);
+        else if (editAll()) setEditAll(null);
+        else if (!typingIn(e)) {
+          setSelected(new Set<number>());
+          setSelectedEdge(null);
+        }
+        return;
+      }
+      // Typing in a field keeps its own keys (Ctrl+A, Backspace, Ctrl+Z); the file commands work anywhere.
+      for (const [id, c] of Object.entries(commands)) {
+        if (!c.keys?.some((k) => matches(k, e))) continue;
+        if (typingIn(e) && !["newPatch", "openPatch", "save", "saveAs", "closeWindow"].includes(id)) return;
+        e.preventDefault();
+        if (!c.enabled || c.enabled()) c.run();
+        return;
+      }
+    };
+    window.addEventListener("keydown", key);
+    onCleanup(() => window.removeEventListener("keydown", key));
+  });
+
+  // The window closes as such; its patch stays in the stash, so nothing is lost.
+
+  // ---- what the cards and inspector show ------------------------------------------------------
+
+  const problemsOf = (id: number) => check().problems.filter((p) => p.node === id && p.edge === null);
+  const warningsOf = (id: number) => check().warnings.filter((p) => p.node === id && p.edge === null);
+  const edgeProblem = (i: number) => check().problems.find((p) => p.edge === i) ?? check().warnings.find((p) => p.edge === i);
+  const needsRender = () => patch.nodes.filter((n) => n.kind.type !== "input" && n.kind.type !== "output" && nodeCheck(n.id)?.ready && !nodeCheck(n.id)?.cached).length;
+  const destLabel = (k: Kind) =>
+    k.type !== "output" ? "" : k.dest.type === "new_buffer" ? "New buffer" : k.dest.type === "replace_selection" ? "Replace selection" : k.dest.path.split(/[\\/]/).pop()!;
+
+  function title(n: PNode): string {
+    switch (n.kind.type) {
+      case "input":
+        return "Input";
+      case "output":
+        return "Output";
+      case "analyse":
+        return "Analyse";
+      case "resynthesise":
+        return "Resynthesise";
+      case "envelope":
+        return "Envelope";
+      case "process":
+        return summary(n.kind.key)?.title ?? n.kind.key;
+    }
+  }
+    function tag(n: PNode): [string, string] {
+    switch (n.kind.type) {
+      case "input":
+      case "output":
+        return ["I/O", "#a6adc8"];
+      case "analyse":
+      case "resynthesise":
+        return ["Spectral", "#fab387"];
+      case "envelope":
+        return ["Env", "#f9e2af"];
+      case "process": {
+        if (n.kind.key === MIXER_KEY) return ["Mix", "#a6e3a1"];
+        const s = summary(n.kind.key);
+        return [BACKEND_LABEL[s?.backend ?? ""] ?? "", BACKEND_COLOR[s?.backend ?? ""] ?? "#a6adc8"];
+      }
+    }
+  }
+  /** Spectral processes stand out in the browser (peach, "spectral" badge). */
+  const isSpectral = (p: ProcessSummary) => p.input.includes("ana") || p.output.includes("ana");
+
+  // Thumbnails: the input file's outline, or a node's cached result.
+  const [peaksFor, setPeaksFor] = createStore<Record<string, number[]>>({});
+  function thumbKey(n: PNode): string | null {
+    if (n.kind.type === "input") return n.kind.source.type === "unassigned" ? null : `buf:${n.kind.source.buffer}:${buffers().find((b) => b.buffer === (n.kind as { source: { buffer: number } }).source.buffer)?.generation ?? 0}`;
+    if (n.kind.type === "analyse" || n.kind.type === "output") return null;
+    const c = nodeCheck(n.id);
+    return c?.cached && c.outlet !== "spectral" ? c.cached : null;
+  }
+  createEffect(() => {
+    for (const n of patch.nodes) {
+      const k = thumbKey(n);
+      if (!k || peaksFor[k]) continue;
+      if (k.startsWith("buf:")) {
+        const b = Number(k.split(":")[1]);
+        const info = buffers().find((x) => x.buffer === b);
+        // Not known yet (the file list loads after the patch): try again when it arrives.
+        if (!info || !info.frames) continue;
+        setPeaksFor(k, []);
+        void api.peaks(b, 0, 0, info.frames / 87, 87).then((p) => {
+          const out: number[] = [];
+          for (let i = 0; i < p.length; i += 2) out.push(Math.max(Math.abs(p[i] || 0), Math.abs(p[i + 1] || 0)));
+          setPeaksFor(k, out);
+        });
+      } else {
+        setPeaksFor(k, []);
+        void resultPeaks(k, 87).then((p) => setPeaksFor(k, p));
+      }
+    }
+  });
+  /** Nodes whose result is audio show its waveform: Input, processes, Mixer, Resynthesise. */
+  const hasWaveform = (n: PNode) => n.kind.type !== "output" && n.kind.type !== "analyse" && n.kind.type !== "envelope" && outletType(n) !== "spectral";
+  const thumbPath = (p: number[]) => {
+    if (!p.length) return "";
+    const max = Math.max(1e-6, ...p);
+    const w = 244 / Math.max(1, p.length - 1);
+    const top = p.map((v, i) => `${(i * w).toFixed(1)},${(15 - (v / max) * 13).toFixed(1)}`);
+    const bottom = p.map((v, i) => `${(i * w).toFixed(1)},${(15 + (v / max) * 13).toFixed(1)}`).reverse();
+    return `M${top.join(" L")} L${bottom.join(" L")}Z`;
+  };
+
+  const [bytes, setBytes] = createSignal<number | null>(null);
+  const selectedNode = () => (selected().size === 1 ? node([...selected()][0]) : undefined);
+  createEffect(() => {
+    const n = selectedNode();
+    const k = n ? nodeCheck(n.id)?.cached : null;
+    setBytes(null);
+    if (k) void resultBytes(k).then(setBytes);
+  });
+
+  const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
+
+  function status(n: PNode): { text: string; color: string; fraction: number | null } | null {
+    if (n.id in progress) {
+      const f = progress[n.id];
+      return { text: f === null ? "Rendering" : `Rendering ${Math.round(f * 100)}%`, color: tag(n)[1], fraction: f };
+    }
+    if (n.kind.type === "input" || n.kind.type === "output" || n.kind.type === "envelope") return null;
+    const c = nodeCheck(n.id);
+    if (!c?.ready) return null;
+    return c.cached ? { text: "Cached", color: "#a6e3a1", fraction: null } : { text: "Needs render", color: "#f9e2af", fraction: null };
+  }
+
+  // ---- browser --------------------------------------------------------------------------------
+
+  const [query, setQuery] = createSignal("");
+  const [openGroups, setOpenGroups] = createSignal<Set<string>>(new Set(["utility"]));
+  const natives = () => allProcesses().filter((p) => p.backend === "native");
+  const UTILITY: { label: string; item: DragItem }[] = [
+    { label: "Input", item: { utility: "input" } },
+    { label: "Output", item: { utility: "output" } },
+    { label: "Analyse", item: { utility: "analyse" } },
+    { label: "Resynthesise", item: { utility: "resynthesise" } },
+    { label: "Envelope", item: { utility: "envelope" } },
+  ];
+  const utilityRows = () => [...UTILITY, ...natives().map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
+  const byBackend = (b: string) => allProcesses().filter((p) => p.backend === b).sort((a, c) => a.title.localeCompare(c.title));
+  const results = createMemo(() => {
+    const q = query().trim();
+    if (!q) return [];
+    const words = q.toLowerCase().split(/\s+/);
+    const util = utilityRows()
+      .filter((u) => words.every((w) => u.label.toLowerCase().includes(w)))
+      .map((u) => ({ label: u.label, item: u.item, badge: "Utility", spectral: false }));
+    const procs = search(q, 100, allProcesses().filter((p) => p.backend !== "native")).map((p: ProcessSummary) => ({
+      label: p.title,
+      item: { key: p.key } as DragItem,
+      badge: `${BACKEND_LABEL[p.backend] ?? ""}${isSpectral(p) ? " · spectral" : ""}`,
+      spectral: isSpectral(p),
+    }));
+    return [...util, ...procs];
+  });
+  const dragStart = (e: DragEvent, item: DragItem) => {
+    e.dataTransfer?.setData("application/x-shinui-node", JSON.stringify(item));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
+  };
+  const toggleGroup = (g: string) =>
+    setOpenGroups((s) => {
+      const n = new Set(s);
+      if (n.has(g)) n.delete(g);
+      else n.add(g);
+      return n;
+    });
+
+  // Double-click on the canvas: a search at the pointer.
+  const [finderQuery, setFinderQuery] = createSignal("");
+  const finderResults = createMemo(() => {
+    const q = finderQuery().trim().toLowerCase();
+    if (!q) return [];
+    const words = q.split(/\s+/);
+    const util = utilityRows()
+      .filter((u) => words.every((w) => u.label.toLowerCase().includes(w)))
+      .map((u) => ({ label: u.label, item: u.item, badge: "Utility" }));
+    return [
+      ...util,
+      ...search(q, 30, allProcesses().filter((p) => p.backend !== "native")).map((p) => ({ label: p.title, item: { key: p.key } as DragItem, badge: BACKEND_LABEL[p.backend] ?? "" })),
+    ].slice(0, 30);
+  });
+  function openFinder(e: MouseEvent) {
+    if ((e.target as Element).closest(".nw-node")) return;
+    const r = canvas.getBoundingClientRect();
+    const [cx, cy] = toCanvas(e.clientX, e.clientY);
+    setFinderQuery("");
+    setFinder({ x: e.clientX - r.left, y: e.clientY - r.top, cx, cy });
+  }
+  function pickFinder(item: DragItem) {
+    const f = finder();
+    setFinder(null);
+    if (f) void place(item, f.cx, f.cy);
+  }
+
+  // ---- inspector pieces -----------------------------------------------------------------------
+
+  const ctxFor = (n: PNode, inPanel = false) => {
+    const k = () => node(n.id)?.kind as Extract<Kind, { type: "process" }> | undefined;
+    const d = () => defs[defKey(k()?.key ?? "", k()?.inlets)];
+    return {
+      def: () => d()!,
+      get values() {
+        return (k()?.values ?? []) as ParamValue[];
+      },
+      defaults: () => d()?.params.map(defaultValue) ?? [],
+      setValue: (i: number, v: ParamValue) => setKind(n.id, (kk) => kk.type === "process" && (kk.values[i] = v), true),
+      duration: () => 1,
+      inputCount: () => patch.edges.filter((e) => e.to === n.id && e.param === undefined).length || 1,
+      // Praat's own Play toggles are silenced, as in the process panel.
+      hidden: (p: { kind: string; name: string }, i: number) =>
+        d()?.preset_param === i || (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && p.name.toLowerCase().startsWith("play")),
+      curveOf: (i: number) => ((d()?.params[i] as unknown as { praat_drawn_curve?: null })?.praat_drawn_curve ?? null) as never,
+      laneRange: (i: number): [number, number] => {
+        const p = d()?.params[i] as unknown as { min: number; max: number };
+        return [p?.min ?? 0, p?.max ?? 1];
+      },
+      currentArcs: () => [],
+      fieldNumber: (_r: string, fallback: number) => fallback,
+      envelopes: {
+        curve: bankCurve,
+        cabled: (i: number) => patch.edges.some((e) => e.to === n.id && e.param === i),
+        automate: (i: number) => automateOwn(n.id, i),
+        unautomate: (i: number) => unautomateOwn(n.id, i),
+        edit: (i: number) => openCurve({ own: [n.id, i] }),
+        // The inlet sits on the row in the node; the Edit all panel shows none.
+        port: (i: number) =>
+          inPanel ? null : (
+            <span
+              class="nw-env-port"
+              classList={{ free: !patch.edges.some((e) => e.to === n.id && e.param === i) }}
+              data-env-node={n.id}
+              data-env-param={i}
+              onMouseDown={(e) => grabEnvPort(e, n.id, i)}
+            />
+          ),
+      },
+    };
+  };
+
+  /** "CDP · Spectral › Combine"; a category that only repeats the backend ("praat") is left out. */
+  const crumb = (key: string, d: ProcessDef | undefined) => {
+    const backend = BACKEND_LABEL[summary(key)?.backend ?? ""] ?? "";
+    const parts = [d?.category, d?.subcategory].filter((x): x is string => !!x && x.toLowerCase() !== backend.toLowerCase());
+    return parts.length ? `${backend} · ${parts.join(" › ")}` : backend;
+  };
+  const procDef = (n: PNode) => (n.kind.type === "process" ? defs[defKey(n.kind.key, n.kind.inlets)] : undefined);
+  const moreThanShown = (n: PNode) => !!procDef(n) && nodeParams(ctxFor(n), SHOWN).length < visibleParams(ctxFor(n)).length;
+
+  // "Edit all": a floating panel beside the node with every setting (decided 2026-12-08).
+  const [editAll, setEditAll] = createSignal<{ id: number; x: number; y: number } | null>(null);
+  function openEditAll(id: number, e: MouseEvent) {
+    const r = canvas.getBoundingClientRect();
+    const card = (e.currentTarget as HTMLElement).closest(".nw-node")!.getBoundingClientRect();
+    const x = Math.min(card.right - r.left + 12, r.width - 340);
+    setEditAll({ id, x: Math.max(8, x), y: Math.max(8, Math.min(card.top - r.top, r.height - 200)) });
+  }
+  function dragPanel<T extends { x: number; y: number }>(e: MouseEvent, get: () => T | null, set: (f: (g: T | null) => T | null) => void) {
+    const f = get();
+    if (!f || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const start = { cx: e.clientX, cy: e.clientY, x: f.x, y: f.y };
+    const move = (ev: MouseEvent) => set((g) => g && { ...g, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy });
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+  function dragEditAll(e: MouseEvent) {
+    const f = editAll();
+    if (!f || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const start = { cx: e.clientX, cy: e.clientY, x: f.x, y: f.y };
+    const move = (ev: MouseEvent) => setEditAll((g) => g && { ...g, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy });
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+  createEffect(() => {
+    const f = editAll();
+    if (f && !node(f.id)) setEditAll(null);
+  });
+
+  /** Input, Output and Analyse settings, inside their nodes as one-line rows. */
+  function utilityControls(id: number) {
+    const k = () => node(id)?.kind;
+    const input = () => k() as Extract<Kind, { type: "input" }>;
+    const output = () => k() as Extract<Kind, { type: "output" }>;
+    return (
+      <>
+        <Show when={k()?.type === "input"}>
+          <div class="prm-oneline">
+            <span>Source</span>
+            <ChoiceField
+              label="Source"
+              options={[...(input().source.type === "unassigned" ? [{ value: "", label: "—" }] : []), ...buffers().map((b) => ({ value: String(b.buffer), label: b.name }))]}
+              value={input().source.type === "unassigned" ? "" : String((input().source as { buffer: number }).buffer)}
+              onChange={(x) => {
+                const b = Number(x);
+                setKind(id, (kk) => {
+                  if (kk.type === "input") kk.source = { type: kk.source.type === "whole" ? "whole" : "selection", buffer: b };
+                });
+              }}
+            />
+          </div>
+          <div class="prm-oneline">
+            <span>Range</span>
+            <ChoiceField
+              label="Range"
+              options={[
+                { value: "selection", label: "Selection" },
+                { value: "whole", label: "Whole file" },
+              ]}
+              value={input().source.type === "whole" ? "whole" : "selection"}
+              disabled={input().source.type === "unassigned"}
+              onChange={(r) =>
+                setKind(id, (kk) => {
+                  if (kk.type === "input" && kk.source.type !== "unassigned") kk.source = { type: r as "whole" | "selection", buffer: kk.source.buffer };
+                })
+              }
+            />
+          </div>
+        </Show>
+        <Show when={k()?.type === "output"}>
+          <div class="prm-oneline">
+            <span>To</span>
+            <ChoiceField
+              label="To"
+              options={[
+                { value: "new_buffer", label: "New buffer" },
+                { value: "replace_selection", label: "Replace selection" },
+                { value: "file", label: "File…" },
+              ]}
+              value={output().dest.type}
+              onChange={async (t) => {
+                if (t === "file") {
+                  const path = await saveDialog({ filters: [{ name: "WAV", extensions: ["wav"] }] });
+                  if (path) setKind(id, (kk) => kk.type === "output" && (kk.dest = { type: "file", path }));
+                } else setKind(id, (kk) => kk.type === "output" && (kk.dest = t === "new_buffer" ? { type: "new_buffer" } : { type: "replace_selection", buffer: -1 }));
+              }}
+            />
+          </div>
+          <Show when={output().dest.type === "file"}>
+            <div class="prm-note-line nw-path" title={(output().dest as { path: string }).path}>
+              {(output().dest as { path: string }).path.split(/[\\/]/).pop()}
+            </div>
+          </Show>
+        </Show>
+        <Show when={k()?.type === "analyse"}>
+          <div class="prm-oneline">
+            <span>FFT size</span>
+            <ChoiceField
+              label="FFT size"
+              options={FFT_SIZES.map((x) => ({ value: String(x), label: String(x) }))}
+              value={String((k() as { points: number }).points)}
+              onChange={(x) => setKind(id, (kk) => kk.type === "analyse" && (kk.points = Number(x)))}
+            />
+          </div>
+          <div class="prm-oneline">
+            <span>Overlap</span>
+            <ChoiceField
+              label="Overlap"
+              options={OVERLAPS.map((x) => ({ value: String(x), label: String(x) }))}
+              value={String((k() as { overlap: number }).overlap)}
+              onChange={(x) => setKind(id, (kk) => kk.type === "analyse" && (kk.overlap = Number(x)))}
+            />
+          </div>
+        </Show>
+      </>
+    );
+  }
+
+  return (
+    <div class="nw">
+      <MenuBar menus={menus} commands={commands} />
+      <div class="nw-top">
+        <button class="nw-btn" onClick={() => void newPatch()}>
+          New
+        </button>
+        <button class="nw-btn" onClick={() => void openPatch()}>
+          Open…
+        </button>
+        <button class="nw-btn" onClick={() => void save()}>
+          Save
+        </button>
+        <span class="nw-sep" />
+        <span class="nw-name">
+          {name()}
+          <Show when={dirty()}>
+            <span class="nw-dirty" aria-label="unsaved changes" />
+          </Show>
+        </span>
+        <span class="nw-sub">
+          · {patch.nodes.length} nodes · {needsRender()} need render
+        </span>
+        <Show when={note()}>
+          <span class="nw-note">{note()}</span>
+        </Show>
+        <span class="nw-flex" />
+        <button class="nw-btn primary" onClick={renderAll}>
+          <Play size={16} />
+          Render
+        </button>
+        <button class="nw-btn" disabled={running() === 0} onClick={stopAll}>
+          <Square size={16} />
+          Stop
+        </button>
+        <span class="nw-sep" />
+        <span class="nw-sub">
+          Cache {fmtBytes(cache()[0])} of {fmtBytes(cache()[1])}
+        </span>
+        <button
+          class="nw-btn"
+          onClick={async () => {
+            await clearCache();
+            await refreshCache();
+            recheck(0);
+          }}
+        >
+          Clear cache
+        </button>
+      </div>
+
+      <div class="nw-body">
+        <aside class="nw-browser">
+          <label class="nw-search">
+            <Search size={14} />
+            <input aria-label="Search processes" placeholder={`Search ${allProcesses().length} processes`} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} />
+          </label>
+          <div class="nw-list">
+            <Show
+              when={!query().trim()}
+              fallback={
+                <For each={results()}>
+                  {(r) => (
+                    <div class="nw-item" classList={{ spectral: r.spectral }} draggable={true} onDragStart={(e) => dragStart(e, r.item)}>
+                      {r.label}
+                      <span class="nw-badge">{r.badge}</span>
+                    </div>
+                  )}
+                </For>
+              }
+            >
+              <For each={["cdp", "praat", "airwindows"]}>
+                {(b) => (
+                  <>
+                    <button class="nw-group" style={{ color: BACKEND_COLOR[b] }} onClick={() => toggleGroup(b)}>
+                      <span>{BACKEND_LABEL[b]}</span>
+                      <span class="nw-count">{byBackend(b).length}</span>
+                    </button>
+                    <Show when={openGroups().has(b)}>
+                      <For each={byBackend(b)}>
+                        {(p) => (
+                          <div class="nw-item" classList={{ spectral: isSpectral(p) }} draggable={true} title={p.shortDescription} onDragStart={(e) => dragStart(e, { key: p.key })}>
+                            {p.title}
+                            <Show when={isSpectral(p)}>
+                              <span class="nw-badge spectral">spectral</span>
+                            </Show>
+                          </div>
+                        )}
+                      </For>
+                    </Show>
+                  </>
+                )}
+              </For>
+              <button class="nw-group" style={{ color: "#a6adc8" }} onClick={() => toggleGroup("utility")}>
+                <span>Utility</span>
+                <span class="nw-count">{utilityRows().length}</span>
+              </button>
+              <Show when={openGroups().has("utility")}>
+                <For each={utilityRows()}>
+                  {(u) => (
+                    <div class="nw-item" draggable={true} onDragStart={(e) => dragStart(e, u.item)}>
+                      {u.label}
+                    </div>
+                  )}
+                </For>
+              </Show>
+            </Show>
+          </div>
+        </aside>
+
+        <div
+          ref={canvas}
+          class="nw-canvas"
+          style={{ "background-position": `${view().x}px ${view().y}px`, "background-size": `${22 * view().zoom}px ${22 * view().zoom}px` }}
+          onMouseDown={onCanvasDown}
+          onWheel={onWheel}
+          onDblClick={openFinder}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+          }}
+          onDrop={onDrop}
+        >
+          {/* Pan as a whole-pixel translate, zoom as CSS zoom: WebKitGTK drops parts of glyphs in a
+              scale() transform, while zoom lays the text out at its real size. */}
+          <div class="nw-pan" style={{ transform: `translate(${Math.round(view().x)}px, ${Math.round(view().y)}px)` }}>
+          <div class="nw-layer" style={{ zoom: view().zoom }}>
+            <svg class="nw-cables" width="1" height="1">
+              <Index each={patch.edges}>
+                {(e, i) => {
+                  const ends = () => edgeEnds(e());
+                  const from = () => node(e().from);
+                  const type = () => (from() ? outletType(from()!) : null) ?? "audio";
+                  return (
+                    <Show when={ends()}>
+                      <path
+                        d={cablePath(ends()![0], ends()![1])}
+                        class="nw-cable"
+                        classList={{ sel: selectedEdge() === i, set: type() === "audioSet" }}
+                        stroke={TYPE_COLOR[type()]}
+                        stroke-dasharray={check().warnings.some((w) => w.edge === i) ? "5 4" : undefined}
+                      />
+                      <path
+                        d={cablePath(ends()![0], ends()![1])}
+                        class="nw-cable-hit"
+                        onMouseDown={(ev) => {
+                          ev.stopPropagation();
+                          setSelected(new Set<number>());
+                          setSelectedEdge(i);
+                        }}
+                      />
+                    </Show>
+                  );
+                }}
+              </Index>
+              <Show when={wire()}>
+                {(w) => {
+                  const from = () => node(w().from);
+                  return (
+                    <Show when={from()}>
+                      <path d={cablePath(outPos(from()!), [w().x, w().y])} class="nw-cable" stroke={TYPE_COLOR[outletType(from()!) ?? "audio"]} />
+                    </Show>
+                  );
+                }}
+              </Show>
+            </svg>
+
+            <For each={patch.nodes}>
+              {(n) => {
+                const live = () => node(n.id) ?? n;
+                const errs = () => [...problemsOf(n.id).map(message), ...(failures[n.id] ? [failures[n.id]] : [])];
+                const warns = () => warningsOf(n.id).map(message);
+                const st = () => status(live());
+                const thumb = () => {
+                  const k = thumbKey(live());
+                  return k ? thumbPath(peaksFor[k] ?? []) : "";
+                };
+                return (
+                  <div
+                    class="nw-node"
+                    classList={{ sel: selected().has(n.id), bypass: live().bypass }}
+                    style={{ left: `${live().pos[0]}px`, top: `${live().pos[1]}px`, "z-index": zOf(n.id), "min-height": `${PORT_Y0 + PORT_DY * Math.max(0, inletTypes(live()).length - 1) + 22}px` }}
+                    onMouseDown={(e) => onNodeDown(e, n.id)}
+                  >
+                    <div class="nw-head">
+                      <span class="nw-stripe" style={{ background: tag(live())[1] }} />
+                      <span class="nw-title" title={title(live())}>
+                        {title(live())}
+                      </span>
+                      <div class="nw-head-side">
+                        <div class="nw-head-tags">
+                          <Show when={listening() === n.id}>
+                            <Headphones size={13} class="nw-listen" />
+                          </Show>
+                          <span class="nw-tag" style={{ color: tag(live())[1] }}>
+                            {tag(live())[0]}
+                          </span>
+                        </div>
+                        <Show when={live().kind.type === "envelope"}>
+                          <button class="nw-edit-all" aria-label="Open larger editor" title="Open larger editor" onMouseDown={(e) => e.stopPropagation()} onClick={() => openCurve({ module: n.id })}>
+                            <Maximize2 size={12} />
+                          </button>
+                        </Show>
+                        <Show when={moreThanShown(live())}>
+                          <button class="nw-edit-all" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => openEditAll(n.id, e)}>
+                            Edit all
+                          </button>
+                        </Show>
+                      </div>
+                    </div>
+                    <Show when={st()?.fraction !== null && st()?.fraction !== undefined}>
+                      <div class="nw-progress">
+                        <div style={{ width: `${(st()!.fraction ?? 0) * 100}%`, background: st()!.color }} />
+                      </div>
+                    </Show>
+                    <div class="nw-card-body">
+                      {/* The waveform's place is kept from the start, so the card doesn't grow when the
+                          first render arrives (decided 2026-12-08). */}
+                      <Show when={hasWaveform(live())}>
+                        <div class="nw-thumb">
+                          <Show when={thumb()}>
+                            <svg width="244" height="30" viewBox="0 0 244 30">
+                              <path d={thumb()} fill="#a6e3a1" opacity="0.8" />
+                            </svg>
+                          </Show>
+                        </div>
+                      </Show>
+                      <div
+                        class="nw-controls"
+                        onMouseDown={(e) => {
+                          // Controls work in place; a press on them selects the node, not drags it.
+                          e.stopPropagation();
+                          if (!selected().has(n.id)) {
+                            setSelected(new Set([n.id]));
+                            setSelectedEdge(null);
+                          }
+                        }}
+                      >
+                        {utilityControls(n.id)}
+                        <Show when={live().kind.type === "envelope"}>
+                          <CurveEditor
+                            width={240}
+                            height={84}
+                            points={(live().kind as { points: [number, number][] }).points}
+                            onChange={(pts) => setCurve({ module: n.id }, pts)}
+                          />
+                        </Show>
+                        <Show when={procDef(live())} keyed>
+                          <ParamList ctx={ctxFor(live())} limit={SHOWN} />
+                        </Show>
+                      </div>
+                      <Show when={st()}>
+                        <div class="nw-status" style={{ color: st()!.color }}>
+                          <Show when={st()!.fraction === null && !st()!.text.startsWith("Rendering")}>
+                            <span class="nw-dot" style={{ background: st()!.color }} />
+                          </Show>
+                          {st()!.text}
+                        </div>
+                      </Show>
+                    </div>
+                    <Show when={errs().length || warns().length}>
+                      <span
+                        class="nw-badge-bang"
+                        classList={{ warn: !errs().length }}
+                        onMouseEnter={() => setHoverProblem(`n${n.id}`)}
+                        onMouseLeave={() => setHoverProblem(null)}
+                      >
+                        !
+                      </span>
+                      <Show when={hoverProblem() === `n${n.id}` || selected().has(n.id)}>
+                        <div class="nw-callout" classList={{ warn: !errs().length }}>
+                          <For each={[...errs(), ...warns()]}>{(m) => <div>{m}</div>}</For>
+                        </div>
+                      </Show>
+                    </Show>
+                    {/* ports */}
+                    <For each={inletTypes(live())}>
+                      {(t, i) => (
+                        <span
+                          class="nw-port in"
+                          data-inlet={i()}
+                          data-node={n.id}
+                          style={{ top: `${PORT_Y0 + PORT_DY * i() - 5}px`, "border-color": TYPE_COLOR[t] }}
+                          classList={{ free: !patch.edges.some((e) => e.to === n.id && e.inlet === i() && e.param === undefined) }}
+                          onMouseDown={(e) => grabInlet(e, n.id, i())}
+                        />
+                      )}
+                    </For>
+                    <Show when={outletType(live())}>
+                      <span class="nw-port out" style={{ top: `${PORT_Y0 - 5}px`, background: TYPE_COLOR[outletType(live())!] }} onMouseDown={(e) => startWire(e, n.id)} />
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
+
+            {/* problems on cables */}
+            <Index each={patch.edges}>
+              {(e, i) => {
+                const p = () => edgeProblem(i);
+                const mid = () => {
+                  const ends = edgeEnds(e());
+                  return ends ? bezierAt(ends[0], ends[1], 0.5) : null;
+                };
+                return (
+                  <Show when={p() && mid()}>
+                    <span
+                      class="nw-badge-bang edge"
+                      classList={{ warn: !check().problems.includes(p()!) }}
+                      style={{ left: `${mid()![0] - 9}px`, top: `${mid()![1] - 9}px` }}
+                      onMouseEnter={() => setHoverProblem(`e${i}`)}
+                      onMouseLeave={() => setHoverProblem(null)}
+                      onMouseDown={(ev) => {
+                        ev.stopPropagation();
+                        setSelected(new Set<number>());
+                        setSelectedEdge(i);
+                      }}
+                    >
+                      !
+                    </span>
+                    <Show when={hoverProblem() === `e${i}` || selectedEdge() === i}>
+                      <div class="nw-callout" classList={{ warn: !check().problems.includes(p()!) }} style={{ left: `${mid()![0] + 16}px`, top: `${mid()![1] - 14}px` }}>
+                        {message(p()!)}
+                      </div>
+                    </Show>
+                  </Show>
+                );
+              }}
+            </Index>
+
+            <Show when={box()}>
+              {(b) => (
+                <div
+                  class="nw-box"
+                  style={{ left: `${Math.min(b().x0, b().x1)}px`, top: `${Math.min(b().y0, b().y1)}px`, width: `${Math.abs(b().x1 - b().x0)}px`, height: `${Math.abs(b().y1 - b().y0)}px` }}
+                />
+              )}
+            </Show>
+          </div>
+          </div>
+
+          <Show when={curveEdit()}>
+            {(c) => {
+              const pts = () => ("module" in c().what ? bankCurve(envName((c().what as { module: number }).module)) : bankCurve(ownName(...(c().what as { own: [number, number] }).own))) ?? [];
+              const heading = () => {
+                const w = c().what;
+                if ("module" in w) return "Envelope";
+                const n = node(w.own[0]);
+                const d = n && procDef(n);
+                return `${n ? title(n) : ""} · ${d?.params[w.own[1]]?.name ?? ""}`;
+              };
+              return (
+                <Show when={pts().length}>
+                  <div class="nw-editall nw-curve-panel" style={{ left: `${c().x}px`, top: `${c().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                    <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, curveEdit, setCurveEdit)}>
+                      <span>{heading()}</span>
+                      <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setCurveEdit(null)}>
+                        ×
+                      </button>
+                    </div>
+                    <div class="nw-editall-body">
+                      <CurveEditor width={600} height={240} points={pts()} peaks={curvePeaks(c().what)} onChange={(p) => setCurve(c().what, p)} />
+                    </div>
+                  </div>
+                </Show>
+              );
+            }}
+          </Show>
+
+          <Show when={editAll()}>
+            {(f) => {
+              const n = () => node(f().id);
+              return (
+                <Show when={n() && procDef(n()!)}>
+                  <div class="nw-editall" style={{ left: `${f().x}px`, top: `${f().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                    <div class="nw-editall-head" onMouseDown={dragEditAll}>
+                      <span>{title(n()!)}</span>
+                      <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setEditAll(null)}>
+                        ×
+                      </button>
+                    </div>
+                    <div class="nw-editall-body">
+                      <Show when={procDef(n()!)} keyed>
+                        <ParamList ctx={ctxFor(n()!, true)} />
+                      </Show>
+                    </div>
+                  </div>
+                </Show>
+              );
+            }}
+          </Show>
+
+          <div class="nw-legend">
+            <span>
+              <i style={{ background: TYPE_COLOR.audio }} />
+              Audio
+            </span>
+            <span>
+              <i style={{ background: TYPE_COLOR.spectral }} />
+              Spectral
+            </span>
+            <span>
+              <i style={{ background: TYPE_COLOR.envelope }} />
+              Envelope
+            </span>
+          </div>
+
+          <Show when={finder()}>
+            {(f) => (
+              <div class="nw-finder" style={{ left: `${f().x}px`, top: `${f().y}px` }} onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                <label class="nw-search">
+                  <Search size={14} />
+                  <input
+                    ref={(el) => setTimeout(() => el.focus())}
+                    aria-label="Search processes"
+                    placeholder={`Search ${allProcesses().length} processes`}
+                    value={finderQuery()}
+                    onInput={(e) => setFinderQuery(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && finderResults()[0]) pickFinder(finderResults()[0].item);
+                    }}
+                  />
+                </label>
+                <div class="nw-finder-list">
+                  <For each={finderResults()}>
+                    {(r) => (
+                      <button class="nw-item" onClick={() => pickFinder(r.item)}>
+                        {r.label}
+                        <span class="nw-badge">{r.badge}</span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </div>
+            )}
+          </Show>
+        </div>
+
+        <aside class="nw-inspector">
+          <Show
+            when={selectedNode()}
+            fallback={
+              <div class="nw-insp-sec">
+                <p class="nw-hint">Select a node to edit it. Double-click the canvas to add a process.</p>
+                <div class="nw-summary">
+                  <h2>{name()}</h2>
+                  <div class="nw-sub">
+                    {patch.nodes.length} nodes · {needsRender()} need render
+                  </div>
+                  <For each={outputs()}>
+                    {(o) => (
+                      <div class="nw-out-row">
+                        <span>Output → {destLabel(o.kind)}</span>
+                        <button class="nw-btn" onClick={() => void render([o.id], false)}>
+                          <Play size={14} />
+                          Render
+                        </button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </div>
+            }
+          >
+            {(n) => {
+              const k = () => n().kind;
+              const proc = () => (k().type === "process" ? (k() as Extract<Kind, { type: "process" }>) : null);
+              const d = () => (proc() ? defs[defKey(proc()!.key, proc()!.inlets)] : undefined);
+              const st = () => status(n());
+              return (
+                <>
+                  <div class="nw-insp-head">
+                    <div class="nw-crumb">
+                      {proc() ? crumb(proc()!.key, d()) : "Utility"}
+                    </div>
+                    <h2>{title(n())}</h2>
+                  </div>
+                  <Show when={k().type !== "input" && k().type !== "output" && k().type !== "envelope"}>
+                    <div class="nw-insp-sec nw-actions">
+                      <Show when={st()}>
+                        <div class="nw-status big" style={{ color: st()!.color }}>
+                          <span class="nw-dot" style={{ background: st()!.color }} />
+                          {st()!.text}
+                          {st()!.text === "Cached" && bytes() !== null ? ` · ${fmtBytes(bytes()!)}` : ""}
+                        </div>
+                      </Show>
+                      <div class="nw-btn-row">
+                        <button class="nw-btn grow" classList={{ on: listening() === n().id }} onClick={() => toggleListen(n().id)}>
+                          <Show when={listening() === n().id} fallback={<Play size={16} />}>
+                            <Square size={16} />
+                          </Show>
+                          {listening() === n().id ? "Stop listening" : "Listen here"}
+                        </button>
+                        <button class="nw-btn" classList={{ on: n().bypass }} aria-pressed={n().bypass} onClick={() => { remember(); setPatch("nodes", (x) => x.id === n().id, "bypass", (b) => !b); }}>
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                            <path d="M4 12h5 M15 12h5 M9 12c0-5 6-5 6 0" />
+                          </svg>
+                          Bypass
+                        </button>
+                      </div>
+                      <button
+                        class="nw-btn"
+                        disabled={!nodeCheck(n().id)?.ready}
+                        onClick={async () => {
+                          const key = nodeCheck(n().id)?.cached;
+                          if (key) await forgetResult(key);
+                          if (playingKey === key) playingKey = null;
+                          await render([n().id], true);
+                        }}
+                      >
+                        Re-render this node
+                      </button>
+                    </div>
+                  </Show>
+                  <Show when={k().type === "input" || k().type === "output"}>
+                    <div class="nw-insp-sec nw-actions">
+                      <Show when={k().type === "input"}>
+                        <button class="nw-btn grow" classList={{ on: listening() === n().id }} onClick={() => toggleListen(n().id)}>
+                          <Show when={listening() === n().id} fallback={<Play size={16} />}>
+                            <Square size={16} />
+                          </Show>
+                          {listening() === n().id ? "Stop listening" : "Listen here"}
+                        </button>
+                      </Show>
+                      <Show when={k().type === "output"}>
+                        <button class="nw-btn grow" onClick={() => void render([n().id], false)}>
+                          <Play size={16} />
+                          Render
+                        </button>
+                      </Show>
+                    </div>
+                  </Show>
+                </>
+              );
+            }}
+          </Show>
+        </aside>
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,7 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ask, message, open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Pause, Play, Redo2, Square, Undo2 } from "lucide-solid";
@@ -405,6 +407,16 @@ export default function App() {
       })
       .then((u) => (unlistenEngine = u));
     onCleanup(() => unlistenEngine?.());
+    // Jobs the node window starts show in this window's jobs list too.
+    let unlistenPatch: (() => void) | undefined;
+    void listen<{ job: number; label: string; preview: boolean }>("patch-job", (e) => jobStore.track(e.payload.job, e.payload.label, "", e.payload.preview)).then(
+      (u) => (unlistenPatch = u),
+    );
+    onCleanup(() => unlistenPatch?.());
+    // Files the node window opened (a patch's Inputs): list them, stay on the current file.
+    let unlistenBuffers: (() => void) | undefined;
+    void listen("buffers-changed", async () => setBuffers(await api.listBuffers())).then((u) => (unlistenBuffers = u));
+    onCleanup(() => unlistenBuffers?.());
 
     let unlisten: (() => void) | undefined;
     void getCurrentWebview()
@@ -557,7 +569,7 @@ export default function App() {
   function drawDbGutter(ctx: CanvasRenderingContext2D, top: number, lh: number) {
     const mid = top + lh / 2;
     const amp = lh / 2 - LANE_PAD;
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = "10px Inter, \"Noto Sans\", sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     let lastUp = -Infinity;
@@ -626,7 +638,7 @@ export default function App() {
     const minor = step / 5;
     const t0 = viewStart() / rate;
     const t1 = t0 + ww * secPerPx;
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = "10px Inter, \"Noto Sans\", sans-serif";
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
     for (let t = Math.ceil(t0 / minor) * minor; t <= t1; t += minor) {
@@ -836,6 +848,8 @@ export default function App() {
       });
       if (!ok) return;
     }
+    // The node window goes with the editor: it can't work without it.
+    await (await WebviewWindow.getByLabel("nodes"))?.destroy();
     await getCurrentWindow().destroy();
   }
 
@@ -865,6 +879,7 @@ export default function App() {
     prevFile: { label: "Previous file", keys: ["Ctrl+Shift+Tab"], run: () => cycleFile(-1), enabled: () => buffers().length > 1 },
     shortcuts: { label: "Keyboard shortcuts", keys: ["Ctrl+/"], run: () => setShortcutsOpen(true) },
     browse: { label: "Browse processes…", keys: ["Ctrl+K"], run: () => setPaletteOpen(true) },
+    nodeWindow: { label: "Node window", keys: ["Ctrl+Shift+N"], run: () => void openNodeWindow() },
     about: { label: "About shinui", run: () => void about() },
   };
 
@@ -882,11 +897,34 @@ export default function App() {
         { command: "nextFile" },
         { command: "prevFile" },
         { separator: true },
+        { command: "nodeWindow" },
+        { separator: true },
         { dynamic: () => buffers().map((b) => ({ label: b.name, run: () => void switchTo(b.buffer), checked: b.buffer === active() })) },
       ],
     },
     { label: "Help", mnemonic: "h", items: [{ command: "shortcuts" }, { command: "about" }] },
   ];
+
+  /** Opens the node window (M3), or brings it forward. A new patch starts on the active file. */
+  async function openNodeWindow() {
+    const existing = await WebviewWindow.getByLabel("nodes");
+    if (existing) {
+      await existing.unminimize();
+      await existing.setFocus();
+      return;
+    }
+    const id = active();
+    new WebviewWindow("nodes", {
+      url: id === null ? "index.html" : `index.html?buffer=${id}`,
+      title: "Nodes — Untitled patch",
+      width: 1440,
+      height: 900,
+      minWidth: 800,
+      minHeight: 500,
+      // The browser drags processes onto the canvas; native file drops would swallow that.
+      dragDropEnabled: false,
+    });
+  }
 
   // Closing the window the OS way asks about unsaved changes too.
   onMount(() => {
@@ -896,6 +934,8 @@ export default function App() {
         if (buffers().some((b) => b.dirty)) {
           e.preventDefault();
           void requestQuit();
+        } else {
+          void WebviewWindow.getByLabel("nodes").then((w) => w?.destroy());
         }
       })
       .then((u) => (unlistenClose = u));

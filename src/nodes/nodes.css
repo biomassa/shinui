@@ -1,0 +1,187 @@
+/* The node window, after the approved mockup (Patcher.dc.html). */
+.nw { display: flex; flex-direction: column; height: 100%; background: var(--base); }
+.nw .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+
+.nw-top {
+  display: flex; align-items: center; gap: 8px; height: 48px; flex: none; padding: 0 12px;
+  background: var(--mantle); border-bottom: 1px solid var(--surface0);
+}
+.nw-name { font-size: 14px; font-weight: 600; }
+.nw-sub { font-size: 11.5px; color: var(--subtext0); }
+.nw-note { font-size: 11.5px; color: var(--yellow); margin-left: 10px; }
+.nw-flex { flex: 1; }
+.nw-sep { width: 1px; height: 22px; background: var(--surface1); margin: 0 6px; }
+.nw-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 10px;
+  border: 0; border-radius: 6px; background: var(--surface0); color: var(--text); font: inherit;
+  font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.nw-btn:hover:not(:disabled) { background: var(--surface1); }
+.nw-btn:disabled { opacity: 0.45; cursor: default; }
+.nw-btn.primary { background: var(--sky); color: var(--crust); }
+.nw-btn.on { background: var(--surface1); box-shadow: inset 0 0 0 1px var(--sky); }
+.nw-btn.grow { flex: 1; }
+
+.nw-body { flex: 1; display: flex; min-height: 0; }
+
+.nw-browser {
+  width: 260px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px;
+  background: var(--mantle); border-right: 1px solid var(--surface0); min-height: 0;
+}
+.nw-search {
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 6px;
+  background: var(--surface0); color: var(--subtext0); font-size: 12.5px; flex: none;
+}
+.nw-search input { border: 0; background: none; color: var(--text); font: inherit; outline: none; width: 100%; }
+.nw-list { overflow-y: auto; min-height: 0; flex: 1; }
+.nw-group {
+  display: flex; justify-content: space-between; width: 100%; padding: 10px 4px 4px; border: 0; background: none;
+  font: inherit; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+}
+.nw-count { color: var(--subtext0); }
+.nw-item {
+  display: flex; justify-content: space-between; gap: 6px; width: 100%; padding: 6px 8px; margin-bottom: 3px;
+  border: 0; border-radius: 5px; background: var(--base); color: var(--text); font: inherit; font-size: 12.5px;
+  text-align: left; cursor: grab;
+}
+.nw-item:hover { background: var(--surface0); }
+.nw-badge { color: var(--subtext0); font-size: 10.5px; white-space: nowrap; }
+
+.nw-canvas {
+  flex: 1; position: relative; overflow: hidden; cursor: default;
+  background-color: var(--base); background-image: radial-gradient(var(--surface0) 1px, transparent 1px);
+}
+.nw-pan { position: absolute; left: 0; top: 0; }
+.nw-layer { position: absolute; left: 0; top: 0; }
+.nw-cables { position: absolute; left: 0; top: 0; overflow: visible; }
+.nw-cable { fill: none; stroke-width: 2; opacity: 0.9; pointer-events: none; }
+.nw-cable.set { stroke-width: 3.5; }
+.nw-cable.sel { stroke-width: 3.5; opacity: 1; filter: drop-shadow(0 0 3px rgba(137, 220, 235, 0.7)); }
+.nw-cable-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; pointer-events: stroke; }
+
+.nw-node {
+  position: absolute; width: 260px; background: var(--surface0); border: 1.5px solid var(--surface1);
+  border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); cursor: default;
+}
+.nw-node.sel { border-color: var(--sky); }
+.nw-node.bypass { opacity: 0.55; }
+.nw-head { display: flex; align-items: flex-start; gap: 6px; padding: 7px 9px; border-bottom: 1px solid var(--surface1); }
+.nw-stripe { width: 4px; height: 14px; border-radius: 2px; flex: none; }
+.nw-title {
+  flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.nw-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.nw-head-tags { display: flex; align-items: center; gap: 5px; }
+.nw-edit-all {
+  border: 0; border-radius: 4px; padding: 2px 7px; background: var(--surface1); color: var(--text);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.nw-edit-all:hover { background: var(--surface2); }
+.nw-controls { display: flex; flex-direction: column; gap: 6px; cursor: default; }
+.nw-controls .prm { gap: 3px; }
+.nw-controls .prm-label, .nw-controls .prm-oneline, .nw-controls .prm-note-line { font-size: 13px; }
+.nw-controls .prm-text { font-size: 13px; height: 26px; }
+.nw-controls .choice-field { font-size: 13px; }
+.nw-controls .prm-check { font-size: 13px; }
+.nw-controls .bar-field { min-height: 26px; font-size: 13px; }
+.nw-controls .bar-value { font-size: 12.5px; }
+.nw-editall {
+  position: absolute; width: 330px; max-height: calc(100% - 16px); z-index: 12; display: flex; flex-direction: column;
+  background: var(--mantle); border: 1px solid var(--surface1); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.nw-editall-head {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--surface0);
+  font-size: 14px; font-weight: 600; cursor: move;
+}
+.nw-editall-head span { flex: 1; min-width: 0; }
+.nw-x { border: 0; background: none; color: var(--subtext0); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.nw-x:hover { color: var(--text); }
+.nw-editall-body { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.nw-tag { font-size: 11px; }
+.nw-listen { color: var(--sky); flex: none; }
+.nw-progress { height: 3px; background: var(--surface1); }
+.nw-progress > div { height: 3px; }
+.nw-card-body { padding: 7px 9px 8px; display: flex; flex-direction: column; gap: 5px; }
+.nw-thumb { height: 30px; background: var(--crust); border-radius: 4px; overflow: hidden; }
+.nw-line { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+.nw-line > span:first-child { color: var(--subtext0); }
+.nw-line > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nw-status { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.nw-status.big { font-size: 12px; gap: 8px; }
+.nw-dot { width: 7px; height: 7px; border-radius: 4px; flex: none; }
+
+.nw-port {
+  position: absolute; width: 10px; height: 10px; border-radius: 50%; cursor: crosshair; z-index: 2;
+}
+.nw-port.in { left: -6px; background: var(--base); border: 2px solid; }
+/* "free", not "empty": styles.css has a global .empty (the editor's drop hint) with pointer-events: none. */
+.nw-port.in.free { border-color: var(--surface2) !important; }
+.nw-port.out { right: -6px; }
+.nw-port:hover { transform: scale(1.3); }
+
+.nw-badge-bang {
+  position: absolute; right: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; z-index: 3;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+  background: var(--base); border: 1px solid var(--red); color: var(--red); cursor: help;
+}
+.nw-badge-bang.warn { border-color: var(--yellow); color: var(--yellow); }
+.nw-badge-bang.edge { right: auto; z-index: 1000; }
+.nw-layer > .nw-callout { z-index: 1001; }
+.nw-box { z-index: 1002; }
+.nw-callout {
+  position: absolute; left: 266px; top: -10px; width: 220px; z-index: 4; padding: 6px 8px;
+  font-size: 12.5px; line-height: 1.4; color: var(--red); background: var(--mantle);
+  border: 1px solid var(--surface1); border-radius: 6px; pointer-events: none;
+}
+.nw-callout.warn { color: var(--yellow); }
+.nw-box { position: absolute; border: 1px dashed var(--sky); background: rgba(137, 220, 235, 0.08); pointer-events: none; }
+
+.nw-legend {
+  position: absolute; left: 12px; bottom: 12px; display: flex; gap: 14px; font-size: 11px; color: var(--subtext0);
+  background: var(--mantle); border-radius: 6px; padding: 6px 10px;
+}
+.nw-legend span { display: flex; align-items: center; gap: 6px; }
+.nw-legend i { width: 18px; height: 2px; display: inline-block; }
+
+.nw-finder {
+  position: absolute; width: 280px; z-index: 10; padding: 8px; background: var(--mantle);
+  border: 1px solid var(--surface1); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.nw-finder-list { max-height: 300px; overflow-y: auto; margin-top: 6px; }
+.nw-finder .nw-item { cursor: pointer; }
+
+.nw-inspector {
+  width: 300px; flex: none; display: flex; flex-direction: column; background: var(--mantle);
+  border-left: 1px solid var(--surface0); overflow-y: auto;
+}
+.nw-insp-head { padding: 14px 16px 12px; border-bottom: 1px solid var(--surface0); }
+.nw-insp-head h2, .nw-summary h2 { margin: 4px 0 0; font-size: 17px; font-weight: 600; }
+.nw-crumb { font-size: 11px; color: var(--subtext0); }
+.nw-insp-sec { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--surface0); }
+.nw-params { gap: 14px; }
+.nw-actions { gap: 10px; }
+.nw-btn-row { display: flex; gap: 6px; }
+.nw-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nw-hint { margin: 0; font-size: 12px; color: var(--subtext0); line-height: 1.5; }
+.nw-summary { display: flex; flex-direction: column; gap: 8px; }
+.nw-out-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
+
+/* The Edit all panel reads at the nodes' size (13 px, decided 2026-12-08). */
+.nw-editall-body .prm-label, .nw-editall-body .prm-check, .nw-editall-body .prm-select { font-size: 13px; }
+.nw-editall-body .bar-field { min-height: 26px; font-size: 13px; }
+.nw-editall-body .choice-field { font-size: 13px; }
+.nw-path { overflow-wrap: anywhere; }
+.nw-dirty { display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--peach); vertical-align: middle; }
+/* Spectral processes stand out (decided 2026-12-08). */
+.nw-item.spectral { color: var(--peach); }
+.nw-badge.spectral { color: var(--peach); opacity: 0.85; }
+/* Envelope inlets on setting rows (M3, decided 2026-12-08): at the node's left edge. */
+.nw-env-port {
+  position: absolute; left: -15px; top: 9px; width: 8px; height: 8px; border-radius: 50%; z-index: 2; cursor: crosshair;
+  background: var(--base); border: 2px solid #f9e2af;
+}
+.nw-env-port.free { border-color: var(--surface2); }
+.nw-env-port:hover { transform: scale(1.3); }
+.nw-curve-panel { width: auto; }
+.curve-editor { display: block; cursor: crosshair; }

@@ -6,6 +6,9 @@ import type { ProcessSummary } from "./api";
 export const BACKEND_LABEL: Record<string, string> = { cdp: "CDP", praat: "Praat", airwindows: "Airwindows", native: "Native" };
 
 const [all, setAll] = createSignal<ProcessSummary[]>([]);
+/** Every process, combiners included (the node window's browser). */
+const [everything, setEverything] = createSignal<ProcessSummary[]>([]);
+export { everything as allProcesses };
 const [groups, setGroups] = createSignal<{ backend: string; groups: string[] }[]>([]);
 const [recent, setRecent] = createSignal<string[]>([]);
 export { all as processes, groups as processGroups, recent as recentProcesses };
@@ -14,6 +17,7 @@ export async function loadProcesses() {
   const [list, g, r] = await Promise.all([api.listProcesses(), api.invokeGroups(), api.recentProcesses()]);
   // Combiners only work in the node window; the editor's browser leaves them out.
   setAll(list.filter((p) => !p.combiner));
+  setEverything(list);
   setGroups(g);
   setRecent(r);
 }
@@ -26,13 +30,13 @@ export async function markUsed(key: string) {
 export const byKey = (key: string) => all().find((p) => p.key === key);
 
 /** Search: every word must match. Ranked: title starting with the query, title containing it, all words in the title, then in group or key, then in the description. */
-export function search(query: string, limit = 50): ProcessSummary[] {
+export function search(query: string, limit = 50, within: ProcessSummary[] = all()): ProcessSummary[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   // Every word must appear somewhere, in any order ("blur av" finds "Spectral Average — blur / average").
   const words = q.split(/\s+/);
   const scored: [number, ProcessSummary][] = [];
-  for (const p of all()) {
+  for (const p of within) {
     const t = p.title.toLowerCase();
     const named = `${t} ${(p.group ?? "").toLowerCase()} ${p.key.toLowerCase()}`;
     const all_ = `${named} ${p.shortDescription.toLowerCase()}`;
