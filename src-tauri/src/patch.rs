@@ -47,6 +47,8 @@ pub struct UiProblem {
     inlet: Option<u8>,
     /// Numbers that go into the message (a minimum count, FFT sizes).
     numbers: Vec<u64>,
+    /// A type mismatch's cable type and inlet type.
+    types: Vec<&'static str>,
 }
 
 fn port(t: PortType) -> &'static str {
@@ -58,7 +60,7 @@ fn port(t: PortType) -> &'static str {
 }
 
 fn problem(code: &'static str) -> UiProblem {
-    UiProblem { code, node: None, edge: None, nodes: vec![], inlet: None, numbers: vec![] }
+    UiProblem { code, node: None, edge: None, nodes: vec![], inlet: None, numbers: vec![], types: vec![] }
 }
 
 /// The patch edge a graph error is about, by matching its ends.
@@ -73,9 +75,12 @@ fn graph_problem(e: &GraphError, patch: &Patch) -> UiProblem {
         GraphError::UnsupportedProcess { .. } => problem("unsupportedProcess"),
         GraphError::TooFewInlets { min, got, .. } => UiProblem { numbers: vec![*min as u64, *got as u64], ..problem("tooFewInlets") },
         GraphError::NoSuchPort { port, .. } => UiProblem { inlet: Some(port.port), ..problem("noSuchPort") },
-        GraphError::TypeMismatch { edge, .. } => {
-            UiProblem { edge: edge_index(patch, edge.from.node, edge.to.node, edge.to.port), inlet: Some(edge.to.port), ..problem("typeMismatch") }
-        }
+        GraphError::TypeMismatch { edge, from, to } => UiProblem {
+            edge: edge_index(patch, edge.from.node, edge.to.node, edge.to.port),
+            inlet: Some(edge.to.port),
+            types: vec![port(*from), port(*to)],
+            ..problem("typeMismatch")
+        },
         GraphError::InletTaken { inlet } => UiProblem { inlet: Some(inlet.port), ..problem("inletTaken") },
         GraphError::SelfLoop { .. } => problem("selfLoop"),
         GraphError::Cycle { nodes } => UiProblem { nodes: nodes.iter().map(|n| n.0).collect(), ..problem("cycle") },
@@ -194,5 +199,87 @@ pub fn render_patch(args: RenderPatchArgs, state: tauri::State<'_, AppState>) ->
             RenderError::MissingInput(n) => vec![UiProblem { node: Some(n.0), ..problem("inputNotOpen") }],
             RenderError::NoTargets => vec![problem("nothingToRender")],
         },
+    })
+}
+
+/// The definition a process node runs with: the catalog's, or a Mixer's with one gain and invert
+/// per inlet.
+#[tauri::command]
+pub fn node_process_def(key: String, inlets: Option<u8>, state: tauri::State<'_, AppState>) -> Option<shinui_core::model::cdp::def::ProcessDef> {
+    let p = shinui_core::engine::graph::ProcessNode { key, values: vec![], seed: None, inlets, files: Default::default() };
+    shinui_core::engine::graph::node_def(&p, state.engine.catalog())
+}
+
+/// Disk cache use: (bytes, limit).
+#[tauri::command]
+pub fn cache_usage(state: tauri::State<'_, AppState>) -> (u64, u64) {
+    state.engine.cache_usage()
+}
+
+/// Empties the cache except what's in use. Returns the bytes freed.
+#[tauri::command]
+pub fn clear_cache(state: tauri::State<'_, AppState>) -> u64 {
+    state.engine.clear_cache()
+}
+
+fn parse_key(key: &str) -> Option<shinui_core::engine::cache::CacheKey> {
+    shinui_core::engine::cache::CacheKey::parse(key)
+}
+
+/// Drops one node's cached result ("Re-render this node").
+#[tauri::command]
+pub fn forget_result(key: String, state: tauri::State<'_, AppState>) {
+    if let Some(k) = parse_key(&key) {
+        state.engine.forget_result(k);
+    }
+}
+
+/// The size of a cached result, in bytes.
+#[tauri::command]
+pub fn result_bytes(key: String, state: tauri::State<'_, AppState>) -> Option<u64> {
+    parse_key(&key).and_then(|k| state.engine.result_bytes(k))
+}
+
+/// A cached audio result's outline for a node card: the peak level in each of `columns` slices,
+/// over all channels. Empty when the result isn't cached or isn't audio.
+#[tauri::command]
+pub fn result_peaks(key: String, columns: usize, state: tauri::State<'_, AppState>) -> Vec<f32> {
+    let Some(out) = parse_key(&key).and_then(|k| state.engine.result(k)) else { return vec![] };
+    let shinui_core::engine::value::Value::Audio(a) = &out.value else { return vec![] };
+    let len = a.channels.iter().map(Vec::len).max().unwrap_or(0);
+    if len == 0 || columns == 0 {
+        return vec![];
+    }
+    (0..columns)
+        .map(|c| {
+            let (s, e) = (c * len / columns, ((c + 1) * len / columns).max(c * len / columns + 1).min(len));
+            a.channels.iter().flat_map(|ch| ch.get(s..e.min(ch.len())).unwrap_or(&[]).iter()).fold(0.0f32, |m, x| m.max(x.abs()))
+        })
+        .collect()
+}
+
+/// Patch files (slice 2): the window builds and reads the JSON; these only touch the disk, and
+/// only files named `*.shinui-patch` (decided 2026-12-08).
+const PATCH_EXT: &str = ".shinui-patch";
+
+#[tauri::command]
+pub fn read_patch_file(path: String) -> Result<String, String> {
+    if !path.ends_with(PATCH_EXT) {
+        return Err("not a .shinui-patch file".into());
+    }
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn write_patch_file(path: String, contents: String) -> Result<(), String> {
+    if !path.ends_with(PATCH_EXT) {
+        return Err("not a .shinui-patch file".into());
+    }
+    // Write beside it and rename, so a failed save never leaves half a patch.
+    let tmp = format!("{path}.saving");
+    std::fs::write(&tmp, contents).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
     })
 }

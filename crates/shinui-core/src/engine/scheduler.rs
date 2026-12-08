@@ -315,6 +315,23 @@ impl Engine {
         self.shared.disk.lock().unwrap().as_ref().map_or((0, self.shared.config.disk_limit), DiskCache::usage)
     }
 
+    /// The size of a cached result (disk first, then memory), if it is cached.
+    pub fn result_bytes(&self, key: CacheKey) -> Option<u64> {
+        if let Some(b) = self.shared.disk.lock().unwrap().as_ref().and_then(|d| d.bytes(key)) {
+            return Some(b);
+        }
+        self.shared.memory.lock().unwrap().bytes(key)
+    }
+
+    /// Drops one cached result, so the node renders again ("Re-render this node"). An entry in
+    /// use by a running job stays on disk.
+    pub fn forget_result(&self, key: CacheKey) {
+        self.shared.memory.lock().unwrap().remove(key);
+        if let Some(d) = self.shared.disk.lock().unwrap().as_mut() {
+            d.forget(key);
+        }
+    }
+
     /// Empties the disk and memory caches except entries in use. Returns bytes freed on disk.
     pub fn clear_cache(&self) -> u64 {
         self.shared.memory.lock().unwrap().set_limit(0);

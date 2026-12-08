@@ -426,6 +426,19 @@ impl DiskCache {
         removed
     }
 
+    /// The size of `key`'s entry on disk, if it is there.
+    pub fn bytes(&self, key: CacheKey) -> Option<u64> {
+        self.entries.get(&key).map(|e| e.bytes)
+    }
+
+    /// Removes one entry unless it is pinned (in use). Returns the bytes freed.
+    pub fn forget(&mut self, key: CacheKey) -> u64 {
+        if self.pins.contains_key(&key) {
+            return 0;
+        }
+        self.remove(key)
+    }
+
     /// Removes every unpinned entry. Returns the bytes freed.
     pub fn clear(&mut self) -> u64 {
         let keys: Vec<CacheKey> = self.entries.keys().copied().filter(|k| !self.pins.contains_key(k)).collect();
@@ -479,6 +492,11 @@ impl<V> MemoryLru<V> {
 
     pub fn used(&self) -> u64 {
         self.used
+    }
+
+    /// The size `key` was stored with, without marking it as used.
+    pub fn bytes(&self, key: CacheKey) -> Option<u64> {
+        self.items.get(&key).map(|(_, b, _)| *b)
     }
 
     /// Whether `key` is held, without marking it as used.

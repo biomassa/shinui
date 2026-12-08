@@ -222,6 +222,7 @@ struct ProcessSummary {
     group: Option<String>,
     short_description: String,
     input: IoKind,
+    output: IoKind,
     /// Its result always opens as a new buffer.
     new_buffer: bool,
     /// Mixer/Crossfade: only usable in the node window.
@@ -251,6 +252,7 @@ fn list_processes(state: tauri::State<'_, AppState>) -> Vec<ProcessSummary> {
             group: shinui_core::model::cdp::cdp_group(d).map(|g| g.name.to_string()),
             short_description: d.short_description.clone(),
             input: d.input,
+            output: d.output,
             new_buffer: forces_new_buffer(d),
             combiner: d.backend() == Backend::Native,
         })
@@ -760,7 +762,15 @@ pub fn run() {
             stop_result,
             result_transport,
             patch::graph_check,
-            patch::render_patch
+            patch::render_patch,
+            patch::node_process_def,
+            patch::cache_usage,
+            patch::clear_cache,
+            patch::forget_result,
+            patch::result_bytes,
+            patch::result_peaks,
+            patch::read_patch_file,
+            patch::write_patch_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");
