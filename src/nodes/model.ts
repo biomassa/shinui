@@ -161,7 +161,25 @@ export function defaultValue(p: ParamDef): ParamValue {
 
 export const nextId = (p: Patch) => p.nodes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
 
-/** The patch as the engine reads it: a Replace-selection Output points at its Input's file. */
+/** The file a Replace-selection Output would replace: its upstream Input's, or null. */
+export function replaceTarget(p: Patch, outputId: number): number | null {
+  const seen = new Set<number>();
+  const walk = (id: number): number | null => {
+    if (seen.has(id)) return null;
+    seen.add(id);
+    const n = p.nodes.find((x) => x.id === id);
+    if (n?.kind.type === "input") return n.kind.source.type === "unassigned" ? null : n.kind.source.buffer;
+    for (const e of p.edges.filter((e) => e.to === id && e.param === undefined)) {
+      const b = walk(e.from);
+      if (b !== null) return b;
+    }
+    return null;
+  };
+  return walk(outputId);
+}
+
+/** The patch as the engine reads it: a Replace-selection Output points at its Input's file
+ * (buffer 0, which is never a real file, when it has none; rendering refuses that first). */
 export function toWire(p: Patch): Patch {
   const inputOf = (id: number, seen = new Set<number>()): number | null => {
     if (seen.has(id)) return null;
@@ -188,7 +206,7 @@ export function toWire(p: Patch): Patch {
     },
     nodes: p.nodes.filter((n) => n.kind.type !== "envelope").map((n) => {
       if (n.kind.type === "output" && n.kind.dest.type === "replace_selection")
-        return { ...n, kind: { type: "output", dest: { type: "replace_selection", buffer: inputOf(n.id) ?? -1 } } };
+        return { ...n, kind: { type: "output", dest: { type: "replace_selection", buffer: inputOf(n.id) ?? 0 } } };
       // A Mixer's always-free inlet is the window's, not the engine's: the engine gets the inlets up
       // to the last connected one (at least 2), and the settings of those branches (two whole-mix
       // settings, then a gain and an invert per branch).

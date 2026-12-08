@@ -571,6 +571,11 @@ its name when both don't fit; segmented buttons wrap their text.
       driven node's input waveform behind; saved in patch files (module points, cable `param`,
       own curves in the bank, EnvelopeRef with the value to return to). Only CDP marks settings
       automatable (622); Praat and Airwindows have none, so their nodes have no envelope inlets.
+- Decided 2026-12-08 (user): previewing in the node window: "Play preview" / "Stop preview" in
+  the top bar next to Render (plays what reaches the selected Output, else the first one,
+  looped, re-rendering as you edit); a headphones button in every node's header (not the
+  Envelope) toggles Listen here; Output nodes have Listen here in the inspector too. Render with
+  a "Replace selection" Output whose Input has no file stops with "The input's file isn't open."
 - Decided 2026-12-08 (user): a cable dropped on an inlet of the other kind (audio ↔ spectral)
   asks "Insert Analyse?" / "Insert Resynthesise?" (Insert / Cancel; Enter, Esc) in a small popup
   placed in free space (the cable's middle, else beside the target node); Insert puts the node

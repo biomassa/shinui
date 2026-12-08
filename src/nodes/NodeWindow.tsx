@@ -40,6 +40,7 @@ import {
   saveStash,
   starter,
   toWire,
+  replaceTarget,
   type Check,
   type EnvRef,
   envName,
@@ -259,7 +260,9 @@ export default function NodeWindow() {
         finish(ev.job);
         if (j.preview) {
           const d = ev.delivered.find((x) => x.kind === "preview") as { key: string | null } | undefined;
-          if (d?.key && listening() !== null && j.targets.includes(listening()!)) void playKey(d.key);
+          const at = listening();
+          const target = at === null ? null : soundOf(at);
+          if (d?.key && target !== null && j.targets.includes(target)) void playKey(d.key);
         }
         break;
       }
@@ -317,6 +320,16 @@ export default function NodeWindow() {
 
   async function render(targets: number[], preview: boolean) {
     setNote(null);
+    // An Output that replaces a selection needs its Input's file (else the engine gets no file).
+    const p0 = unwrap(patch);
+    const orphan = targets.some((t) => {
+      const n = node(t);
+      return n?.kind.type === "output" && n.kind.dest.type === "replace_selection" && replaceTarget(p0, t) === null;
+    });
+    if (orphan) {
+      setNote(message({ code: "inputNotOpen" } as Problem));
+      return;
+    }
     try {
       const job = await renderPatch({ patch: toWire(unwrap(patch)), targets, preview, jobLabel: label(), undoLabel: label(), resultName: `${inputName()} – patch` });
       jobs.set(job, { targets, preview });
@@ -351,9 +364,30 @@ export default function NodeWindow() {
       void api.stopResult();
     } else setListening(id);
   }
+  /** What listening at a node plays: an Output plays what reaches it (its source). */
+  const soundOf = (id: number): number | null => {
+    const n = node(id);
+    if (n?.kind.type !== "output") return id;
+    return patch.edges.find((e) => e.to === id && e.param === undefined && e.inlet === 0)?.from ?? null;
+  };
+  /** The top bar's Play preview: the selected Output, else the first one (decided 2026-12-08). */
+  const previewOutput = () => {
+    const sel = [...selected()].map(node).find((n) => n?.kind.type === "output");
+    return (sel ?? patch.nodes.find((n) => n.kind.type === "output"))?.id ?? null;
+  };
+  const previewing = () => listening() !== null && node(listening()!)?.kind.type === "output";
+  function togglePreview() {
+    if (previewing()) return toggleListen(listening()!);
+    const o = previewOutput();
+    if (o === null) return setNote(message({ code: "nothingToRender" } as Problem));
+    if (listening() !== null) toggleListen(listening()!);
+    toggleListen(o);
+  }
   // The listened node renders by itself when it needs to, and plays once it's ready.
   createEffect(() => {
-    const id = listening();
+    const at = listening();
+    if (at === null) return;
+    const id = soundOf(at);
     if (id === null) return;
     const c = nodeCheck(id);
     if (!c) return;
@@ -1826,6 +1860,12 @@ export default function NodeWindow() {
           <Play size={16} />
           Render
         </button>
+        <button class="nw-btn" classList={{ on: previewing() }} onClick={togglePreview}>
+          <Show when={previewing()} fallback={<Play size={16} />}>
+            <Square size={16} />
+          </Show>
+          {previewing() ? "Stop preview" : "Play preview"}
+        </button>
         <button class="nw-btn" disabled={running() === 0} onClick={stopAll}>
           <Square size={16} />
           Stop
@@ -1987,8 +2027,17 @@ export default function NodeWindow() {
                       </span>
                       <div class="nw-head-side">
                         <div class="nw-head-tags">
-                          <Show when={listening() === n.id}>
-                            <Headphones size={13} class="nw-listen" />
+                          <Show when={live().kind.type !== "envelope"}>
+                            <button
+                              class="nw-listen-btn"
+                              classList={{ on: listening() === n.id }}
+                              aria-label={listening() === n.id ? "Stop listening" : "Listen here"}
+                              title={listening() === n.id ? "Stop listening" : "Listen here"}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={() => toggleListen(n.id)}
+                            >
+                              <Headphones size={13} />
+                            </button>
                           </Show>
                           <span class="nw-tag" style={{ color: tag(live())[1] }}>
                             {tag(live())[0]}
@@ -2440,7 +2489,7 @@ export default function NodeWindow() {
                   </Show>
                   <Show when={k().type === "input" || k().type === "output"}>
                     <div class="nw-insp-sec nw-actions">
-                      <Show when={k().type === "input"}>
+                      <Show when={k().type === "input" || k().type === "output"}>
                         <button class="nw-btn grow" classList={{ on: listening() === n().id }} onClick={() => toggleListen(n().id)}>
                           <Show when={listening() === n().id} fallback={<Play size={16} />}>
                             <Square size={16} />

@@ -198,3 +198,10 @@
 .nw-import { width: 380px; }
 .nw-chain { cursor: pointer; align-items: baseline; }
 .nw-chain > span:first-child { overflow-wrap: anywhere; }
+/* Listen here on each node (decided 2026-12-08). */
+.nw-listen-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; padding: 0;
+  border: 0; border-radius: 4px; background: none; color: var(--subtext0); cursor: pointer;
+}
+.nw-listen-btn:hover { background: var(--surface1); color: var(--text); }
+.nw-listen-btn.on { color: var(--sky); background: rgba(137, 220, 235, 0.15); }
