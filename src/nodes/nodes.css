@@ -87,7 +87,7 @@
 .nw-controls .bar-field { min-height: 26px; font-size: 13px; }
 .nw-controls .bar-value { font-size: 12.5px; }
 .nw-editall {
-  position: absolute; width: 330px; max-height: calc(100% - 16px); z-index: 12; display: flex; flex-direction: column;
+  position: absolute; width: 330px; max-height: calc(100% - var(--top, 0px) - 8px); z-index: 12; display: flex; flex-direction: column;
   background: var(--mantle); border: 1px solid var(--surface1); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 .nw-editall-head {
@@ -97,7 +97,7 @@
 .nw-editall-head span { flex: 1; min-width: 0; }
 .nw-x { border: 0; background: none; color: var(--subtext0); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .nw-x:hover { color: var(--text); }
-.nw-editall-body { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.nw-editall-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .nw-tag { font-size: 11px; }
 .nw-listen { color: var(--sky); flex: none; }
 .nw-progress { height: 3px; background: var(--surface1); }

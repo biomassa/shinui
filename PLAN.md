@@ -571,6 +571,8 @@ its name when both don't fit; segmented buttons wrap their text.
       driven node's input waveform behind; saved in patch files (module points, cable `param`,
       own curves in the bank, EnvelopeRef with the value to return to). Only CDP marks settings
       automatable (622); Praat and Airwindows have none, so their nodes have no envelope inlets.
+- Decided 2026-12-08 (user): no "Inlet n isn't connected." notice; Edit all and the other
+  floating panels fit the visible canvas and scroll.
 - [x] Time-based settings in nodes, slice 3 (2026-12-08; checked on Xvfb with Stutter, Tap Delay,
       Fractal Distort): engine `ParamValue::RelativeTimes { value, column }` (times as fractions of
       the node's input, projected at run time like bank curves; `plan_param` projects it too if

@@ -1029,9 +1029,11 @@ export default function NodeWindow() {
 
   // ---- what the cards and inspector show ------------------------------------------------------
 
-  const problemsOf = (id: number) => check().problems.filter((p) => p.node === id && p.edge === null);
+  // "Inlet n isn't connected." is left out: an unpatched inlet is obvious (decided 2026-12-08).
+  const shown = (p: Problem) => p.code !== "missingInput";
+  const problemsOf = (id: number) => check().problems.filter((p) => p.node === id && p.edge === null && shown(p));
   const warningsOf = (id: number) => check().warnings.filter((p) => p.node === id && p.edge === null);
-  const edgeProblem = (i: number) => check().problems.find((p) => p.edge === i) ?? check().warnings.find((p) => p.edge === i);
+  const edgeProblem = (i: number) => check().problems.find((p) => p.edge === i && shown(p)) ?? check().warnings.find((p) => p.edge === i);
   const needsRender = () => patch.nodes.filter((n) => n.kind.type !== "input" && n.kind.type !== "output" && nodeCheck(n.id)?.ready && !nodeCheck(n.id)?.cached).length;
   const destLabel = (k: Kind) =>
     k.type !== "output" ? "" : k.dest.type === "new_buffer" ? "New buffer" : k.dest.type === "replace_selection" ? "Replace selection" : k.dest.path.split(/[\\/]/).pop()!;
@@ -1858,7 +1860,7 @@ export default function NodeWindow() {
               };
               return (
                 <Show when={r()}>
-                  <div class="nw-editall nw-curve-panel" style={{ left: `${t().x}px`, top: `${t().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                  <div class="nw-editall nw-curve-panel" style={{ left: `${t().x}px`, top: `${t().y}px`, "--top": `${t().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
                     <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, timeEdit, setTimeEdit)}>
                       <span>{heading()}</span>
                       <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setTimeEdit(null)}>
@@ -1890,7 +1892,7 @@ export default function NodeWindow() {
               };
               return (
                 <Show when={pts().length}>
-                  <div class="nw-editall nw-curve-panel" style={{ left: `${c().x}px`, top: `${c().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                  <div class="nw-editall nw-curve-panel" style={{ left: `${c().x}px`, top: `${c().y}px`, "--top": `${c().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
                     <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, curveEdit, setCurveEdit)}>
                       <span>{heading()}</span>
                       <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setCurveEdit(null)}>
@@ -1911,7 +1913,7 @@ export default function NodeWindow() {
               const n = () => node(f().id);
               return (
                 <Show when={n() && procDef(n()!)}>
-                  <div class="nw-editall" style={{ left: `${f().x}px`, top: `${f().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                  <div class="nw-editall" style={{ left: `${f().x}px`, top: `${f().y}px`, "--top": `${f().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
                     <div class="nw-editall-head" onMouseDown={dragEditAll}>
                       <span>{title(n()!)}</span>
                       <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setEditAll(null)}>
@@ -1946,7 +1948,7 @@ export default function NodeWindow() {
 
           <Show when={finder()}>
             {(f) => (
-              <div class="nw-finder" style={{ left: `${f().x}px`, top: `${f().y}px` }} onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+              <div class="nw-finder" style={{ left: `${f().x}px`, top: `${f().y}px`, "--top": `${f().y}px` }} onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
                 <label class="nw-search">
                   <Search size={14} />
                   <input
