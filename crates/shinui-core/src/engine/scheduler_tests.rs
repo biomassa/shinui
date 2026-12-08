@@ -490,3 +490,58 @@ fn previews_are_not_queued_behind_an_apply() {
     open_gate.send(()).unwrap();
     open_gate.send(()).unwrap();
 }
+
+#[test]
+fn a_patch_from_the_node_window_checks_renders_and_then_shows_as_cached() {
+    use crate::engine::patch::Patch;
+    let engine = engine_with(Arc::new(Fake::default()), None);
+    let b = open(&engine, vec![0.5; 8]);
+    let json = format!(
+        r#"{{"nodes": [
+            {{"id": 5, "kind": {{"type": "input", "source": {{"type": "whole", "buffer": {}}}}}, "pos": [0, 0]}},
+            {{"id": 9, "kind": {{"type": "process", "key": "{WAV}", "values": [{{"Number": 2.0}}]}}, "pos": [120, 0]}},
+            {{"id": 2, "kind": {{"type": "output", "dest": {{"type": "new_buffer"}}}}, "pos": [240, 0]}},
+            {{"id": 3, "kind": {{"type": "process", "key": "{WAV}", "values": []}}}}
+        ],
+        "edges": [{{"from": 5, "to": 9}}, {{"from": 9, "to": 2}}]}}"#,
+        b.0
+    );
+    let patch: Patch = serde_json::from_str(&json).unwrap();
+
+    let check = engine.check(&patch);
+    assert!(check.problems.is_empty());
+    assert!(check.keys.contains_key(&NodeId(9)));
+    assert!(!check.keys.contains_key(&NodeId(3)), "an unconnected node has no input, so no key");
+    assert!(check.cached.is_empty());
+
+    // Listening at node 9 renders its part only and hands back its key.
+    let job = engine
+        .render(RenderRequest {
+            graph: check.graph.clone(),
+            targets: vec![NodeId(9)],
+            purpose: JobPurpose::Preview,
+            label: String::new(),
+            splice: SpliceInfo { label: String::new(), tolerance: 0 },
+            result_name: "patch".into(),
+        })
+        .unwrap();
+    let got = delivered(&until_done(&engine, job));
+    let Delivery::Preview { node, key: Some(key) } = got[0] else { panic!("{got:?}") };
+    assert_eq!((node, key), (NodeId(9), check.keys[&NodeId(9)]));
+    let Value::Audio(a) = &engine.result(key).unwrap().value else { panic!() };
+    assert_eq!(a.channels[0][0], 1.0);
+    assert!(engine.check(&patch).cached.contains(&NodeId(9)));
+
+    // Rendering the Output opens a new buffer.
+    let job = engine
+        .render(RenderRequest {
+            graph: check.graph,
+            targets: vec![NodeId(2)],
+            purpose: JobPurpose::Apply,
+            label: String::new(),
+            splice: SpliceInfo { label: String::new(), tolerance: 0 },
+            result_name: "patch".into(),
+        })
+        .unwrap();
+    assert!(matches!(delivered(&until_done(&engine, job))[0], Delivery::NewBuffers { .. }));
+}

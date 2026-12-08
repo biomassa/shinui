@@ -360,6 +360,17 @@ impl Graph {
         id
     }
 
+    /// Adds a node under an id the caller chose (a patch from the node window keeps its own ids).
+    /// Returns false, adding nothing, if the id is taken.
+    pub fn add_with_id(&mut self, id: NodeId, kind: NodeKind, bypass: bool, pos: (f32, f32)) -> bool {
+        if self.node(id).is_some() {
+            return false;
+        }
+        self.next_id = self.next_id.max(id.0);
+        self.nodes.push(Node { id, kind, bypass, pos });
+        true
+    }
+
     /// Removes a node and every cable to or from it.
     pub fn remove(&mut self, id: NodeId) -> Option<Node> {
         let i = self.nodes.iter().position(|n| n.id == id)?;

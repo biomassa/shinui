@@ -1,0 +1,198 @@
+//! Commands for the node window (M3): check a patch as it is edited, and render it.
+//!
+//! Problems go back as codes with the nodes and cables they concern, not as sentences: the
+//! wording is the window's (user-visible text).
+
+use serde::Serialize;
+use shinui_core::cdp::runner::JobPurpose;
+use shinui_core::commands::cdp::timing_tolerance;
+use shinui_core::engine::graph::{GraphError, GraphWarning, NodeId, NodeKind, PortType, ProcessLookup};
+use shinui_core::engine::patch::{Patch, PatchProblem};
+use shinui_core::engine::scheduler::{RenderError, RenderRequest, SpliceInfo};
+
+use crate::AppState;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiCheck {
+    nodes: Vec<UiNodeCheck>,
+    problems: Vec<UiProblem>,
+    warnings: Vec<UiProblem>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiNodeCheck {
+    id: u32,
+    /// Declared inlet types; empty when the node's process is unknown or unsupported.
+    inlets: Vec<&'static str>,
+    /// What the node puts out after sets are propagated; `None` for an Output or a node that
+    /// can't be checked.
+    outlet: Option<&'static str>,
+    /// Its result is in the cache, under this key (hex).
+    cached: Option<String>,
+    /// It can be keyed: its inputs are all connected and known.
+    ready: bool,
+}
+
+/// One problem, as a code with what it concerns. `edge` is an index into the patch's edges.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiProblem {
+    code: &'static str,
+    node: Option<u32>,
+    edge: Option<usize>,
+    /// The other nodes involved (a cycle), or the inlet concerned.
+    nodes: Vec<u32>,
+    inlet: Option<u8>,
+    /// Numbers that go into the message (a minimum count, FFT sizes).
+    numbers: Vec<u64>,
+}
+
+fn port(t: PortType) -> &'static str {
+    match t {
+        PortType::Audio => "audio",
+        PortType::Spectral => "spectral",
+        PortType::AudioSet => "audioSet",
+    }
+}
+
+fn problem(code: &'static str) -> UiProblem {
+    UiProblem { code, node: None, edge: None, nodes: vec![], inlet: None, numbers: vec![] }
+}
+
+/// The patch edge a graph error is about, by matching its ends.
+fn edge_index(patch: &Patch, from: NodeId, to: NodeId, inlet: u8) -> Option<usize> {
+    patch.edges.iter().position(|e| e.from == from.0 && e.to == to.0 && e.inlet == inlet)
+}
+
+fn graph_problem(e: &GraphError, patch: &Patch) -> UiProblem {
+    let mut p = match e {
+        GraphError::UnknownNode(_) => problem("unknownNode"),
+        GraphError::UnknownProcess { .. } => problem("unknownProcess"),
+        GraphError::UnsupportedProcess { .. } => problem("unsupportedProcess"),
+        GraphError::TooFewInlets { min, got, .. } => UiProblem { numbers: vec![*min as u64, *got as u64], ..problem("tooFewInlets") },
+        GraphError::NoSuchPort { port, .. } => UiProblem { inlet: Some(port.port), ..problem("noSuchPort") },
+        GraphError::TypeMismatch { edge, .. } => {
+            UiProblem { edge: edge_index(patch, edge.from.node, edge.to.node, edge.to.port), inlet: Some(edge.to.port), ..problem("typeMismatch") }
+        }
+        GraphError::InletTaken { inlet } => UiProblem { inlet: Some(inlet.port), ..problem("inletTaken") },
+        GraphError::SelfLoop { .. } => problem("selfLoop"),
+        GraphError::Cycle { nodes } => UiProblem { nodes: nodes.iter().map(|n| n.0).collect(), ..problem("cycle") },
+        GraphError::MissingInput { inlet } => UiProblem { inlet: Some(inlet.port), ..problem("missingInput") },
+        GraphError::SetIntoSelection { .. } => problem("setIntoSelection"),
+        GraphError::SpectralSettingsDiffer { a, b, .. } => {
+            UiProblem { numbers: vec![a.points.into(), a.overlap.into(), b.points.into(), b.overlap.into()], ..problem("spectralSettingsDiffer") }
+        }
+        GraphError::BypassNotPossible { .. } => problem("bypassNotPossible"),
+    };
+    p.node = e.node().map(|n| n.0);
+    p
+}
+
+/// Checks a patch without running anything. The window calls it (debounced) after each edit.
+#[tauri::command]
+pub fn graph_check(patch: Patch, state: tauri::State<'_, AppState>) -> UiCheck {
+    let check = state.engine.check(&patch);
+    let mut problems: Vec<UiProblem> = check
+        .problems
+        .iter()
+        .map(|p| match p {
+            PatchProblem::DuplicateNode(id) => UiProblem { node: Some(*id), ..problem("duplicateNode") },
+            PatchProblem::Edge { index, error } => UiProblem { edge: Some(*index), ..graph_problem(error, &patch) },
+        })
+        .collect();
+    problems.extend(check.validation.errors.iter().map(|e| graph_problem(e, &patch)));
+    let warnings = check
+        .validation
+        .warnings
+        .iter()
+        .map(|w| match w {
+            GraphWarning::DualSpectralIntoSpectral { edge } => UiProblem {
+                node: Some(edge.to.node.0),
+                edge: edge_index(&patch, edge.from.node, edge.to.node, edge.to.port),
+                ..problem("dualSpectralIntoSpectral")
+            },
+        })
+        .collect();
+    let nodes = check
+        .graph
+        .nodes()
+        .iter()
+        .map(|n| {
+            let ports = check.ports.get(&n.id).and_then(|p| p.as_ref().ok());
+            let key = check.keys.get(&n.id);
+            UiNodeCheck {
+                id: n.id.0,
+                inlets: ports.map(|p| p.inlets.iter().map(|t| port(*t)).collect()).unwrap_or_default(),
+                outlet: check.validation.outlet_types.get(&n.id).map(|t| port(*t)).or_else(|| ports.and_then(|p| p.outlet).map(port)),
+                cached: key.filter(|_| check.cached.contains(&n.id)).map(|k| k.to_string()),
+                ready: key.is_some(),
+            }
+        })
+        .collect();
+    UiCheck { nodes, problems, warnings }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPatchArgs {
+    patch: Patch,
+    /// Output nodes to deliver, or the node to listen at.
+    targets: Vec<u32>,
+    preview: bool,
+    job_label: String,
+    undo_label: String,
+    result_name: String,
+}
+
+/// Why a patch can't render, as codes (see [`UiProblem`]).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiRenderRefused {
+    problems: Vec<UiProblem>,
+}
+
+/// Renders a patch: its Output nodes, or (a preview) the node being listened at. Returns the job.
+#[tauri::command]
+pub fn render_patch(args: RenderPatchArgs, state: tauri::State<'_, AppState>) -> Result<u64, UiRenderRefused> {
+    let catalog = state.engine.catalog();
+    let (graph, _) = args.patch.to_graph(catalog);
+    let targets: Vec<NodeId> = args.targets.iter().map(|&t| NodeId(t)).collect();
+    // A replaced selection keeps its markers within the loosest timing of any process upstream.
+    let part = graph.upstream(&targets);
+    let points = graph
+        .nodes()
+        .iter()
+        .filter_map(|n| match &n.kind {
+            NodeKind::Analyse { pvoc } if part.contains(&n.id) => Some(pvoc.points),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(graph.defaults.pvoc.points);
+    let tolerance = graph
+        .nodes()
+        .iter()
+        .filter(|n| part.contains(&n.id))
+        .filter_map(|n| match &n.kind {
+            NodeKind::Process(p) => catalog.process(&p.key).map(|d| timing_tolerance(d.category, points)),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    let req = RenderRequest {
+        graph,
+        targets,
+        purpose: if args.preview { JobPurpose::Preview } else { JobPurpose::Apply },
+        label: args.job_label,
+        splice: SpliceInfo { label: args.undo_label, tolerance },
+        result_name: args.result_name,
+    };
+    state.engine.render(req).map(|j| j.0).map_err(|e| UiRenderRefused {
+        problems: match e {
+            RenderError::Invalid(errors) => errors.iter().map(|e| graph_problem(e, &args.patch)).collect(),
+            RenderError::MissingInput(n) => vec![UiProblem { node: Some(n.0), ..problem("inputNotOpen") }],
+            RenderError::NoTargets => vec![problem("nothingToRender")],
+        },
+    })
+}

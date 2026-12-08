@@ -12,6 +12,7 @@ pub mod forms;
 pub mod pitch;
 pub mod graph;
 pub mod messages;
+pub mod patch;
 pub mod pool;
 pub mod scheduler;
 pub mod spectral;

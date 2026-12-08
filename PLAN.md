@@ -473,6 +473,36 @@ images (Photo sonification), breakpoint/envelope data, and the non-audio outputs
 praatAudioTools scripts write (pictures, MusicXML, text). Which types and how they look: asked at
 M3 design time.
 
+Order (user, 2026-12-08): M3 now ("Go nodes"); after the nodes are done, M1′ (editor features
+inherited conceptually from tui-wave). UPIC slices 3-4 wait.
+Provisional choices for slice 1 (the questions went unanswered; built as recommended, to be
+confirmed when the user sees it): slices = 1) window, canvas, Input / process / Mixer / Output
+nodes, cables, inspector, Render, Listen here; 2) patch save/load; 3) Analyse/Resynthesise and
+spectral cables; 4) the tui-wave chain importer; 5) new data types. Rendering = on Render, plus
+automatic for the node being listened to. Adding nodes = drag from the browser, or double-click
+the canvas for a search at the pointer. Opening = Window ▸ Node window, Ctrl+Shift+N. Layout =
+the approved mockup (`Patcher.dc.html` in the "shinui mockups" artifact).
+
+Decided 2026-12-08: a node's curves, markers and time lists draw against 0-100 % of the node's
+input (the engine's normalised curves; with a rendered input its waveform shows behind and seconds
+appear as a hint). Slice 1's inspector edits numbers, toggles, choices, lists, text and files;
+time-based kinds run with their starting values (thumbnail shown) and become editable in slice 3.
+Wording: window title "Nodes — Untitled patch"; jobs list "Patch: Untitled patch"; a result
+opened as a new file "<input file> – patch"; undo after replacing a selection "Patch: Untitled
+patch". Plan (advisor): the patch DTO lives in shinui-core (serde, keeps node ids, carries the
+envelope bank; slice 2's file format reuses it); one `graph_check` command returns ports, errors,
+warnings, outlet types and cache status; the parameter list is extracted from ProcessPanel in its
+own commit first; the patch is stashed (not lost on hot reload or closing the window).
+- [ ] Slice 1: the window, canvas, nodes, cables, inspector, Render, Listen here
+  - [x] Headless part (2026-12-08): `engine::patch` (serde `Patch`, keeps the window's node ids,
+        bad cables reported and left out), `Engine::check` (ports, errors, warnings, keys, cache
+        status; missing inputs left out, not fatal), input snapshot and keying shared with
+        `render_in` (`snapshot_and_key`); a node with an empty inlet gets no key. Tauri commands
+        `graph_check` and `render_patch` return problems as codes (`unknownProcess`,
+        `typeMismatch`, `missingInput`, `cycle`, …); their wording is still to be asked.
+        Previews now carry their node.
+  - [ ] Parameter list extracted from ProcessPanel (own commit, checked in the editor)
+  - [ ] Second window, canvas, nodes, cables, inspector, Render, Listen here, stash
 - [ ] Patch file format (save/load)
 - [ ] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes)
 - [ ] Node window UI (second Tauri window): canvas, browser, inspector, listen-at-node,

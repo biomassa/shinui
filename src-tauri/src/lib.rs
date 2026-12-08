@@ -39,6 +39,8 @@ use shinui_core::model::selection::Selection;
 use tauri::ipc::Response;
 use tauri::Emitter;
 
+mod patch;
+
 struct AppState {
     engine: Arc<Engine>,
     /// Playback engines, one per buffer that has been played. `None` when no output device is
@@ -145,7 +147,8 @@ enum UiDelivery {
     FileFailed { path: String, message: String },
     Pending { pending: u64 },
     /// The result is in the cache under `key` (hex); play it with `play_result`.
-    Preview { key: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    Preview { node: u32, key: Option<String> },
 }
 
 fn ui_event(ev: EngineEvent) -> Option<UiEvent> {
@@ -184,7 +187,7 @@ fn ui_event(ev: EngineEvent) -> Option<UiEvent> {
                     Delivery::Files { paths, .. } => UiDelivery::Files { paths: paths.iter().map(|p| p.display().to_string()).collect() },
                     Delivery::FileFailed { path, message, .. } => UiDelivery::FileFailed { path: path.display().to_string(), message },
                     Delivery::Pending { pending, .. } => UiDelivery::Pending { pending: pending.0 },
-                    Delivery::Preview { key, .. } => UiDelivery::Preview { key: key.map(|k| k.to_string()) },
+                    Delivery::Preview { node, key } => UiDelivery::Preview { node: node.0, key: key.map(|k| k.to_string()) },
                 })
                 .collect(),
         },
@@ -755,7 +758,9 @@ pub fn run() {
             decide,
             play_result,
             stop_result,
-            result_transport
+            result_transport,
+            patch::graph_check,
+            patch::render_patch
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

@@ -39,7 +39,8 @@ use crate::engine::apply::{build_apply, ApplyError, ApplyRequest};
 use crate::engine::buffers::{BufferId, BufferStore};
 use crate::engine::cache::{compute_keys, hash_audio, CacheKey, DiskCache, KeyContext, KeyHasher, MemoryLru};
 use crate::engine::exec::{NodeError, NodeExecutor, NodeTask};
-use crate::engine::graph::{Graph, GraphError, InputSource, NodeId, NodeKind, OutputDest};
+use crate::engine::graph::{Graph, GraphError, InputSource, NodeId, NodeKind, OutputDest, Ports, Validation};
+use crate::engine::patch::{Patch, PatchProblem};
 use crate::engine::pool::{JobId, PoolEvent, TaskOutcome, WorkerPool};
 use crate::engine::value::{self, AudioValue, NodeOutput, SideOutputs, Value};
 use crate::model::cdp::def::Backend;
@@ -225,6 +226,18 @@ struct Shared {
     config: EngineConfig,
 }
 
+/// What [`Engine::check`] found.
+#[derive(Debug)]
+pub struct PatchCheck {
+    pub graph: Graph,
+    pub problems: Vec<PatchProblem>,
+    pub validation: Validation,
+    pub ports: HashMap<NodeId, Result<Ports, GraphError>>,
+    pub keys: HashMap<NodeId, CacheKey>,
+    /// Nodes whose result is in the memory or disk cache.
+    pub cached: HashSet<NodeId>,
+}
+
 pub struct Engine {
     shared: Arc<Shared>,
     events: Receiver<EngineEvent>,
@@ -307,6 +320,27 @@ impl Engine {
         self.shared.memory.lock().unwrap().set_limit(0);
         self.shared.memory.lock().unwrap().set_limit(self.shared.config.memory_limit);
         self.shared.disk.lock().unwrap().as_mut().map_or(0, DiskCache::clear)
+    }
+
+    /// Checks a patch from the node window without running anything: what can't be connected,
+    /// what's wrong with the graph, each node's ports, and which nodes already have a cached
+    /// result. Inputs that are missing are left out rather than failing the check.
+    pub fn check(&self, patch: &Patch) -> PatchCheck {
+        let sh = &self.shared;
+        let (graph, problems) = patch.to_graph(sh.catalog.as_ref());
+        let validation = graph.validate(sh.catalog.as_ref());
+        let ports = graph.nodes().iter().map(|n| (n.id, n.ports(sh.catalog.as_ref()))).collect();
+        let all: HashSet<NodeId> = graph.nodes().iter().map(|n| n.id).collect();
+        let keys = snapshot_and_key(sh, &graph, &all, &validation, false).map(|(_, k)| k).unwrap_or_default();
+        let cached = {
+            let memory = sh.memory.lock().unwrap();
+            let disk = sh.disk.lock().unwrap();
+            keys.iter()
+                .filter(|(_, k)| memory.contains(**k) || disk.as_ref().is_some_and(|d| d.contains(**k)))
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        PatchCheck { graph, problems, validation, ports, keys, cached }
     }
 
     /// Starts a render. Returns its job, or why it can't start.
@@ -401,6 +435,87 @@ fn start_next_apply(sh: &Shared, buffer: BufferId) {
     }
 }
 
+/// Snapshots a graph's buffer inputs (within `part`) and keys every node that can be keyed.
+/// `strict`: a missing or unassigned input is an error (a render); otherwise that input is left
+/// out and what depends on it gets no key (a status check).
+fn snapshot_and_key(
+    sh: &Shared,
+    graph: &Graph,
+    part: &HashSet<NodeId>,
+    validation: &Validation,
+    strict: bool,
+) -> Result<(HashMap<NodeId, InputSnapshot>, HashMap<NodeId, CacheKey>), RenderError> {
+    // Snapshots of buffer inputs: clone the shared samples under the lock, slice and hash
+    // outside it.
+    let mut snapshots: HashMap<NodeId, InputSnapshot> = HashMap::new();
+    for node in graph.nodes().iter().filter(|n| part.contains(&n.id)) {
+        let NodeKind::Input(src) = &node.kind else { continue };
+        let buffer_id = match src {
+            InputSource::BufferSelection(b) | InputSource::WholeBuffer(b) | InputSource::BufferRange(b, _, _) => *b,
+            InputSource::File(_) => continue,
+            InputSource::Unassigned if strict => return Err(RenderError::MissingInput(node.id)),
+            InputSource::Unassigned => continue,
+        };
+        let (channels, rate, marks, range, generation, bits) = {
+            let store = sh.buffers.lock().unwrap();
+            let Some(buf) = store.get(buffer_id) else {
+                if strict {
+                    return Err(RenderError::MissingInput(node.id));
+                }
+                continue;
+            };
+            let doc = buf.doc();
+            let len = doc.len_samples();
+            let range = match src {
+                InputSource::BufferRange(_, s, e) => (*s.min(&len), *e.min(&len)),
+                InputSource::BufferSelection(_) => doc.selection.map(|s| s.normalized()).filter(|(s, e)| s < e).unwrap_or((0, len)),
+                _ => (0, len),
+            };
+            (doc.channels.clone(), doc.sample_rate, doc.head_tail_marks.clone(), range, buf.generation(), doc.bits_per_sample)
+        };
+        let (s, e) = range;
+        let sliced: Vec<Vec<f32>> = channels.iter().map(|c| c[s.min(c.len())..e.min(c.len())].to_vec()).collect();
+        let key = hash_audio(&channels, range, rate, &marks);
+        let value = AudioValue {
+            channels: Arc::new(sliced),
+            sample_rate: rate,
+            head_tail_marks: marks.iter().filter(|&&m| m >= s && m < e).map(|&m| m - s).collect(),
+            tail_frames: 0,
+        };
+        snapshots.insert(node.id, InputSnapshot { buffer: Some(buffer_id), range, generation, value, key, bits_per_sample: bits });
+    }
+
+    let cfg = &sh.config;
+    let program = |b: Backend| match b {
+        Backend::Cdp => cfg.cdp_identity.clone(),
+        Backend::Praat => cfg.praat_identity.clone(),
+        _ => String::new(),
+    };
+    let snaps: Vec<(InputSource, CacheKey)> = graph
+        .nodes()
+        .iter()
+        .filter_map(|n| match (&n.kind, snapshots.get(&n.id)) {
+            (NodeKind::Input(src), Some(s)) => Some((src.clone(), s.key)),
+            _ => None,
+        })
+        .collect();
+    let input_identity = |src: &InputSource| -> Option<CacheKey> {
+        if let InputSource::File(p) = src {
+            return file_identity(p).map(|id| KeyHasher::new().str("file").str(&id).finish());
+        }
+        snaps.iter().find(|(s, _)| s == src).map(|(_, k)| *k)
+    };
+    let file_id = |p: &Path| file_identity(p);
+    let ctx = KeyContext {
+        catalog_fingerprint: sh.catalog_fingerprint,
+        program_identity: &program,
+        input_identity: &input_identity,
+        file_identity: &file_id,
+    };
+    let keys = compute_keys(graph, validation, sh.catalog.as_ref(), &ctx);
+    Ok((snapshots, keys))
+}
+
 /// Starts a render under a job id already given out.
 fn render_in(sh: &Shared, job: JobId, req: RenderRequest, apply_buffer: Option<BufferId>, announced: bool) -> Result<(), RenderError> {
     {
@@ -416,69 +531,7 @@ fn render_in(sh: &Shared, job: JobId, req: RenderRequest, apply_buffer: Option<B
             return Err(RenderError::Invalid(errors));
         }
 
-        // Snapshots of buffer inputs: clone the shared samples under the lock, slice and hash
-        // outside it.
-        let mut snapshots: HashMap<NodeId, InputSnapshot> = HashMap::new();
-        for node in req.graph.nodes().iter().filter(|n| part.contains(&n.id)) {
-            let NodeKind::Input(src) = &node.kind else { continue };
-            let buffer_id = match src {
-                InputSource::BufferSelection(b) | InputSource::WholeBuffer(b) | InputSource::BufferRange(b, _, _) => *b,
-                InputSource::File(_) => continue,
-                InputSource::Unassigned => return Err(RenderError::MissingInput(node.id)),
-            };
-            let (channels, rate, marks, range, generation, bits) = {
-                let store = sh.buffers.lock().unwrap();
-                let buf = store.get(buffer_id).ok_or(RenderError::MissingInput(node.id))?;
-                let doc = buf.doc();
-                let len = doc.len_samples();
-                let range = match src {
-                    InputSource::BufferRange(_, s, e) => (*s.min(&len), *e.min(&len)),
-                    InputSource::BufferSelection(_) => doc.selection.map(|s| s.normalized()).filter(|(s, e)| s < e).unwrap_or((0, len)),
-                    _ => (0, len),
-                };
-                (doc.channels.clone(), doc.sample_rate, doc.head_tail_marks.clone(), range, buf.generation(), doc.bits_per_sample)
-            };
-            let (s, e) = range;
-            let sliced: Vec<Vec<f32>> = channels.iter().map(|c| c[s.min(c.len())..e.min(c.len())].to_vec()).collect();
-            let key = hash_audio(&channels, range, rate, &marks);
-            let value = AudioValue {
-                channels: Arc::new(sliced),
-                sample_rate: rate,
-                head_tail_marks: marks.iter().filter(|&&m| m >= s && m < e).map(|&m| m - s).collect(),
-                tail_frames: 0,
-            };
-            snapshots.insert(node.id, InputSnapshot { buffer: Some(buffer_id), range, generation, value, key, bits_per_sample: bits });
-        }
-
-        let cfg = &sh.config;
-        let program = |b: Backend| match b {
-            Backend::Cdp => cfg.cdp_identity.clone(),
-            Backend::Praat => cfg.praat_identity.clone(),
-            _ => String::new(),
-        };
-        let snaps: Vec<(InputSource, CacheKey)> = req
-            .graph
-            .nodes()
-            .iter()
-            .filter_map(|n| match (&n.kind, snapshots.get(&n.id)) {
-                (NodeKind::Input(src), Some(s)) => Some((src.clone(), s.key)),
-                _ => None,
-            })
-            .collect();
-        let input_identity = |src: &InputSource| -> Option<CacheKey> {
-            if let InputSource::File(p) = src {
-                return file_identity(p).map(|id| KeyHasher::new().str("file").str(&id).finish());
-            }
-            snaps.iter().find(|(s, _)| s == src).map(|(_, k)| *k)
-        };
-        let file_id = |p: &Path| file_identity(p);
-        let ctx = KeyContext {
-            catalog_fingerprint: sh.catalog_fingerprint,
-            program_identity: &program,
-            input_identity: &input_identity,
-            file_identity: &file_id,
-        };
-        let keys = compute_keys(&req.graph, &validation, sh.catalog.as_ref(), &ctx);
+        let (snapshots, keys) = snapshot_and_key(sh, &req.graph, &part, &validation, true)?;
 
         let mut sched = sh.sched.lock().unwrap();
         let order: Vec<NodeId> = validation.order.iter().copied().filter(|n| part.contains(n)).collect();

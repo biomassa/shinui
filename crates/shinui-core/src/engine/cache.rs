@@ -197,7 +197,9 @@ pub fn compute_keys(
                 None => complete = false,
             }
         }
-        if !complete {
+        // A node with an empty inlet can't run, so it has no result to key.
+        let needed = node.ports(lookup).map_or(0, |p| p.inlets.len());
+        if !complete || inlets.len() < needed {
             continue;
         }
         inlets.sort_by_key(|(port, _)| *port);
@@ -477,6 +479,11 @@ impl<V> MemoryLru<V> {
 
     pub fn used(&self) -> u64 {
         self.used
+    }
+
+    /// Whether `key` is held, without marking it as used.
+    pub fn contains(&self, key: CacheKey) -> bool {
+        self.items.contains_key(&key)
     }
 
     pub fn get(&mut self, key: CacheKey) -> Option<&V> {
