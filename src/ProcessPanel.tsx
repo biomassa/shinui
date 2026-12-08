@@ -9,13 +9,12 @@ import { Play, Square, X } from "lucide-solid";
 import * as api from "./api";
 import type { BufferInfo, ParamDef, ParamValue, ProcessDef, UserPreset } from "./api";
 import { subscribe, track } from "./jobs";
-import { CurveThumb, type AutomationSpec } from "./AutomationEditor";
-import ListEditor from "./ListEditor";
-import { MarkerStrip, type MarkerSpec } from "./MarkerEditor";
-import { newRow, TableGrid, type TableColumn, type TableSpec } from "./TableEditor";
-import HiliteBands from "./HiliteBands";
+import type { AutomationSpec } from "./AutomationEditor";
+import type { MarkerSpec } from "./MarkerEditor";
+import { newRow, type TableColumn, type TableSpec } from "./TableEditor";
 import type { LanesSpec } from "./LanesEditor";
-import { ArcsThumb, type Arc, type ArcsSpec } from "./ArcsEditor";
+import { type Arc, type ArcsSpec } from "./ArcsEditor";
+import ParamList, { type Curve } from "./ParamList";
 
 export type AutomationResult = { kind: "done"; points: [number, number][] } | { kind: "cancel" } | { kind: "remove" };
 import { BACKEND_LABEL, byKey, markUsed } from "./processes";
@@ -77,8 +76,6 @@ export default function ProcessPanel(props: {
   })();
   const [newBuffer, setNewBuffer] = createSignal(storedDest);
   let previewJob: number | null = null;
-  /** The number a parameter had before it was automated, to return to when automation is removed. */
-  const lastNumber = new Map<number, number>();
   let applyJobs = new Set<number>();
 
   const summary = () => byKey(props.processKey);
@@ -322,7 +319,6 @@ export default function ProcessPanel(props: {
   const drawing = () => (def() as unknown as { praat_drawing?: { title: string } | null })?.praat_drawing ?? null;
   const [playAfter, setPlayAfter] = createSignal(false);
   createEffect(on(() => props.processKey, () => setPlayAfter(false)));
-  type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
   const curveOf = (i: number) => (def()?.params[i] as unknown as { praat_drawn_curve?: Curve | null })?.praat_drawn_curve ?? null;
   /** A lane's value range: ± its range parameter's value, else the param's own bounds. */
   const laneRange = (i: number): [number, number] => {
@@ -579,397 +575,6 @@ export default function ProcessPanel(props: {
 
   // ---- rendering
 
-  // Praat's settings pages (hoisted `beginPause` blocks) as collapsible sections, closed at
-  // first, under the page's own title, else "More settings" (numbered when there are several).
-  const [openPages, setOpenPages] = createSignal<Set<number>>(new Set());
-  createEffect(on(() => props.processKey, () => setOpenPages(new Set<number>())));
-  const pageOf = (i: number) => (def()?.params[i] as unknown as { praat_pause_block?: number | null })?.praat_pause_block ?? null;
-  const pageStarts = (i: number) => pageOf(i) !== null && (i === 0 || pageOf(i - 1) !== pageOf(i));
-  const togglePage = (b: number) =>
-    setOpenPages((s) => {
-      const n = new Set(s);
-      if (n.has(b)) n.delete(b);
-      else n.add(b);
-      return n;
-    });
-  const pageTitle = (b: number) => {
-    const titles = (def() as unknown as { praat_pause_titles?: string[] })?.praat_pause_titles ?? [];
-    if (titles[b]) return trimPageTitle(titles[b], def()?.title ?? "");
-    // Untitled pages in the order they appear: "More settings", "More settings 2", …
-    const ps = def()?.params ?? [];
-    const untitled: number[] = [];
-    ps.forEach((_, i) => {
-      const pb = pageOf(i);
-      if (pb !== null && !titles[pb] && !untitled.includes(pb)) untitled.push(pb);
-    });
-    const n = untitled.indexOf(b);
-    return n <= 0 ? "More settings" : `More settings ${n + 1}`;
-  };
-  const notesBefore = (i: number) => def()?.param_notes.filter((n) => n.before === i) ?? [];
-
-  const Param = (p: ParamDef, i: number) => {
-    // serde flattens the parameter's kind into it: { name, kind: "number", min, max, … }.
-    const k = p as unknown as Record<string, unknown> & { kind: string };
-    const v = () => values[i] as Record<string, unknown>;
-    // An arcs drawing (UPIC): one "Drawing" row (a thumbnail of every arc) where arc 1's pitch
-    // would be; its other fields are edited in the arcs editor. The field its arc count goes to
-    // is set from the drawing.
-    if (curveOf(i)?.arc === 1 && curveOf(i)?.role === "pitch") {
-      return (
-        <div class="prm">
-          <label class="prm-label">
-            <span>
-              Drawing
-              <button class="auto-toggle on" aria-label="Edit drawing" title="Draw" onClick={(e) => { e.preventDefault(); void openArcs(); }}>
-                ∿
-              </button>
-            </span>
-          </label>
-          <ArcsThumb arcs={currentArcs()} duration={fieldNumber("duration", 8)} low={fieldNumber("low", 55)} high={fieldNumber("high", 1760)} onClick={() => void openArcs()} />
-        </div>
-      );
-    }
-    if (curveOf(i)?.arc || (k as { praat_assign?: string | null }).praat_assign) return null;
-    if ((drawing() as { count_param?: string | null } | null)?.count_param === p.name) return null;
-    // A curve drawn for a Praat Demo-window script: its thumbnail, or "off" while an optional
-    // one has no points; either opens the drawing lanes.
-    if (curveOf(i)) {
-      const pts = () => (v()?.Breakpoints as [number, number][]) ?? [];
-      return (
-        <div class="prm" title={p.description}>
-          <label class="prm-label">
-            <span>
-              {p.name}
-              <button class="auto-toggle" classList={{ on: pts().length > 0 }} aria-label={`Draw ${p.name}`} title="Draw" onClick={(e) => { e.preventDefault(); void openLanes(); }}>
-                ∿
-              </button>
-            </span>
-          </label>
-          <Show
-            when={pts().length}
-            fallback={
-              <button class="curve-thumb curve-off" onClick={() => void openLanes()}>
-                off: channel count unchanged
-              </button>
-            }
-          >
-            <CurveThumb
-              spec={{ name: p.name, min: laneRange(i)[0], max: laneRange(i)[1], exponential: false, integer: false, points: pts(), duration: Math.max(0.001, props.duration) }}
-              onClick={() => void openLanes()}
-            />
-          </Show>
-        </div>
-      );
-    }
-    // Lists of values: Praat's number lists and CDP's required value lists.
-    if (k.kind === "number_list" || (k.kind === "number" && k.required_list && !k.list_is_time_sequence)) {
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <ListEditor
-            name={p.name}
-            values={(v()?.List as number[]) ?? []}
-            min={(k.min as number | null) ?? null}
-            max={(k.max as number | null) ?? null}
-            integer={!!k.integer}
-            separator={k.kind === "number_list" ? (k.separator as string) : " "}
-            onChange={(list) => setValue(i, { List: list })}
-          />
-        </div>
-      );
-    }
-    if (k.kind === "table") {
-      const columns = k.columns as TableColumn[];
-      const timeColumn = (k.time_column as number | null) ?? null;
-      const fixedRows = !!k.rows_match_input_count;
-      const rows = () => (v()?.Table as number[][]) ?? [];
-      const openWide = async () => {
-        const before = snapshot([i]);
-        const put = (t: number[][]) => setValue(i, { Table: t });
-        const r = await props.editTable({ render: rendering(put), name: p.name, columns, rows: rows(), timeColumn, fixedRows, duration: Math.max(0.001, props.duration) });
-        if (r) put(r);
-        else restore(before);
-      };
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-            <button class="btn small" onClick={() => void openWide()}>
-              Edit
-            </button>
-          </div>
-          <TableGrid name={p.name} columns={columns} rows={rows()} timeColumn={timeColumn} fixedRows={fixedRows} onChange={(r) => setValue(i, { Table: r })} />
-        </div>
-      );
-    }
-    if (k.kind === "hilite_band") {
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <HiliteBands
-            name={p.name}
-            kind={k as never}
-            rows={(v()?.HiliteBand as never[]) ?? []}
-            onChange={(r) => setValue(i, { HiliteBand: r })}
-          />
-        </div>
-      );
-    }
-    if (k.kind === "crystal_vdat") {
-      const cv = () => (v()?.CrystalVdat as { vertices: number[][]; envelope: [number, number][] }) ?? { vertices: [], envelope: [] };
-      const axis = (name: string): TableColumn => ({ name, min: -1, max: 1, step: 0.01, default: 0, scale: "plain" });
-      const columns = [axis("X"), axis("Y"), axis("Z")];
-      const envSpec = (pts: [number, number][]): AutomationSpec => ({
-        name: p.name,
-        min: 0,
-        max: 1,
-        exponential: false,
-        integer: false,
-        points: pts,
-        duration: pts[pts.length - 1]?.[0] ?? 1,
-        removable: false,
-        ownTime: true,
-        pinEnds: 0,
-      });
-      const editEnv = async () => {
-        const before = snapshot([i]);
-        const put = (pts: [number, number][]) => setValue(i, { CrystalVdat: { vertices: cv().vertices, envelope: pts } });
-        const r = await props.editAutomation({ ...envSpec(cv().envelope), render: rendering(put) });
-        if (r.kind === "done") put(r.points);
-        else restore(before);
-      };
-      // A vertex outside the unit sphere is refused by CDP.
-      const outside = () => cv().vertices.findIndex((vx) => vx.reduce((a, c) => a + c * c, 0) > 1);
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <TableGrid
-            name={p.name}
-            columns={columns}
-            rows={cv().vertices}
-            timeColumn={null}
-            fixedRows={inputCount() > 1}
-            selected={outside() >= 0 ? outside() : null}
-            onChange={(r) => setValue(i, { CrystalVdat: { vertices: r, envelope: cv().envelope } })}
-          />
-          <CurveThumb spec={envSpec(cv().envelope)} onClick={() => void editEnv()} />
-        </div>
-      );
-    }
-    if (k.kind === "formant_buffer_ref") {
-      // Deferred to the node window's data types (decided 2026-12-07).
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <div class="prm-note-line">Needs formant data, which comes with the node window.</div>
-        </div>
-      );
-    }
-    // Times in the sound: CDP's time lists and Focus Freeze's a/b markers.
-    const timeList = k.kind === "number" && !!k.required_list && !!k.list_is_time_sequence;
-    if (timeList || k.kind === "marker_time_list") {
-      const markers = (): [string | null, number][] =>
-        timeList ? ((v()?.List as number[]) ?? []).map((t) => [null, t]) : ((v()?.MarkerTimeList as [string, number][]) ?? []);
-      const open = async () => {
-        const before = snapshot([i]);
-        const put = (list: [string | null, number][]) =>
-          setValue(i, timeList ? { List: list.map(([, t]) => t) } : { MarkerTimeList: list.map(([m, t]) => [m ?? "a", t]) });
-        const r = await props.editMarkers({
-          render: rendering(put),
-          name: p.name,
-          markers: markers(),
-          letters: timeList ? [] : (k.markers as string[]),
-          duration: Math.max(0.001, props.duration),
-        });
-        if (r) put(r);
-        else restore(before);
-      };
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <MarkerStrip markers={markers()} duration={Math.max(0.001, props.duration)} name={p.name} onClick={() => void open()} />
-        </div>
-      );
-    }
-    if (k.kind === "number") {
-      const min = k.min as number | null, max = k.max as number | null;
-      const bounded = typeof min === "number" && typeof max === "number" && isFinite(min) && isFinite(max) && max > min;
-      const log = bounded && (k.exponential as boolean) && (min as number) > 0;
-      const num = () => (v()?.Number as number) ?? (k.default as number);
-      const points = () => v()?.Breakpoints as [number, number][] | undefined;
-      // A curve-only parameter is always a curve; some keep their own time (a pattern, one event).
-      const curveOnly = !!k.required_envelope;
-      const ownTime = k.curve_axis === "own";
-      const spec = (pts: [number, number][]): AutomationSpec => ({
-        name: p.name,
-        min: bounded ? min! : 0,
-        max: bounded ? max! : 1,
-        exponential: !!log,
-        integer: !!k.integer,
-        points: pts,
-        duration: ownTime ? pts[pts.length - 1]?.[0] ?? 1 : Math.max(0.001, props.duration),
-        removable: !curveOnly,
-        ownTime,
-      });
-      /** Opens the editor on `pts`; `fallback` is the value to return to if it's cancelled. */
-      async function edit(pts: [number, number][], fallback: ParamValue) {
-        const r = await props.editAutomation({ ...spec(pts), render: rendering((points: [number, number][]) => setValue(i, { Breakpoints: points })) });
-        if (r.kind === "done") setValue(i, { Breakpoints: r.points });
-        else if (r.kind === "remove") setValue(i, { Number: lastNumber.get(i) ?? (k.default as number) });
-        else setValue(i, fallback);
-      }
-      const automate = () => {
-        const cur = points();
-        if (cur && curveOnly) return void edit(cur, { Breakpoints: cur });
-        if (cur) {
-          // ∿ on an automated parameter turns automation off again.
-          setValue(i, { Number: lastNumber.get(i) ?? (k.default as number) });
-          return;
-        }
-        const x = num();
-        lastNumber.set(i, x);
-        const d = Math.max(0.001, props.duration);
-        void edit([[0, x], [d, x]], { Number: x });
-      };
-      const toPos = (x: number) => (log ? Math.log(x / min!) / Math.log(max! / min!) : (x - min!) / (max! - min!));
-      const fromPos = (t: number) => {
-        let x = log ? min! * Math.pow(max! / min!, t) : min! + t * (max! - min!);
-        if (k.integer) x = Math.round(x);
-        return +x.toPrecision(6);
-      };
-      return (
-        <div class="prm">
-          <label class="prm-label" title={p.description}>
-            <span>
-              {p.name}
-              <Show when={p.automatable && bounded}>
-                <button class="auto-toggle" classList={{ on: !!points() }} aria-label={`Automate ${p.name}`} title="Automate" onClick={(e) => { e.preventDefault(); automate(); }}>
-                  ∿
-                </button>
-              </Show>
-            </span>
-            <Show when={!points()} fallback={<span class="prm-value auto-label">automated</span>}>
-            <input
-              class="prm-value"
-              type="number"
-              value={num()}
-              step={(k.step as number) || "any"}
-              onChange={(e) => {
-                const x = parseFloat(e.currentTarget.value);
-                if (!isNaN(x)) setValue(i, { Number: x });
-              }}
-            />
-            </Show>
-          </label>
-          <Show when={points()}>
-            <CurveThumb spec={spec(points()!)} onClick={() => void edit(points()!, { Breakpoints: points()! })} />
-          </Show>
-          <Show when={pitchError()[i]}>
-            <div class="prm-error">{pitchError()[i]}</div>
-          </Show>
-          <Show when={bounded && !points()}>
-            <input
-              class="prm-slider"
-              type="range"
-              min="0"
-              max="1000"
-              aria-label={p.name}
-              value={Math.round(Math.min(1, Math.max(0, toPos(num()))) * 1000)}
-              onInput={(e) => setValue(i, { Number: fromPos(+e.currentTarget.value / 1000) })}
-              onDblClick={() => setValue(i, structuredClone(defaults()[i]))}
-            />
-          </Show>
-        </div>
-      );
-    }
-    if (k.kind === "toggle") {
-      return (
-        <label class="prm prm-check" title={p.description}>
-          <input type="checkbox" checked={!!v()?.Toggle} onChange={(e) => setValue(i, { Toggle: e.currentTarget.checked })} />
-          {p.name}
-        </label>
-      );
-    }
-    if (k.kind === "choice") {
-      const options = k.options as string[];
-      const cur = () => (v()?.Choice as number) ?? 0;
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <Show
-            when={options.length <= 4}
-            fallback={
-              <select class="prm-select" aria-label={p.name} value={cur()} onChange={(e) => setValue(i, { Choice: +e.currentTarget.value })}>
-                <For each={options}>{(o, j) => <option value={j()}>{o}</option>}</For>
-              </select>
-            }
-          >
-            <div class="seg" role="radiogroup" aria-label={p.name}>
-              <For each={options}>
-                {(o, j) => (
-                  <button role="radio" aria-checked={cur() === j()} classList={{ on: cur() === j() }} onClick={() => setValue(i, { Choice: j() })}>
-                    {o}
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
-        </div>
-      );
-    }
-    if (k.kind === "text") {
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <input class="prm-text" type="text" value={(v()?.Text as string) ?? ""} onChange={(e) => setValue(i, { Text: e.currentTarget.value })} />
-        </div>
-      );
-    }
-    if (k.kind === "folder_path" || k.kind === "file_path") {
-      const cur = () => ((v()?.Text as string) ?? (v()?.FilePath as string) ?? "") || "";
-      return (
-        <div class="prm" title={p.description}>
-          <div class="prm-label">
-            <span>{p.name}</span>
-          </div>
-          <button
-            class="prm-pick"
-            onClick={async () => {
-              const picked = await openDialog({ directory: k.kind === "folder_path", multiple: false });
-              if (typeof picked === "string") setValue(i, k.kind === "folder_path" ? { Text: picked } : { FilePath: picked });
-            }}
-          >
-            {cur() ? cur().split(/[\\/]/).pop() : "Choose…"}
-          </button>
-        </div>
-      );
-    }
-    // Editors for the rarer kinds (lists, tables, marker times, bands, formant buffers) come
-    // next; until then the default is used.
-    return (
-      <div class="prm" title={p.description}>
-        <div class="prm-label">
-          <span>{p.name}</span>
-          <span class="prm-note">default</span>
-        </div>
-      </div>
-    );
-  };
-
   const others = () => props.buffers.filter((b) => b.buffer !== props.buffer?.buffer);
   // Script playback is silenced (decided 2026-12-07): Praat's "Play…" toggles aren't shown,
   // and the engine runs them off.
@@ -1052,23 +657,30 @@ export default function ProcessPanel(props: {
             </div>
 
             <div class="panel-sec panel-params">
-              <For each={d().params}>
-                {(p, i) => (
-                  <>
-                    <Show when={pageStarts(i())}>
-                      <button class="page-head" aria-expanded={openPages().has(pageOf(i())!)} onClick={() => togglePage(pageOf(i())!)}>
-                        <span class="page-caret">{openPages().has(pageOf(i())!) ? "▾" : "▸"}</span>
-                        {pageTitle(pageOf(i())!)}
-                      </button>
-                    </Show>
-                    <Show when={pageOf(i()) === null || openPages().has(pageOf(i())!)}>
-                      <For each={notesBefore(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
-                      <Show when={i() !== presetParam() && !isPlayToggle(p)}>{Param(p, i())}</Show>
-                    </Show>
-                  </>
-                )}
-              </For>
-              <For each={notesBefore(d().params.length)}>{(n) => <div class="prm-group">{n.text}</div>}</For>
+              <ParamList
+                ctx={{
+                  def: () => d(),
+                  values,
+                  defaults,
+                  setValue,
+                  duration: () => props.duration,
+                  inputCount,
+                  hidden: (p, i) => i === presetParam() || isPlayToggle(p),
+                  pitchError,
+                  curveOf,
+                  laneRange,
+                  currentArcs,
+                  fieldNumber,
+                  editors: {
+                    editAutomation: props.editAutomation,
+                    editMarkers: props.editMarkers,
+                    editTable: props.editTable,
+                    rendering,
+                    openLanes: () => void openLanes(),
+                    openArcs: () => void openArcs(),
+                  },
+                }}
+              />
               <Show when={drawing()}>
                 <label class="prm prm-check">
                   <input type="checkbox" checked={playAfter()} onChange={(e) => setPlayAfter(e.currentTarget.checked)} />
@@ -1215,19 +827,4 @@ function stretched(p: Record<string, unknown>, value: ParamValue, k: number): Pa
   return null;
 }
 
-/** A page title without a leading "<script name> [vX.Y] - " when that name is the process's own
- * (decided 2026-12-07): "Vintage Glue Compressor v1.3.1 - Advanced settings" → "Advanced
- * settings". Script names often differ from process titles ("Spectral Soothe" is "Adaptive
- * Spectral Resonance Suppressor"), so a prefix counts as the script's name when it shares a
- * word of 4+ letters with the title, or is a short abbreviation ("DCE"). A prefix naming
- * something else ("Settings: Accelerando", "Advanced 1/3 — Analysis") stays. */
-export function trimPageTitle(title: string, processTitle: string): string {
-  const m = /^(.+?)\s*(?:v\d+(?:\.\d+)*)?\s*[-–—:]\s+(.+)$/.exec(title);
-  if (!m) return title;
-  const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const proc = fold(processTitle).replace(/[^a-z0-9]/g, "");
-  const words = fold(m[1]).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
-  const abbreviation = /^[A-Z]{2,5}$/.test(m[1].trim());
-  if (!abbreviation && !words.some((w) => proc.includes(w))) return title;
-  return m[2].charAt(0).toUpperCase() + m[2].slice(1);
-}
+export { trimPageTitle } from "./ParamList";

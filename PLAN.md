@@ -501,7 +501,8 @@ own commit first; the patch is stashed (not lost on hot reload or closing the wi
         `graph_check` and `render_patch` return problems as codes (`unknownProcess`,
         `typeMismatch`, `missingInput`, `cycle`, …); their wording is still to be asked.
         Previews now carry their node.
-  - [ ] Parameter list extracted from ProcessPanel (own commit, checked in the editor)
+  - [x] Parameter list extracted from ProcessPanel into `src/ParamList.tsx` (own commit, checked
+        in the editor 2026-12-08: numbers, automation, notes, choices, toggles, pages, lanes, arcs)
   - [ ] Second window, canvas, nodes, cables, inspector, Render, Listen here, stash
 - [ ] Patch file format (save/load)
 - [ ] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes)
