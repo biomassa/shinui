@@ -199,6 +199,60 @@ to-two-day test, before the UI-heavy milestones:
       is UI-independent, so only `src/` and `src-tauri` would change
 - [ ] Report results and a recommendation to the user
 
+### Editors over the waveform: Render + Close (user, 2026-12-08)
+- [x] Every editor over the waveform (curves, markers, wide tables, lanes, UPIC's arcs) gets a
+      "Render" button before "Close" (which replaces "Done"): Render applies what is drawn and
+      renders the preview without closing; Close applies too and closes; Cancel puts back what
+      the process had when the editor opened, even after Renders. (Before: edits only applied on
+      Done, which read as "the arcs don't register".) Render also plays the preview once it is
+      ready (at once if nothing changed). Built and confirmed by the user 2026-12-08.
+
+### M1′. Editor parity: every tui-wave feature, in a modern GUI (user, 2026-12-08)
+"It has to have ALL tui-wave features but in a modern, ergonomic GUI approach." The core already
+holds tui-wave's tested code for almost all of these (`shinui-core::commands`, `model::*`); the
+work is the GUI around it. tui-wave's behaviour is the spec (reference/tui-wave/DOCUMENTATION.md,
+sections cited); every area's interface gets design questions and mockups before it is built,
+and nothing below is dropped without asking. Inventory taken 2026-12-08 (tui-wave's ~100
+actions); already in shinui: open, file switching and close, waveform view with zoom/scroll,
+selection, select all/none, Play/Pause/Stop with playhead and follow-scroll, undo/redo,
+every CDP/Praat/Airwindows process with preview, A/B and Apply.
+- [ ] A. Save (§13): Save, Save As (16/24-bit int or 32-bit float, dither), Save All;
+      staged writes; FLAC/AIFF sources redirect to Save As; dirty state; close/quit prompts
+- [ ] B. Export (§11, §13): FLAC and MP3 (1-2 channels, CBR, rate checks), Export Regions
+      (subfolder, base name, depth, dither, optional limit length / normalize / fade in / fade
+      out per region), Export Channels (Mono / Skip / Pair with next per channel, zero-padded names,
+      markers carried over)
+- [ ] C. Edit (§7): Cut, Copy, Paste (clipboard across files), Delete, Copy to new buffer,
+      New from left / right channel; markers move with the audio; per-file undo already exists
+- [ ] D. Built-in processes (§8): Reverse, Normalize, Gain, Fade In, Fade Out, Trim, Technical
+      Fades, Resample, Mix to Mono, Mix Multichannel to Stereo (per-channel routing, dB, limiter
+      and ceiling, summary counts), Remove Empty Channels (threshold), Remove DC Offset,
+      High-Pass Filter, Auto-trim silence; selection or whole file; with undo
+- [ ] E. Markers (§9): insert, delete, rename, drag; jump previous/next; extend the selection to
+      a marker; double-click selects between markers; saved as WAV cue chunks; markers at
+      transients with a threshold and rising-edge navigation
+- [ ] F. Head and tail marks (§10): insert, delete, drag; H/T roles by position; the
+      `.headstails` sidecar; DISTMORE / scramble processes read them (shortfall shown inline)
+- [ ] G. Navigation and view (§4, §20): cursor movement, page, start/end, fine step, vertical
+      zoom and fit-to-peak, dB scale, time ruler toggle, gradient shading; zero line
+- [ ] H. Selection and playback options (§5, §6): extend selection by keys, zero-crossing snap,
+      loop playback, cursor-follows and view-follows playback; multichannel monitoring fold
+      (check it matches tui-wave's: odd→L, even→R, √n of live channels, limiter)
+- [ ] I. Many channels (§11): channel-window scrolling for 30-56 channels, per-channel view
+- [ ] J. Large files (§12): streamed read-only mode over `max_resident_mb` (progress while the
+      summary builds; only the allowed commands), RF64/BW64 read and write
+- [ ] K. Files and buffers (§17, §18): a directory browser (filter, rename, delete on disk,
+      audition while moving), buffer rename, reload from disk, search; pitch-curve and formant
+      buffers ([p], [f], [s]) — the latter overlap M3's data types
+- [ ] L. Pitch curves and formants (§14): Extract Pitch Curve, curve table/graph editor with CDP
+      transforms (quantise, smooth, vibrato, shift) and its own undo, Load/Save curve; Extract
+      Formants (pitch-wise, frequency-wise), Freeze Formant Snapshot at Cursor; Formants Put /
+      Oneform Put then become available (they are deferred now)
+- [ ] M. Settings (§21): configuration UI (CDP folder, Praat binary, praatAudioTools folder,
+      max_resident_mb, toggles remembered), Reset to defaults, your own processes (§14), key
+      reference (exists as Keyboard shortcuts; check it lists every key)
+- [ ] N. Recording (the built-in Record process) and the Keys/help reference
+
 ### M2. Process browser + parameter forms (editor side)
 Decided 2026-12-07:
 - Finding processes: a **Processes tab next to Files** in the sidebar (search, recents, tree)
@@ -377,6 +431,10 @@ Sub-steps:
       arcs locked off until slice 4; listed in GENERATORS; description = the script's summary
       line). Real-Praat test with a gap arc passes. In the app: UPIC opens, previews from the
       example arc; its per-arc fields are hidden until the editor (slice 2).
+      Slice 2 done 2026-12-08: the arcs editor (`ArcsEditor`), the panel's "Drawing" row with a
+      thumbnail, Duration_s stretching and range clamping; confirmed by the user by ear. Tests:
+      the output follows the drawing; a second arc is heard; the panel's JSON plans the right
+      lines. Next: slice 3 (Play arc), slice 4 (keep arcs as files).
 - [ ] Spatial_Trajectory_Painter
 - [ ] Draw_Intensity_Envelope
 - [ ] Pitch_Contour_Graphic_Score

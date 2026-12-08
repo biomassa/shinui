@@ -21,6 +21,8 @@ export interface LanesSpec {
   lanes: Lane[];
   /** Length of the selection, in seconds. */
   duration: number;
+  /** Render: applies every lane and renders the preview, keeping the editor open. */
+  render?: (lanes: [number, number][][]) => void;
 }
 
 export default function LanesEditor(props: {
@@ -139,8 +141,13 @@ export default function LanesEditor(props: {
         <button class="btn" onClick={props.onCancel}>
           Cancel
         </button>
+        <Show when={s.render}>
+          <button class="btn" onClick={() => s.render?.(lanes())}>
+            Render
+          </button>
+        </Show>
         <button class="btn primary-small" onClick={() => props.onDone(lanes())}>
-          Done
+          Close
         </button>
       </div>
       <svg

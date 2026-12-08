@@ -15,6 +15,7 @@ import { MarkerStrip, type MarkerSpec } from "./MarkerEditor";
 import { newRow, TableGrid, type TableColumn, type TableSpec } from "./TableEditor";
 import HiliteBands from "./HiliteBands";
 import type { LanesSpec } from "./LanesEditor";
+import { ArcsThumb, type Arc, type ArcsSpec } from "./ArcsEditor";
 
 export type AutomationResult = { kind: "done"; points: [number, number][] } | { kind: "cancel" } | { kind: "remove" };
 import { BACKEND_LABEL, byKey, markUsed } from "./processes";
@@ -42,6 +43,8 @@ export default function ProcessPanel(props: {
   editTable: (spec: TableSpec) => Promise<number[][] | null>;
   /** Opens the drawing lanes (a Praat Demo-window script's curves) over the waveform. */
   editLanes: (spec: LanesSpec) => Promise<[number, number][][] | null>;
+  /** Opens UPIC's arcs editor over the waveform area. */
+  editArcs: (spec: ArcsSpec) => Promise<Arc[] | null>;
   /** Plays Apply's result (the selection it replaced, or the new file). */
   playAfterApply: () => void;
   /** Opens a Praat picture large over the waveform. */
@@ -62,6 +65,8 @@ export default function ProcessPanel(props: {
   const [extras, setExtras] = createSignal<number[]>([]);
   const [photo, setPhoto] = createSignal<string | null>(null);
   const [status, setStatus] = createSignal<Status>({ kind: "idle" });
+  /** An editor's Render is waiting for its preview, to play it. */
+  const [playOnReady, setPlayOnReady] = createSignal(false);
   const [playing, setPlaying] = createSignal<"wet" | "dry" | null>(null);
   const storedDest = (() => {
     try {
@@ -88,6 +93,7 @@ export default function ProcessPanel(props: {
   createEffect(
     on([() => props.processKey, bufferId], async ([key, buffer]) => {
       setStatus({ kind: "idle" });
+      setPlayOnReady(false);
       setPictureUrl(null);
       const form = await api.processForm(key, buffer ?? null);
       if (!form || key !== props.processKey) return;
@@ -316,7 +322,7 @@ export default function ProcessPanel(props: {
   const drawing = () => (def() as unknown as { praat_drawing?: { title: string } | null })?.praat_drawing ?? null;
   const [playAfter, setPlayAfter] = createSignal(false);
   createEffect(on(() => props.processKey, () => setPlayAfter(false)));
-  type Curve = { lane: string; arc?: number | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
+  type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
   const curveOf = (i: number) => (def()?.params[i] as unknown as { praat_drawn_curve?: Curve | null })?.praat_drawn_curve ?? null;
   /** A lane's value range: ± its range parameter's value, else the param's own bounds. */
   const laneRange = (i: number): [number, number] => {
@@ -329,12 +335,29 @@ export default function ProcessPanel(props: {
     }
     return [p.min, p.max];
   };
+  // Render in an editor: apply, then play the preview when it is ready — at once if nothing
+  // changed and the preview is already there.
+  function rendering<T>(put: (v: T) => void) {
+    return (v: T) => {
+      const before = JSON.stringify(values);
+      put(v);
+      if (JSON.stringify(values) === before && status().kind === "ready") void playWet();
+      else setPlayOnReady(true);
+    };
+  }
+  /** What the given params hold now, to put back when an editor is cancelled after a Render. */
+  const snapshot = (idx: number[]) => idx.map((i) => [i, JSON.parse(JSON.stringify(values[i])) as ParamValue] as const);
+  const restore = (snap: (readonly [number, ParamValue])[]) => snap.forEach(([i, v]) => setValue(i, v));
+
   async function openLanes() {
     const d = def();
     const dr = drawing();
     if (!d || !dr) return;
     const idx = d.params.map((_, i) => i).filter((i) => curveOf(i));
+    const before = snapshot(idx);
+    const put = (lanes: [number, number][][]) => idx.forEach((i, k) => setValue(i, { Breakpoints: lanes[k] }));
     const r = await props.editLanes({
+      render: rendering(put),
       title: dr.title,
       duration: Math.max(0.001, props.duration),
       lanes: idx.map((i) => {
@@ -351,9 +374,97 @@ export default function ProcessPanel(props: {
         };
       }),
     });
-    if (!r) return;
-    idx.forEach((i, k) => setValue(i, { Breakpoints: r[k] }));
+    if (r) put(r);
+    else restore(before);
   }
+
+  // UPIC's arcs (an arcs drawing): six slots of pitch / waveform / envelope curves plus a hidden
+  // realization each, edited together in the arcs editor.
+  const arcsKind = () => (drawing() as { kind?: string | null } | null)?.kind === "arcs";
+  const fieldIndex = (role: string) => {
+    const name = (drawing() as { fields?: Record<string, string> } | null)?.fields?.[role];
+    return name ? def()?.params.findIndex((p) => p.name === name) ?? -1 : -1;
+  };
+  const fieldNumber = (role: string, fallback: number) => {
+    const j = fieldIndex(role);
+    const v = j >= 0 ? (values[j] as { Number?: number; Choice?: number }) : undefined;
+    return v?.Number ?? v?.Choice ?? fallback;
+  };
+  /** Param indices per arc (1-based arc → role → index). */
+  const arcSlots = () => {
+    const out: Record<number, Record<string, number>> = {};
+    def()?.params.forEach((p, i) => {
+      const c = curveOf(i);
+      if (c?.arc && c.role) (out[c.arc] ??= {})[c.role as string] = i;
+      const m = /^Arc (\d+) realization$/.exec(p.name);
+      if (m && (p as unknown as { praat_assign?: string }).praat_assign) (out[+m[1]] ??= {}).realization = i;
+    });
+    return out;
+  };
+  const currentArcs = (): Arc[] => {
+    const slots = arcSlots();
+    const pts = (i: number | undefined) => (i === undefined ? [] : (((values[i] as { Breakpoints?: [number, number][] })?.Breakpoints ?? []).map(([t, v]) => [t, v]) as [number, number][]));
+    return [1, 2, 3, 4, 5, 6].map((k) => ({
+      pitch: pts(slots[k]?.pitch),
+      waveform: pts(slots[k]?.waveform),
+      envelope: pts(slots[k]?.envelope),
+      realization: slots[k]?.realization !== undefined ? ((values[slots[k].realization] as { Choice?: number })?.Choice ?? 0) : 0,
+    }));
+  };
+  async function openArcs() {
+    const dr = drawing();
+    if (!dr) return;
+    const slots = arcSlots();
+    const before = snapshot(Object.values(slots).flatMap((sl) => Object.values(sl)));
+    const put = (arcs: Arc[]) =>
+      arcs.forEach((a, k) => {
+        const sl = slots[k + 1];
+        if (!sl) return;
+        if (sl.pitch !== undefined) setValue(sl.pitch, { Breakpoints: a.pitch });
+        if (sl.waveform !== undefined) setValue(sl.waveform, { Breakpoints: a.waveform });
+        if (sl.envelope !== undefined) setValue(sl.envelope, { Breakpoints: a.envelope });
+        if (sl.realization !== undefined) setValue(sl.realization, { Choice: a.realization });
+      });
+    const r = await props.editArcs({
+      render: rendering(put),
+      title: dr.title,
+      duration: fieldNumber("duration", 8),
+      low: fieldNumber("low", 55),
+      high: fieldNumber("high", 1760),
+      spread: fieldNumber("spread", 0),
+      dispersion: fieldNumber("dispersion", 0) / 100,
+      voices: fieldNumber("voices", 1),
+      defaultRealization: fieldNumber("realization", 0),
+      arcs: currentArcs(),
+    });
+    if (r) put(r);
+    else restore(before);
+  }
+  // Changing Duration_s stretches the arcs' times; Hz are kept, clamped into a changed range
+  // (decided 2026-12-08).
+  let lastArcDuration = 0;
+  createEffect(
+    on(
+      () => (arcsKind() ? [fieldNumber("duration", 0), fieldNumber("low", 0), fieldNumber("high", 0)] : null),
+      (now) => {
+        if (!now) return;
+        const [dur, lo, hi] = now;
+        const k = lastArcDuration > 0 && dur > 0 ? dur / lastArcDuration : 1;
+        lastArcDuration = dur;
+        const slots = arcSlots();
+        for (const sl of Object.values(slots)) {
+          for (const role of ["pitch", "envelope"] as const) {
+            const i = sl[role];
+            if (i === undefined) continue;
+            const pts = (values[i] as { Breakpoints?: [number, number][] })?.Breakpoints ?? [];
+            if (!pts.length) continue;
+            const next = pts.map(([t, v]) => [t * k, role === "pitch" && lo > 0 && hi > lo ? Math.min(hi, Math.max(lo, v)) : v] as [number, number]);
+            if (JSON.stringify(next) !== JSON.stringify(pts)) setValues(i, reconcile({ Breakpoints: next }));
+          }
+        }
+      },
+    ),
+  );
 
   /** A process this panel can't run yet (formant data comes with the node window). */
   const unavailable = () => !!def()?.params.some((p) => p.kind === "formant_buffer_ref");
@@ -402,10 +513,15 @@ export default function ProcessPanel(props: {
       if (key) {
         setStatus({ kind: "ready", key });
         void loadPicture(key);
-        // A new render replaces what is looping, at the same position.
-        if (playing() === "wet") void api.playResult(key, null);
+        // An editor's Render plays the result once it is ready (decided 2026-12-08); otherwise a
+        // new render replaces what is looping, at the same position.
+        if (playOnReady()) {
+          setPlayOnReady(false);
+          void playWet();
+        } else if (playing() === "wet") void api.playResult(key, null);
       }
     } else if (ev.kind === "jobFailed" && ev.job === previewJob && !ev.cancelled) {
+      setPlayOnReady(false);
       setStatus({ kind: "failed", reason: ev.reason });
     } else if (ev.kind === "jobFinished" && applyJobs.has(ev.job)) {
       applyJobs.delete(ev.job);
@@ -495,8 +611,24 @@ export default function ProcessPanel(props: {
     // serde flattens the parameter's kind into it: { name, kind: "number", min, max, … }.
     const k = p as unknown as Record<string, unknown> & { kind: string };
     const v = () => values[i] as Record<string, unknown>;
-    // An arcs drawing (UPIC) is edited in its own editor, not row by row (slice 2), and the field
-    // its arc count goes to is set from the drawing.
+    // An arcs drawing (UPIC): one "Drawing" row (a thumbnail of every arc) where arc 1's pitch
+    // would be; its other fields are edited in the arcs editor. The field its arc count goes to
+    // is set from the drawing.
+    if (curveOf(i)?.arc === 1 && curveOf(i)?.role === "pitch") {
+      return (
+        <div class="prm">
+          <label class="prm-label">
+            <span>
+              Drawing
+              <button class="auto-toggle on" aria-label="Edit drawing" title="Draw" onClick={(e) => { e.preventDefault(); void openArcs(); }}>
+                ∿
+              </button>
+            </span>
+          </label>
+          <ArcsThumb arcs={currentArcs()} duration={fieldNumber("duration", 8)} low={fieldNumber("low", 55)} high={fieldNumber("high", 1760)} onClick={() => void openArcs()} />
+        </div>
+      );
+    }
     if (curveOf(i)?.arc || (k as { praat_assign?: string | null }).praat_assign) return null;
     if ((drawing() as { count_param?: string | null } | null)?.count_param === p.name) return null;
     // A curve drawn for a Praat Demo-window script: its thumbnail, or "off" while an optional
@@ -554,8 +686,11 @@ export default function ProcessPanel(props: {
       const fixedRows = !!k.rows_match_input_count;
       const rows = () => (v()?.Table as number[][]) ?? [];
       const openWide = async () => {
-        const r = await props.editTable({ name: p.name, columns, rows: rows(), timeColumn, fixedRows, duration: Math.max(0.001, props.duration) });
-        if (r) setValue(i, { Table: r });
+        const before = snapshot([i]);
+        const put = (t: number[][]) => setValue(i, { Table: t });
+        const r = await props.editTable({ render: rendering(put), name: p.name, columns, rows: rows(), timeColumn, fixedRows, duration: Math.max(0.001, props.duration) });
+        if (r) put(r);
+        else restore(before);
       };
       return (
         <div class="prm" title={p.description}>
@@ -601,8 +736,11 @@ export default function ProcessPanel(props: {
         pinEnds: 0,
       });
       const editEnv = async () => {
-        const r = await props.editAutomation(envSpec(cv().envelope));
-        if (r.kind === "done") setValue(i, { CrystalVdat: { vertices: cv().vertices, envelope: r.points } });
+        const before = snapshot([i]);
+        const put = (pts: [number, number][]) => setValue(i, { CrystalVdat: { vertices: cv().vertices, envelope: pts } });
+        const r = await props.editAutomation({ ...envSpec(cv().envelope), render: rendering(put) });
+        if (r.kind === "done") put(r.points);
+        else restore(before);
       };
       // A vertex outside the unit sphere is refused by CDP.
       const outside = () => cv().vertices.findIndex((vx) => vx.reduce((a, c) => a + c * c, 0) > 1);
@@ -641,14 +779,18 @@ export default function ProcessPanel(props: {
       const markers = (): [string | null, number][] =>
         timeList ? ((v()?.List as number[]) ?? []).map((t) => [null, t]) : ((v()?.MarkerTimeList as [string, number][]) ?? []);
       const open = async () => {
+        const before = snapshot([i]);
+        const put = (list: [string | null, number][]) =>
+          setValue(i, timeList ? { List: list.map(([, t]) => t) } : { MarkerTimeList: list.map(([m, t]) => [m ?? "a", t]) });
         const r = await props.editMarkers({
+          render: rendering(put),
           name: p.name,
           markers: markers(),
           letters: timeList ? [] : (k.markers as string[]),
           duration: Math.max(0.001, props.duration),
         });
-        if (!r) return;
-        setValue(i, timeList ? { List: r.map(([, t]) => t) } : { MarkerTimeList: r.map(([m, t]) => [m ?? "a", t]) });
+        if (r) put(r);
+        else restore(before);
       };
       return (
         <div class="prm" title={p.description}>
@@ -681,7 +823,7 @@ export default function ProcessPanel(props: {
       });
       /** Opens the editor on `pts`; `fallback` is the value to return to if it's cancelled. */
       async function edit(pts: [number, number][], fallback: ParamValue) {
-        const r = await props.editAutomation(spec(pts));
+        const r = await props.editAutomation({ ...spec(pts), render: rendering((points: [number, number][]) => setValue(i, { Breakpoints: points })) });
         if (r.kind === "done") setValue(i, { Breakpoints: r.points });
         else if (r.kind === "remove") setValue(i, { Number: lastNumber.get(i) ?? (k.default as number) });
         else setValue(i, fallback);

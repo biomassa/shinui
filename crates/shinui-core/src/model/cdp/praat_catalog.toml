@@ -41269,7 +41269,7 @@ short_description = "UPIC -> STOCHASTIC MASS -> GENDYN, from one drawing (pure P
 description = "UPIC -> STOCHASTIC MASS -> GENDYN, from one drawing (pure Praat)"
 praat_form_locks = [["Edit_mass_and_GENDYN_details", 1], ["Keep_individual_arcs", 0]]
 input = "none"
-praat_drawing = { title = "Arcs", lines_after = ["for k from 1 to nArcs", "    @genVoices: k", "    arcDirty[k] = 1", "endfor", "action$ = \"finish\""], kind = "arcs", count_param = "Number_of_arcs", fields = { duration = "Duration_s", high = "Highest_frequency_Hz", low = "Lowest_frequency_Hz", realization = "Realization" } }
+praat_drawing = { title = "Arcs", lines_after = ["for k from 1 to nArcs", "    @genVoices: k", "    arcDirty[k] = 1", "endfor", "action$ = \"finish\""], kind = "arcs", count_param = "Number_of_arcs", fields = { dispersion = "Glissando dispersion percent", duration = "Duration_s", high = "Highest_frequency_Hz", low = "Lowest_frequency_Hz", realization = "Realization", spread = "Pitch spread cents", voices = "Mass_voices_per_arc" } }
 praat_pause_titles = ["Mass and GENDYN details"]
 output = "wav"
 stereo_native = true

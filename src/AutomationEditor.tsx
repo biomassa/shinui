@@ -21,6 +21,8 @@ export interface AutomationSpec {
   ownTime?: boolean;
   /** Both end points' values are fixed at this (Crystal's event envelope starts and ends at 0). */
   pinEnds?: number;
+  /** Render: applies the points and renders the preview, keeping the editor open. */
+  render?: (points: [number, number][]) => void;
 }
 
 export default function AutomationEditor(props: {
@@ -217,8 +219,13 @@ export default function AutomationEditor(props: {
         <button class="btn" onClick={props.onCancel}>
           Cancel
         </button>
+        <Show when={s.render}>
+          <button class="btn" onClick={() => s.render?.(pts())}>
+            Render
+          </button>
+        </Show>
         <button class="btn primary-small" onClick={() => props.onDone(pts())}>
-          Done
+          Close
         </button>
       </div>
       <svg ref={svg} class="auto-svg" width={props.width} height={props.height} onMouseDown={onDown}>

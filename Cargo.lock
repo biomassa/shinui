@@ -3341,6 +3341,7 @@ dependencies = [
  "mp3lame-encoder",
  "rodio",
  "serde",
+ "serde_json",
  "symphonia",
  "toml",
  "xxhash-rust",

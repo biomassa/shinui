@@ -14,6 +14,7 @@ import MarkerEditor, { type MarkerSpec } from "./MarkerEditor";
 import TableEditor, { type TableSpec } from "./TableEditor";
 import PictureViewer from "./PictureViewer";
 import LanesEditor, { type LanesSpec } from "./LanesEditor";
+import ArcsEditor, { type Arc, type ArcsSpec } from "./ArcsEditor";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
 import { Cards, JobsButton } from "./Jobs";
@@ -55,6 +56,19 @@ export default function App() {
   const [tableEdit, setTableEdit] = createSignal<{ spec: TableSpec; done: (r: number[][] | null) => void } | null>(null);
   const [picture, setPicture] = createSignal<{ url: string; title: string } | null>(null);
   const [lanesEdit, setLanesEdit] = createSignal<{ spec: LanesSpec; done: (r: [number, number][][] | null) => void } | null>(null);
+  const [arcsEdit, setArcsEdit] = createSignal<{ spec: ArcsSpec; done: (r: Arc[] | null) => void } | null>(null);
+  /** Resolves with the six arcs, or null if cancelled. */
+  const editArcs = (spec: ArcsSpec) =>
+    new Promise<Arc[] | null>((resolve) => {
+      closeOverlays();
+      setArcsEdit({
+        spec,
+        done: (r) => {
+          setArcsEdit(null);
+          resolve(r);
+        },
+      });
+    });
   /** Resolves with each lane's points, or null if cancelled. */
   const editLanes = (spec: LanesSpec) =>
     new Promise<[number, number][][] | null>((resolve) => {
@@ -71,6 +85,7 @@ export default function App() {
   const closeOverlays = () => {
     setPicture(null);
     lanesEdit()?.done(null);
+    arcsEdit()?.done(null);
     autoEdit()?.done({ kind: "cancel" });
     markerEdit()?.done(null);
     tableEdit()?.done(null);
@@ -996,6 +1011,9 @@ export default function App() {
             />
           )}
         </Show>
+        <Show when={arcsEdit()}>
+          {(a) => <ArcsEditor spec={a().spec} width={area().w} height={area().h} onDone={(r) => a().done(r)} onCancel={() => a().done(null)} />}
+        </Show>
         <Show when={lanesEdit()}>
           {(l) => (
             <LanesEditor
@@ -1040,6 +1058,7 @@ export default function App() {
             editMarkers={editMarkers}
             editTable={editTable}
             editLanes={editLanes}
+            editArcs={editArcs}
             playAfterApply={() => {
               // After Apply's result has replaced the selection (or opened as the current file).
               void stop().then(() => setTimeout(() => void start(), 300));

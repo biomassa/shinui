@@ -485,3 +485,13 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .lane-zero { stroke: var(--surface2); }
 .lane-label { fill: var(--subtext0); font-size: 11px; }
 .lane-hold { stroke: var(--peach); stroke-width: 2; stroke-dasharray: 3 4; opacity: 0.7; }
+.arc-chip-wrap { position: relative; }
+.arc-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--surface0); border: 1px solid var(--surface1); border-radius: 6px; color: var(--subtext0); padding: 2px 8px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.arc-chip.on { color: var(--text); border-width: 2px; }
+.arc-dot { width: 8px; height: 8px; border-radius: 50%; }
+.arc-menu { position: absolute; top: 26px; left: 0; z-index: 3; min-width: 170px; background: var(--mantle); border: 1px solid var(--surface1); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
+.arc-menu button { display: flex; align-items: center; gap: 6px; background: none; border: none; color: var(--text); padding: 4px 8px; border-radius: 5px; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.arc-menu button:hover { background: var(--surface0); }
+.arc-tick { width: 12px; color: var(--sky); }
+.arc-menu-sep { height: 1px; background: var(--surface1); margin: 4px 2px; }
+.arc-off-band { fill: rgba(243, 139, 168, 0.08); }

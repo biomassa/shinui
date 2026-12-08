@@ -16,6 +16,8 @@ export interface MarkerSpec {
   letters: string[];
   /** Length of the selection, in seconds. */
   duration: number;
+  /** Render: applies the markers and renders the preview, keeping the editor open. */
+  render?: (markers: [string | null, number][]) => void;
 }
 
 export default function MarkerEditor(props: {
@@ -135,8 +137,13 @@ export default function MarkerEditor(props: {
         <button class="btn" onClick={props.onCancel}>
           Cancel
         </button>
+        <Show when={s.render}>
+          <button class="btn" onClick={() => s.render?.(list())}>
+            Render
+          </button>
+        </Show>
         <button class="btn primary-small" onClick={() => props.onDone(list())}>
-          Done
+          Close
         </button>
       </div>
       <svg

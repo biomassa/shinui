@@ -1346,6 +1346,103 @@ mod tests {
         assert!(peak > 0.1, "the mix is not silent: {peak}");
     }
 
+    /// A different drawing gives different audio: arc 1 at 220 Hz vs at 880 Hz (Line, so the
+    /// comparison is not about randomness).
+    #[test]
+    fn upic_output_follows_the_drawing() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Generative & Synthesis/UPIC_Draw_Synthesis.praat").is_file() {
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_generative_synthesis_upic_draw_synthesis").expect("in catalog");
+        use crate::model::cdp::ParamValue as V;
+        let render = |hz: f64| {
+            let values: Vec<_> = def
+                .params
+                .iter()
+                .map(|p| match p.name.as_str() {
+                    "Duration_s" => V::Number(1.0),
+                    "Arc 1 pitch" => V::Breakpoints(vec![(0.0, hz), (1.0, hz)]),
+                    "Arc 1 realization" => V::Choice(0),
+                    _ if p.praat_auto_seed.is_some() || p.praat_drawn_curve.is_some() => p.default_value(),
+                    _ => p.kind.default_value(),
+                })
+                .collect();
+            let mut job = job_with("", Duration::from_secs(120));
+            job.inputs = Vec::new();
+            job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 0).expect("plans");
+            let out = run(&job).expect("runs");
+            // Zero crossings per second of channel 1 ~ 2 x frequency.
+            let ch = &out.result[0];
+            let z = ch.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f64;
+            z / (ch.len() as f64 / out.sample_rate as f64)
+        };
+        let (low, high) = (render(220.0), render(880.0));
+        assert!(high > 2.5 * low, "crossings/s: 220 Hz arc {low}, 880 Hz arc {high}");
+    }
+
+    /// A second arc is heard: arc 1 alone at 220 Hz vs. arc 1 plus arc 2 at 1760 Hz (both Line).
+    #[test]
+    fn upic_second_arc_is_heard() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Generative & Synthesis/UPIC_Draw_Synthesis.praat").is_file() {
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_generative_synthesis_upic_draw_synthesis").expect("in catalog");
+        use crate::model::cdp::ParamValue as V;
+        let render = |second: bool| {
+            let values: Vec<_> = def
+                .params
+                .iter()
+                .map(|p| match p.name.as_str() {
+                    "Duration_s" => V::Number(1.0),
+                    "Arc 1 pitch" => V::Breakpoints(vec![(0.0, 220.0), (1.0, 220.0)]),
+                    "Arc 1 realization" | "Arc 2 realization" => V::Choice(0),
+                    "Arc 2 pitch" if second => V::Breakpoints(vec![(0.0, 1760.0), (1.0, 1760.0)]),
+                    _ if p.praat_auto_seed.is_some() || p.praat_drawn_curve.is_some() => p.default_value(),
+                    _ => p.kind.default_value(),
+                })
+                .collect();
+            let mut job = job_with("", Duration::from_secs(120));
+            job.inputs = Vec::new();
+            job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 0).expect("plans");
+            let out = run(&job).expect("runs");
+            let ch = &out.result[0];
+            ch.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f64 / (ch.len() as f64 / out.sample_rate as f64)
+        };
+        let (one, two) = (render(false), render(true));
+        assert!(two > 1.5 * one, "crossings/s: arc 1 alone {one}, with arc 2 {two}");
+    }
+
+    /// The panel's JSON for a drawing (as `JSON.stringify` writes it) plans the same lines as
+    /// Rust-built values: arc 2's points must reach the script copy.
+    #[test]
+    fn upic_values_from_the_panel_json_reach_the_script() {
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_generative_synthesis_upic_draw_synthesis").expect("in catalog");
+        let json: Vec<String> = def
+            .params
+            .iter()
+            .map(|p| match p.name.as_str() {
+                "Arc 2 pitch" => r#"{"Breakpoints":[[0.5,1760],[3.25,880.5]]}"#.to_string(),
+                "Arc 2 realization" => r#"{"Choice":0}"#.to_string(),
+                _ => serde_json::to_string(&if p.praat_auto_seed.is_some() || p.praat_drawn_curve.is_some() { p.default_value() } else { p.kind.default_value() }).unwrap(),
+            })
+            .collect();
+        let values: Vec<crate::model::cdp::ParamValue> = serde_json::from_str(&format!("[{}]", json.join(","))).expect("parses");
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        let job = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 0).expect("plans");
+        let lines = job.pause_rewrite.expect("a rewrite").input_loop.expect("the loop lines");
+        for want in ["nP[1, 2] = 2", "pT[1, 2, 1] = 0.5", "pV[1, 2, 1] = 1760", "pT[1, 2, 2] = 3.25", "pV[1, 2, 2] = 880.5", "arcReal[2] = 1"] {
+            assert!(lines.iter().any(|l| l == want), "missing {want:?} in {lines:#?}");
+        }
+        assert!(job.driver_source.contains(", 2,"), "Number_of_arcs = 2:\n{}", job.driver_source);
+    }
+
     /// The praatAudioTools commit shinui's git records for the `third_party/praat-audiotools`
     /// submodule must equal the one this build's catalog was generated from.
     ///

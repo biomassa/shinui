@@ -26,6 +26,8 @@ export interface TableSpec {
   fixedRows: boolean;
   /** Length of the selection, in seconds. */
   duration: number;
+  /** Render: applies the rows and renders the preview, keeping the editor open. */
+  render?: (rows: number[][]) => void;
 }
 
 /** A new row: each column at its default; a distinct or time column past the largest value so
@@ -285,8 +287,13 @@ export default function TableEditor(props: {
         <button class="btn" onClick={props.onCancel}>
           Cancel
         </button>
+        <Show when={s.render}>
+          <button class="btn" onClick={() => s.render?.(rows())}>
+            Render
+          </button>
+        </Show>
         <button class="btn primary-small" onClick={() => props.onDone(rows())}>
-          Done
+          Close
         </button>
       </div>
       <svg

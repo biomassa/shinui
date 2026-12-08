@@ -458,7 +458,8 @@ DRAWING_HOISTS: dict[str, dict] = {
         "kind": "arcs",
         "count_param": "Number_of_arcs",
         "fields": {"duration": "Duration_s", "low": "Lowest_frequency_Hz", "high": "Highest_frequency_Hz",
-                   "realization": "Realization"},
+                   "realization": "Realization", "voices": "Mass_voices_per_arc",
+                   "spread": "Pitch spread cents", "dispersion": "Glissando dispersion percent"},
         "lines_after": [
             "for k from 1 to nArcs",
             "    @genVoices: k",
