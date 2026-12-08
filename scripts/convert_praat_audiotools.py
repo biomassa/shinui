@@ -420,7 +420,55 @@ PAUSE_BUTTON_OVERRIDES: dict[str, int] = {
 #                  points), lane (editor label), min/max/step/default, optional (starts with no
 #                  points: off), range_param (a form field giving the lane's +- range),
 #                  snap_zero, marks
+def upic_curves() -> list[dict]:
+    """UPIC's six arc slots: per arc a pitch arc (s, Hz), a waveform cycle (phase, amp) and a dB
+    envelope, in the script's `nP[lane, arc]` / `pT` / `pV` arrays, plus its realization. Arc 1
+    starts as a gentle rise; every arc starts with the script's 3-point waveform."""
+    out = []
+    for k in range(1, 7):
+        lanes = [
+            (1, "pitch", "Pitch", 10.0, 20000.0, 0.01, [(0.0, 220.0), (8.0, 330.0)] if k == 1 else []),
+            (2, "waveform", "Waveform", -1.0, 1.0, 0.01, [(0.0, 0.0), (0.25, 0.8), (0.75, -0.8)]),
+            (3, "envelope", "Envelope (dB)", -120.0, 12.0, 0.1, [(0.0, 0.0), (8.0, 0.0)] if k == 1 else []),
+        ]
+        for lane, role, label, lo, hi, step, seed in lanes:
+            out.append({"name": f"Arc {k} {role}", "count": f"nP[{lane}, {k}]",
+                        "times": f"pT[{lane}, {k}, {{i}}]", "values": f"pV[{lane}, {k}, {{i}}]",
+                        "base": 0, "lane": label, "min": lo, "max": hi, "step": step,
+                        "default": 220.0 if role == "pitch" else 0.0, "optional": not seed,
+                        "seed": seed, "arc": k, "role": role})
+    return out
+
+
+def upic_choices() -> list[dict]:
+    """Each arc's realization, assigned as `arcReal[k]` (1-based)."""
+    return [{"name": f"Arc {k} realization", "options": ["Line", "Mass", "Stochastic Mass"],
+             "default_from": "Realization", "assign": f"arcReal[{k}] = {{v}}"} for k in range(1, 7)]
+
+
 DRAWING_HOISTS: dict[str, dict] = {
+    # UPIC Draw Synthesis (2026-12-08): arcs on the drawing's own time axis (Duration_s). After the
+    # points, every arc's voices are generated again for its realization (the script's R key
+    # does the same) and the mix is rendered ("F").
+    "Generative & Synthesis/UPIC_Draw_Synthesis.praat": {
+        "title": "Arcs",
+        # The header has no Description block; the converter picked up its HONEST LIMITS
+        # section instead. Its own summary line, verbatim.
+        "description": "UPIC -> STOCHASTIC MASS -> GENDYN, from one drawing (pure Praat)",
+        "kind": "arcs",
+        "count_param": "Number_of_arcs",
+        "fields": {"duration": "Duration_s", "low": "Lowest_frequency_Hz", "high": "Highest_frequency_Hz",
+                   "realization": "Realization"},
+        "lines_after": [
+            "for k from 1 to nArcs",
+            "    @genVoices: k",
+            "    arcDirty[k] = 1",
+            "endfor",
+            'action$ = "finish"',
+        ],
+        "curves": upic_curves(),
+        "choices": upic_choices(),
+    },
     "Dynamics & Envelope/Draw_Intensity_Envelope.praat": {
         "title": "Gain and pan",
         # Upstream bug: the pan's last segment is `Formula (part): <last point>, tEnd, ...`, and
@@ -446,6 +494,14 @@ DRAWING_HOISTS: dict[str, dict] = {
         ],
     },
 }
+
+
+def without_pause_blocks(source: str) -> str:
+    """`source` with its pause blocks cut out, for a script whose pages are also hoisted."""
+    for block in sorted(find_pause_blocks(source), key=lambda b: b["span"][0], reverse=True):
+        a, b = block["span"]
+        source = source[:a] + source[b:]
+    return source
 
 
 def drawing_leftovers(source: str) -> str:
@@ -654,6 +710,18 @@ PAUSE_HOISTS: dict[str, dict] = {
         "lock_values": {"Play": "None", "Retain_work_files": False},
         "new_buffer": True,
         "why": "Custom preset page (density, grain size, locality, speed, envelope, seed)",
+    },
+    # UPIC Draw Synthesis (M2', 2026-12-08): its one page sits behind `Edit_mass_and_GENDYN_details`,
+    # locked on so the page's fields always apply (the script's preset assignments come before the
+    # page, which only shows them, so the rows' own values win either way). Its title is built
+    # from the preset name, so it gets a fixed one. `Keep_individual_arcs` leaves Sounds the
+    # driver does not return yet: locked off until the app can open them (slice 4). The drawing
+    # itself is a DRAWING_HOISTS entry.
+    "Generative & Synthesis/UPIC_Draw_Synthesis.praat": {
+        "lock_on": ["Edit_mass_and_GENDYN_details"],
+        "lock_values": {"Keep_individual_arcs": False},
+        "titles": {0: "Mass and GENDYN details"},
+        "why": "mass and GENDYN details page",
     },
     # New 2026-11-17. One page, behind `if procMode = 2 and microtemporal_settings = 1`. No
     # `lock_on`, like Pitch_Processor: presets 7-14 set these values themselves, and a locked
@@ -2639,6 +2707,8 @@ class Param:
     # A curve drawn in the app for a Demo-window script (DRAWING_HOISTS); emits
     # `praat_drawn_curve`. Not a form field.
     drawn_curve: dict | None = None
+    # A hidden choice set in the drawing editor; emits `praat_assign` (a template with {v}).
+    assign: str = ""
 
 
 @dataclass
@@ -3366,6 +3436,11 @@ FILE_PATH_NAME_RE = re.compile(r"(^|_)file_?path(_|$)", re.I)
 # left when the script returns, so a script leaving a pile of intermediates would hand back the
 # wrong one. Both halves were checked by running it.
 GENERATORS: dict[str, str] = {
+    # Synthesises from the arcs drawn in the app (DRAWING_HOISTS). Verified 2026-12-08 by running
+    # a rewritten copy with two arcs: ends `selectObject: mixSnd` (`UPIC_mix`), 1 s in 0.4 s; one
+    # Stochastic Mass arc of 8 s with 12 voices in about 3 s.
+    "Generative & Synthesis/UPIC_Draw_Synthesis.praat":
+        "synthesises from arcs drawn in the app; reads no Sound",
     # Weaves a drone out of a folder of clips. Verified by running it against six test clips:
     # it ends with `selectObject: final_sound` after removing every clip it read, leaving
     # exactly one Sound object, so the driver cannot pick up the wrong thing. Its trailing
@@ -4234,7 +4309,8 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
         drawing = DRAWING_HOISTS.get(rel_key)
         if drawing:
             gui = next(pat for slug, pat, _, _ in EXCLUSIONS if slug == "gui_blocking")
-            left = gui.search(code_only(drawing_leftovers(source)))
+            checked = without_pause_blocks(source) if hoist else source
+            left = gui.search(code_only(drawing_leftovers(checked)))
             if "# >>> INPUT LOOP" not in source or left:
                 why = f"left after the drawing hoist: {left.group(0)!r}" if left else "no INPUT LOOP markers"
                 excluded.append((str(rel), "gui_blocking", f"drawing hoist failed: {why}"))
@@ -4329,6 +4405,9 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                 excluded.append((str(rel), "gui_blocking", f"pause hoist failed: {kept}"))
                 continue
             titles = pause_titles(source)
+            for index, title in hoist.get("titles", {}).items():
+                if index < len(titles):
+                    titles[index] = title
             for proc in built:
                 proc.pause_keep = kept
                 proc.pause_titles = titles
@@ -4404,7 +4483,25 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                     proc.params.append(Param(name=c["name"], kind="number", default=c["default"],
                                              minimum=c["min"], maximum=c["max"], step=c["step"],
                                              drawn_curve=c))
-                proc.drawing = {"title": drawing["title"], "lines_after": drawing["lines_after"]}
+                for ch in drawing.get("choices", []):
+                    base = next((p for p in proc.params if p.name == ch["default_from"]), None)
+                    if base is None or base.kind != "choice":
+                        raise SystemExit(f"{rel_key}: DRAWING_HOISTS default_from {ch['default_from']!r} "
+                                         f"is not a choice of the form (upstream renamed it?)")
+                    proc.params.append(Param(name=ch["name"], kind="choice", default=base.default,
+                                             options=list(ch["options"]), assign=ch["assign"]))
+                if drawing.get("count_param") and drawing["count_param"] not in names:
+                    raise SystemExit(f"{rel_key}: DRAWING_HOISTS count_param {drawing['count_param']!r} "
+                                     f"is not a field of the form")
+                for role, field_name in drawing.get("fields", {}).items():
+                    if field_name not in names:
+                        raise SystemExit(f"{rel_key}: DRAWING_HOISTS field {field_name!r} is not a field of the form")
+                proc.drawing = {k: drawing[k] for k in ("title", "lines_after", "kind", "count_param", "fields") if k in drawing}
+                if drawing.get("description"):
+                    if drawing["description"] not in source:
+                        raise SystemExit(f"{rel_key}: DRAWING_HOISTS description is no longer in the script")
+                    proc.description = drawing["description"]
+                    proc.short_description = drawing["description"]
 
     if preset_gaps:
         raise SystemExit(
@@ -4589,8 +4686,17 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             )
             out.append(f"praat_pause_keep = [{kept}]")
         if proc.drawing:
-            lines = ", ".join(toml_string(l) for l in proc.drawing["lines_after"])
-            out.append(f"praat_drawing = {{ title = {toml_string(proc.drawing['title'])}, lines_after = [{lines}] }}")
+            d = proc.drawing
+            parts = [f"title = {toml_string(d['title'])}",
+                     f"lines_after = [{', '.join(toml_string(l) for l in d['lines_after'])}]"]
+            if d.get("kind"):
+                parts.append(f"kind = {toml_string(d['kind'])}")
+            if d.get("count_param"):
+                parts.append(f"count_param = {toml_string(d['count_param'])}")
+            if d.get("fields"):
+                fields = ", ".join(f"{k} = {toml_string(v)}" for k, v in sorted(d["fields"].items()))
+                parts.append(f"fields = {{ {fields} }}")
+            out.append(f"praat_drawing = {{ {', '.join(parts)} }}")
         if proc.pause_titles and any(p.pause_block is not None for p in proc.params):
             out.append(f"praat_pause_titles = [{', '.join(toml_string(t) for t in proc.pause_titles)}]")
         if input_kind == "variadic_wav":
@@ -4646,7 +4752,16 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 if c.get("marks"):
                     marks = ", ".join(f"[{toml_number(v)}, {toml_string(t)}]" for v, t in c["marks"])
                     fields.append(f"marks = [{marks}]")
+                if c.get("seed"):
+                    seed = ", ".join(f"[{toml_number(t)}, {toml_number(v)}]" for t, v in c["seed"])
+                    fields.append(f"seed = [{seed}]")
+                if c.get("arc"):
+                    fields.append(f"arc = {c['arc']}")
+                if c.get("role"):
+                    fields.append(f"role = {toml_string(c['role'])}")
                 out.append(f"praat_drawn_curve = {{ {', '.join(fields)} }}")
+            if param.assign:
+                out.append(f"praat_assign = {toml_string(param.assign)}")
             if param.directory_var:
                 out.append(f"praat_directory_var = {toml_string(param.directory_var)}")
             if param.auto_seed:

@@ -68,7 +68,13 @@ fn seeded(p: &ParamDef, duration: f64) -> ParamValue {
     // A curve drawn for a Demo-window script: flat at its default, or off (no points) when
     // optional — the script treats an empty curve as not drawn (decided 2026-12-07).
     if let (Some(curve), ParamKind::Number { default, .. }) = (&p.praat_drawn_curve, &p.kind) {
-        return ParamValue::Breakpoints(if curve.optional { Vec::new() } else { vec![(0.0, *default), (duration, *default)] });
+        return ParamValue::Breakpoints(if !curve.seed.is_empty() {
+            curve.seed.clone()
+        } else if curve.optional {
+            Vec::new()
+        } else {
+            vec![(0.0, *default), (duration, *default)]
+        });
     }
     match (&p.kind, value) {
         (ParamKind::Number { default, min, max, step, integer, .. }, ParamValue::Number(_)) if p.required_envelope => {

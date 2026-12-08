@@ -1199,6 +1199,7 @@ mod tests {
                 if param.name == "Internal Preset"
                     || param.praat_directory_var.is_some()
                     || param.praat_drawn_curve.is_some()
+                    || param.praat_assign.is_some()
                     || param.key_value_group.is_some()
                     || RESERVED.contains(&(def.key.as_str(), param.name.as_str()))
                 {

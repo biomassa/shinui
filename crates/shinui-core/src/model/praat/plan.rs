@@ -401,9 +401,39 @@ pub fn plan_praat_job_with(
             drawn.push(format!("{} = {}", curve.count, points.len()));
             for (k, (t, v)) in points.iter().enumerate() {
                 let at = curve.base + k + 1;
-                drawn.push(format!("{}[{at}] = {}", curve.times, praat_number(*t)));
-                drawn.push(format!("{}[{at}] = {}", curve.values, praat_number(*v)));
+                let slot = |array: &str| {
+                    if array.contains("{i}") { array.replace("{i}", &(k + 1).to_string()) } else { format!("{array}[{at}]") }
+                };
+                drawn.push(format!("{} = {}", slot(&curve.times), praat_number(*t)));
+                drawn.push(format!("{} = {}", slot(&curve.values), praat_number(*v)));
             }
+            continue;
+        }
+        // A hidden choice set in the drawing editor: assigned where the loop would have set it.
+        if let Some(template) = &param.praat_assign {
+            let v = match value {
+                ParamValue::Choice(c) => (c + 1).to_string(),
+                ParamValue::Number(n) => praat_number(*n),
+                _ => return Err(PraatPlanError::ParamTypeMismatch { param: param.name.clone() }),
+            };
+            drawn.push(template.replace("{v}", &v));
+            continue;
+        }
+        // A form field the drawing decides (UPIC's Number_of_arcs): the highest arc with a pitch
+        // point, at least 1.
+        if def.praat_drawing.as_ref().and_then(|d| d.count_param.as_deref()) == Some(param.name.as_str()) {
+            let highest = def
+                .params
+                .iter()
+                .zip(values)
+                .filter_map(|(p, v)| {
+                    let c = p.praat_drawn_curve.as_ref()?;
+                    let has_points = matches!(v, ParamValue::Breakpoints(b) if !b.is_empty());
+                    (c.role.as_deref() == Some("pitch") && has_points).then_some(c.arc?)
+                })
+                .max()
+                .unwrap_or(1);
+            args.push(argument_for(def, i, &ParamValue::Number(highest as f64))?);
             continue;
         }
         if let Some(variable) = &param.praat_directory_var {
@@ -638,7 +668,7 @@ mod tests {
             required_list: false,
             list_is_time_sequence: false,
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -988,7 +1018,7 @@ mod tests {
                       clicked = endPause: \"Cancel\", \"Render\", 2, 1\n\
                       appendInfoLine: region_start\n";
         let auto = ParamDef {
-            praat_pause_block: Some(0), praat_drawn_curve: None,
+            praat_pause_block: Some(0), praat_drawn_curve: None, praat_assign: None,
             praat_auto_seed: Some("sugStart".into()),
             ..number("Region_start", 0.0)
         };
@@ -1025,7 +1055,7 @@ mod tests {
 
         for seed in ["a + b", "x$", ".local", "1x", "", "x\nexitScript ()"] {
             let def = praat_def(vec![ParamDef {
-                praat_pause_block: Some(0), praat_drawn_curve: None,
+                praat_pause_block: Some(0), praat_drawn_curve: None, praat_assign: None,
                 praat_auto_seed: Some(seed.into()),
                 ..number("Region_start", 0.0)
             }]);

@@ -316,7 +316,7 @@ export default function ProcessPanel(props: {
   const drawing = () => (def() as unknown as { praat_drawing?: { title: string } | null })?.praat_drawing ?? null;
   const [playAfter, setPlayAfter] = createSignal(false);
   createEffect(on(() => props.processKey, () => setPlayAfter(false)));
-  type Curve = { lane: string; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
+  type Curve = { lane: string; arc?: number | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
   const curveOf = (i: number) => (def()?.params[i] as unknown as { praat_drawn_curve?: Curve | null })?.praat_drawn_curve ?? null;
   /** A lane's value range: ± its range parameter's value, else the param's own bounds. */
   const laneRange = (i: number): [number, number] => {
@@ -495,6 +495,10 @@ export default function ProcessPanel(props: {
     // serde flattens the parameter's kind into it: { name, kind: "number", min, max, … }.
     const k = p as unknown as Record<string, unknown> & { kind: string };
     const v = () => values[i] as Record<string, unknown>;
+    // An arcs drawing (UPIC) is edited in its own editor, not row by row (slice 2), and the field
+    // its arc count goes to is set from the drawing.
+    if (curveOf(i)?.arc || (k as { praat_assign?: string | null }).praat_assign) return null;
+    if ((drawing() as { count_param?: string | null } | null)?.count_param === p.name) return null;
     // A curve drawn for a Praat Demo-window script: its thumbnail, or "off" while an optional
     // one has no points; either opens the drawing lanes.
     if (curveOf(i)) {
@@ -1050,6 +1054,8 @@ export default function ProcessPanel(props: {
 /** `value` with its positions in the sound scaled by `k`, or null if it has none. */
 function stretched(p: Record<string, unknown>, value: ParamValue, k: number): ParamValue | null {
   const v = value as Record<string, unknown>;
+  // An arcs drawing (UPIC) keeps its own time axis (Duration_s), not the selection's.
+  if ((p.praat_drawn_curve as { arc?: number } | null)?.arc) return null;
   if (Array.isArray(v.Breakpoints) && p.curve_axis !== "own") {
     return { Breakpoints: (v.Breakpoints as [number, number][]).map(([t, x]) => [t * k, x] as [number, number]) };
   }

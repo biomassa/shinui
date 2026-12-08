@@ -1308,6 +1308,44 @@ mod tests {
         assert!(middle < start * 0.3, "the −20 dB dip: middle {middle}, start {start}");
     }
 
+    /// UPIC Draw Synthesis runs headless with arcs drawn in the app (M2′): arc 1 as seeded, arc 2
+    /// left empty (a gap the script skips), arc 3 drawn and set to Line. `Number_of_arcs` comes
+    /// from the drawing (3). One second, so the mix must be ~1 s and not silent.
+    #[test]
+    fn upic_runs_with_arcs_drawn_in_the_app() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Generative & Synthesis/UPIC_Draw_Synthesis.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_generative_synthesis_upic_draw_synthesis").expect("in catalog");
+        use crate::model::cdp::ParamValue as V;
+        let values: Vec<_> = def
+            .params
+            .iter()
+            .map(|p| match p.name.as_str() {
+                "Duration_s" => V::Number(1.0),
+                "Arc 1 pitch" => V::Breakpoints(vec![(0.0, 220.0), (1.0, 330.0)]),
+                "Arc 1 envelope" => V::Breakpoints(vec![(0.0, 0.0), (1.0, 0.0)]),
+                "Arc 3 pitch" => V::Breakpoints(vec![(0.0, 880.0), (1.0, 660.0)]),
+                "Arc 3 realization" => V::Choice(0),
+                _ if p.praat_auto_seed.is_some() || p.praat_drawn_curve.is_some() => p.default_value(),
+                _ => p.kind.default_value(),
+            })
+            .collect();
+        let mut job = job_with("", Duration::from_secs(120));
+        job.inputs = Vec::new();
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 0).expect("plans");
+        assert!(job.planned.driver_source.contains(", 3,"), "Number_of_arcs is set from the drawing:\n{}", job.planned.driver_source);
+        let out = run(&job).expect("runs");
+        let frames = out.result[0].len() as f64 / out.sample_rate as f64;
+        assert!((frames - 1.0).abs() < 0.05, "duration {frames}");
+        let peak = out.result.iter().flatten().fold(0f32, |m, x| m.max(x.abs()));
+        assert!(peak > 0.1, "the mix is not silent: {peak}");
+    }
+
     /// The praatAudioTools commit shinui's git records for the `third_party/praat-audiotools`
     /// submodule must equal the one this build's catalog was generated from.
     ///

@@ -352,7 +352,31 @@ Sub-steps:
       Found on the way (all processes): the panel reloaded its form after every splice, undo
       or redo, resetting every setting; it now reloads only when the buffer id changes (checked
       in the app: Range dB kept through an Apply and two undos).
-- [ ] UPIC_Draw_Synthesis
+- [ ] UPIC_Draw_Synthesis (next, decided 2026-12-08, mockup `shinui_upic_draw_synthesis_options`):
+      one overlay with the pitch canvas (all arcs, the current one bold with its mass fan),
+      the current arc's envelope below ("Envelope (dB), arc N", bottom band "off") and its
+      waveform cycle beside ("Waveform, one cycle, arc N"); bar "Arcs" with chips "1 · Mass"
+      (menu: realization per arc; a new arc takes the panel's Realization) and "+ arc", up to
+      6 (Number_of_arcs leaves the panel, set from the drawing); click adds a vertex, drag
+      moves, double-click/Delete removes; starts with one example arc (a gentle rise, the
+      script's 3-point waveform, flat 0 dB); a "Play arc" button renders and plays the current
+      arc alone; "Keep individual arcs" opens each arc as its own new file after Apply; the
+      script's details page appears as "Mass and GENDYN details"; panel row "Drawing" with a
+      thumbnail of all arcs.
+      Also decided: removing an arc keeps the others' numbers (each arc's voices are seeded
+      by its number) and "+ arc" fills the lowest free one; changing Duration_s stretches the
+      points' times, Hz are kept (clamped to the range); kept arcs open as "<result name> – arc
+      N"; the mass fan is an approximate band (± pitch spread, widening by the glissando
+      dispersion; the exact voices come from Praat's seeded RNG); arc colours are the
+      script's exact ones; four slices (headless script, editor, Play arc, keep arcs), each
+      committed once checked. Measured: 1 arc, 8 s, 12 voices, Stochastic Mass renders in ~3 s.
+      Slice 1 done 2026-12-08 (headless): catalog entry via DRAWING_HOISTS (six arc slots of
+      pitch/waveform/envelope curves with `{i}` index templates, `arc`/`role`, a `seed`; hidden
+      per-arc realizations assigned by `praat_assign`; `count_param` Number_of_arcs set from the
+      drawing; `kind = "arcs"`; the details page hoisted with its title fixed; Keep individual
+      arcs locked off until slice 4; listed in GENERATORS; description = the script's summary
+      line). Real-Praat test with a gap arc passes. In the app: UPIC opens, previews from the
+      example arc; its per-arc fields are hidden until the editor (slice 2).
 - [ ] Spatial_Trajectory_Painter
 - [ ] Draw_Intensity_Envelope
 - [ ] Pitch_Contour_Graphic_Score

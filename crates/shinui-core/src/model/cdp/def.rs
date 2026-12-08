@@ -898,6 +898,11 @@ pub struct ParamDef {
     /// `ParamValue::Breakpoints` (seconds from the selection's start, value); not a form field.
     #[serde(default)]
     pub praat_drawn_curve: Option<PraatDrawnCurve>,
+    /// For a hidden choice set in the drawing editor (UPIC's realization per arc): the line that
+    /// assigns it in place of the drawing loop, with `{v}` for the 1-based option
+    /// (`arcReal[2] = {v}`). Not a form field.
+    #[serde(default)]
+    pub praat_assign: Option<String>,
     /// `Some(var)` for a param **hoisted out of a Praat `chooseDirectory$` call** — `var` is the
     /// variable that call assigns, spelled as the script spells it, `$` included (`corpusDir$`).
     ///
@@ -1109,19 +1114,33 @@ pub struct PraatPauseKeep {
 /// e.g. `action$ = "apply"`). The Demo drawing calls and a bare `Play` are dropped from the copy.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PraatDrawing {
-    /// The drawing editor's bar title ("Gain and pan").
+    /// The drawing editor's bar title ("Gain and pan", "Arcs").
     pub title: String,
     /// Lines run after the points are set.
     #[serde(default)]
     pub lines_after: Vec<String>,
+    /// Which editor: "lanes" (curves over the waveform, the default) or "arcs" (UPIC: arcs of
+    /// pitch, waveform and envelope on the drawing's own time axis).
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// A form field set from the drawing rather than shown: the highest arc number with a pitch
+    /// point (at least 1). UPIC's `Number_of_arcs`.
+    #[serde(default)]
+    pub count_param: Option<String>,
+    /// Form fields the editor reads, by role: "duration", "low", "high", "realization",
+    /// "spread", "dispersion".
+    #[serde(default)]
+    pub fields: std::collections::BTreeMap<String, String>,
 }
 
 /// Where one drawn curve lives in the script: `count = n`, then `times[base + i]` and
 /// `values[base + i]` for i = 1..n (Praat arrays), as the script's own loop would fill them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PraatDrawnCurve {
-    /// The count variable, e.g. `nP[1]`.
+    /// The count variable, e.g. `nP[1]` or `nP[1, 2]`.
     pub count: String,
+    /// The time and value arrays: a name (`ptT`, indexed `[base + i]`) or a template with `{i}`
+    /// for the 1-based point number (`pT[1, 2, {i}]`).
     pub times: String,
     pub values: String,
     #[serde(default)]
@@ -1140,6 +1159,15 @@ pub struct PraatDrawnCurve {
     /// Labelled marks on the value axis, e.g. (-1, "L"), (0, "C"), (1, "R").
     #[serde(default)]
     pub marks: Vec<(f64, String)>,
+    /// For an arcs drawing (`PraatDrawing::kind` "arcs"): which arc (1-based) and which of its
+    /// drawings ("pitch", "waveform", "envelope") this curve is.
+    /// The curve's starting points, when it starts drawn (UPIC's example arc and its waveform).
+    #[serde(default)]
+    pub seed: Vec<(f64, f64)>,
+    #[serde(default)]
+    pub arc: Option<usize>,
+    #[serde(default)]
+    pub role: Option<String>,
 }
 
 /// One argument to put back into a Vector Chain's `runScript:` call.
@@ -1542,7 +1570,13 @@ impl ParamDef {
         // A drawn curve: one point at the default, which the script holds constant everywhere;
         // none when it starts off (`optional`).
         if let (Some(curve), ParamKind::Number { default, .. }) = (&self.praat_drawn_curve, &self.kind) {
-            return ParamValue::Breakpoints(if curve.optional { Vec::new() } else { vec![(0.0, *default)] });
+            return ParamValue::Breakpoints(if !curve.seed.is_empty() {
+                curve.seed.clone()
+            } else if curve.optional {
+                Vec::new()
+            } else {
+                vec![(0.0, *default)]
+            });
         }
         match &self.kind {
             ParamKind::Number { default, integer, .. } => {
@@ -1782,7 +1816,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1855,7 +1889,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1875,7 +1909,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1944,7 +1978,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2044,7 +2078,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2125,7 +2159,7 @@ mod tests {
             default_from_dc_offset: false,
             rows_match_input_count: false,
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2193,7 +2227,7 @@ mod tests {
             // The real argv is `crystal rotate <mode> fi [fi2..] fo vdat ...` — the datafile
             // sits *after* the outfile, so this is the ordinary (default) placement.
             before_outfile: false,
-            praat_pause_block: None, praat_drawn_curve: None,
+            praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
             praat_auto_seed: None,
             key_value_group: None,

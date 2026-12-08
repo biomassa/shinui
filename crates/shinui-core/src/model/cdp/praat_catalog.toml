@@ -41260,6 +41260,570 @@ exponential = false
 scale = "plain"
 
 [[process]]
+key = "praat_generative_synthesis_upic_draw_synthesis"
+bin = "Generative & Synthesis/UPIC_Draw_Synthesis.praat"
+title = "UPIC Draw Synthesis"
+category = "praat"
+subcategory = "Generative"
+short_description = "UPIC -> STOCHASTIC MASS -> GENDYN, from one drawing (pure Praat)"
+description = "UPIC -> STOCHASTIC MASS -> GENDYN, from one drawing (pure Praat)"
+praat_form_locks = [["Edit_mass_and_GENDYN_details", 1], ["Keep_individual_arcs", 0]]
+input = "none"
+praat_drawing = { title = "Arcs", lines_after = ["for k from 1 to nArcs", "    @genVoices: k", "    arcDirty[k] = 1", "endfor", "action$ = \"finish\""], kind = "arcs", count_param = "Number_of_arcs", fields = { duration = "Duration_s", high = "Highest_frequency_Hz", low = "Lowest_frequency_Hz", realization = "Realization" } }
+praat_pause_titles = ["Mass and GENDYN details"]
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+param_notes = [
+  { before = 9, text = "Mass" },
+  { before = 13, text = "GENDYN layer (waveform attractor)" },
+  { before = 17, text = "Population" },
+]
+
+[[process.script_presets]]
+option = 1
+params = [6, 7, 9, 10, 11, 12, 13, 14, 17, 19]
+values = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+[[process.script_presets]]
+option = 2
+params = [6, 7, 9, 10, 11, 12, 13, 14, 17, 19]
+values = [2.0, 16.0, 80.0, 25.0, 30.0, 3.0, 0.0, 0.0, 50.0, 70.0]
+
+[[process.script_presets]]
+option = 3
+params = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19]
+values = [3.0, 16.0, 60.0, 25.0, 30.0, 3.0, 20.0, 5.0, 0.9, 25.0, 50.0, 70.0]
+
+[[process.params]]
+name = "Internal Preset"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Custom", "UPIC Pure", "Xenakis Mass", "GENDYN Mass"]
+default = 0
+
+[[process.params]]
+name = "Duration_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 8.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Number_of_arcs"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Lowest_frequency_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 55.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Highest_frequency_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1760.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Sample_rate"
+description = ""
+automatable = false
+kind = "choice"
+options = ["22050", "44100"]
+default = 1
+
+[[process.params]]
+name = "Realization"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line", "Mass", "Stochastic Mass"]
+default = 2
+
+[[process.params]]
+name = "Mass_voices_per_arc"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 12.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Random_seed"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 12345.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Pitch spread cents"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 80.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Glissando dispersion percent"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 25.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Onset scatter ms"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 30.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Gain scatter dB"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 3.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Waveform mutation percent"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 20.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Breakpoint drift percent"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 5.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Mutation correlation"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.9
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Mutation rate Hz"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 25.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Envelope density coupling percent"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 50.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Register field"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "choice"
+options = ["None", "Hollow centre", "Low to high", "High to low", "Moving window", "Alternating bands"]
+default = 0
+
+[[process.params]]
+name = "Stereo mass width percent"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 70.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 1 pitch"
+praat_drawn_curve = { count = "nP[1, 1]", times = "pT[1, 1, {i}]", values = "pV[1, 1, {i}]", base = 0, lane = "Pitch", seed = [[0.0, 220.0], [8.0, 330.0]], arc = 1, role = "pitch" }
+description = ""
+automatable = false
+kind = "number"
+min = 10.0
+max = 20000.0
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 1 waveform"
+praat_drawn_curve = { count = "nP[2, 1]", times = "pT[2, 1, {i}]", values = "pV[2, 1, {i}]", base = 0, lane = "Waveform", seed = [[0.0, 0.0], [0.25, 0.8], [0.75, -0.8]], arc = 1, role = "waveform" }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 1 envelope"
+praat_drawn_curve = { count = "nP[3, 1]", times = "pT[3, 1, {i}]", values = "pV[3, 1, {i}]", base = 0, lane = "Envelope (dB)", seed = [[0.0, 0.0], [8.0, 0.0]], arc = 1, role = "envelope" }
+description = ""
+automatable = false
+kind = "number"
+min = -120.0
+max = 12.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 2 pitch"
+praat_drawn_curve = { count = "nP[1, 2]", times = "pT[1, 2, {i}]", values = "pV[1, 2, {i}]", base = 0, lane = "Pitch", optional = true, arc = 2, role = "pitch" }
+description = ""
+automatable = false
+kind = "number"
+min = 10.0
+max = 20000.0
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 2 waveform"
+praat_drawn_curve = { count = "nP[2, 2]", times = "pT[2, 2, {i}]", values = "pV[2, 2, {i}]", base = 0, lane = "Waveform", seed = [[0.0, 0.0], [0.25, 0.8], [0.75, -0.8]], arc = 2, role = "waveform" }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 2 envelope"
+praat_drawn_curve = { count = "nP[3, 2]", times = "pT[3, 2, {i}]", values = "pV[3, 2, {i}]", base = 0, lane = "Envelope (dB)", optional = true, arc = 2, role = "envelope" }
+description = ""
+automatable = false
+kind = "number"
+min = -120.0
+max = 12.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 3 pitch"
+praat_drawn_curve = { count = "nP[1, 3]", times = "pT[1, 3, {i}]", values = "pV[1, 3, {i}]", base = 0, lane = "Pitch", optional = true, arc = 3, role = "pitch" }
+description = ""
+automatable = false
+kind = "number"
+min = 10.0
+max = 20000.0
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 3 waveform"
+praat_drawn_curve = { count = "nP[2, 3]", times = "pT[2, 3, {i}]", values = "pV[2, 3, {i}]", base = 0, lane = "Waveform", seed = [[0.0, 0.0], [0.25, 0.8], [0.75, -0.8]], arc = 3, role = "waveform" }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 3 envelope"
+praat_drawn_curve = { count = "nP[3, 3]", times = "pT[3, 3, {i}]", values = "pV[3, 3, {i}]", base = 0, lane = "Envelope (dB)", optional = true, arc = 3, role = "envelope" }
+description = ""
+automatable = false
+kind = "number"
+min = -120.0
+max = 12.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 4 pitch"
+praat_drawn_curve = { count = "nP[1, 4]", times = "pT[1, 4, {i}]", values = "pV[1, 4, {i}]", base = 0, lane = "Pitch", optional = true, arc = 4, role = "pitch" }
+description = ""
+automatable = false
+kind = "number"
+min = 10.0
+max = 20000.0
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 4 waveform"
+praat_drawn_curve = { count = "nP[2, 4]", times = "pT[2, 4, {i}]", values = "pV[2, 4, {i}]", base = 0, lane = "Waveform", seed = [[0.0, 0.0], [0.25, 0.8], [0.75, -0.8]], arc = 4, role = "waveform" }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 4 envelope"
+praat_drawn_curve = { count = "nP[3, 4]", times = "pT[3, 4, {i}]", values = "pV[3, 4, {i}]", base = 0, lane = "Envelope (dB)", optional = true, arc = 4, role = "envelope" }
+description = ""
+automatable = false
+kind = "number"
+min = -120.0
+max = 12.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 5 pitch"
+praat_drawn_curve = { count = "nP[1, 5]", times = "pT[1, 5, {i}]", values = "pV[1, 5, {i}]", base = 0, lane = "Pitch", optional = true, arc = 5, role = "pitch" }
+description = ""
+automatable = false
+kind = "number"
+min = 10.0
+max = 20000.0
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 5 waveform"
+praat_drawn_curve = { count = "nP[2, 5]", times = "pT[2, 5, {i}]", values = "pV[2, 5, {i}]", base = 0, lane = "Waveform", seed = [[0.0, 0.0], [0.25, 0.8], [0.75, -0.8]], arc = 5, role = "waveform" }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 5 envelope"
+praat_drawn_curve = { count = "nP[3, 5]", times = "pT[3, 5, {i}]", values = "pV[3, 5, {i}]", base = 0, lane = "Envelope (dB)", optional = true, arc = 5, role = "envelope" }
+description = ""
+automatable = false
+kind = "number"
+min = -120.0
+max = 12.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 6 pitch"
+praat_drawn_curve = { count = "nP[1, 6]", times = "pT[1, 6, {i}]", values = "pV[1, 6, {i}]", base = 0, lane = "Pitch", optional = true, arc = 6, role = "pitch" }
+description = ""
+automatable = false
+kind = "number"
+min = 10.0
+max = 20000.0
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 6 waveform"
+praat_drawn_curve = { count = "nP[2, 6]", times = "pT[2, 6, {i}]", values = "pV[2, 6, {i}]", base = 0, lane = "Waveform", seed = [[0.0, 0.0], [0.25, 0.8], [0.75, -0.8]], arc = 6, role = "waveform" }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 6 envelope"
+praat_drawn_curve = { count = "nP[3, 6]", times = "pT[3, 6, {i}]", values = "pV[3, 6, {i}]", base = 0, lane = "Envelope (dB)", optional = true, arc = 6, role = "envelope" }
+description = ""
+automatable = false
+kind = "number"
+min = -120.0
+max = 12.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Arc 1 realization"
+praat_assign = "arcReal[1] = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line", "Mass", "Stochastic Mass"]
+default = 2
+
+[[process.params]]
+name = "Arc 2 realization"
+praat_assign = "arcReal[2] = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line", "Mass", "Stochastic Mass"]
+default = 2
+
+[[process.params]]
+name = "Arc 3 realization"
+praat_assign = "arcReal[3] = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line", "Mass", "Stochastic Mass"]
+default = 2
+
+[[process.params]]
+name = "Arc 4 realization"
+praat_assign = "arcReal[4] = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line", "Mass", "Stochastic Mass"]
+default = 2
+
+[[process.params]]
+name = "Arc 5 realization"
+praat_assign = "arcReal[5] = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line", "Mass", "Stochastic Mass"]
+default = 2
+
+[[process.params]]
+name = "Arc 6 realization"
+praat_assign = "arcReal[6] = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line", "Mass", "Stochastic Mass"]
+default = 2
+
+[[process]]
 key = "praat_generative_synthesis_vector_synthesis"
 bin = "Generative & Synthesis/Vector_Synthesis.praat"
 title = "Vector Synthesis"
