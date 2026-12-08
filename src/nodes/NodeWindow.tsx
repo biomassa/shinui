@@ -15,7 +15,8 @@ import { allProcesses, BACKEND_LABEL, loadProcesses, search } from "../processes
 import ParamList, { nodeParams, visibleParams } from "../ParamList";
 import CurveEditor from "./CurveEditor";
 import MarkerLane from "./MarkerLane";
-import { EnvBar } from "../BarField";
+import BarField, { EnvBar } from "../BarField";
+import ArcsEditor, { ArcsThumb, type Arc, type ArcsSpec } from "../ArcsEditor";
 import { TableGrid, type TableColumn } from "../TableEditor";
 import { invoke } from "@tauri-apps/api/core";
 import ChoiceField from "../ChoiceField";
@@ -67,7 +68,7 @@ const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab
 const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1" };
 
 /** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
-type CurveTarget = { module: number } | { own: [number, number] } | { bp: [number, number] };
+type CurveTarget = { module: number } | { own: [number, number] } | { bp: [number, number] } | { lane: [number, number] };
 type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope";
 type DragItem = { utility: Utility } | { key: string };
 
@@ -528,6 +529,7 @@ export default function NodeWindow() {
   };
   function setCurve(what: CurveTarget, pts: [number, number][]) {
     if ("bp" in what) return setBpCurve(what.bp[0], what.bp[1], pts);
+    if ("lane" in what) return setLane(what.lane[0], what.lane[1], pts);
     if ("module" in what) setKind(what.module, (k) => k.type === "envelope" && (k.points = pts), true);
     else {
       remember(true);
@@ -545,6 +547,7 @@ export default function NodeWindow() {
   /** The waveform behind a curve: the input of the node it drives. */
   function curvePeaks(what: CurveTarget): number[] | undefined {
     if ("bp" in what) return undefined;
+    if ("lane" in what) return inputPeaks(what.lane[0]);
     const target = "module" in what ? patch.edges.find((e) => e.from === what.module && e.param !== undefined)?.to : what.own[0];
     if (target === undefined) return undefined;
     const src = patch.edges.find((e) => e.to === target && e.param === undefined && e.inlet === 0)?.from;
@@ -1269,7 +1272,45 @@ export default function NodeWindow() {
 
   // ---- time-based settings (slice 3): times are fractions of the node's input ------------------
 
-  type Rel = { RelativeTimes: { value: { List?: number[]; MarkerTimeList?: [string, number][]; Table?: number[][] }; column: number | null } };
+  type Rel = {
+    RelativeTimes: {
+      value: { List?: number[]; MarkerTimeList?: [string, number][]; Table?: number[][]; Breakpoints?: [number, number][]; Number?: number };
+      column: number | null;
+    };
+  };
+  type DrawnCurve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number };
+  const drawnOf = (id: number, i: number): DrawnCurve | null => {
+    const n = node(id);
+    const d = n && procDef(n);
+    return ((d?.params[i] as unknown as { praat_drawn_curve?: DrawnCurve | null })?.praat_drawn_curve ?? null) as DrawnCurve | null;
+  };
+  /** A drawn lane's value range: ± its range setting (Range_dB), else the setting's own. */
+  function laneRangeOf(id: number, i: number): [number, number] {
+    const n = node(id);
+    const d = n && procDef(n);
+    const c = drawnOf(id, i);
+    if (n?.kind.type === "process" && d && c?.range_param) {
+      const j = d.params.findIndex((q) => q.name === c.range_param);
+      const r = j >= 0 ? numberOf(n.kind.values[j], NaN) : NaN;
+      if (r > 0) return [-r, r];
+    }
+    return rangeOf(id, i);
+  }
+  function laneCurve(id: number, i: number): [number, number][] {
+    const bp = relOf(id, i)?.value.Breakpoints ?? [];
+    const [lo, hi] = laneRangeOf(id, i);
+    return bp.map(([t, v]) => [t, Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1)))]);
+  }
+  function setLane(id: number, i: number, pts: [number, number][]) {
+    const [lo, hi] = laneRangeOf(id, i);
+    const snap = drawnOf(id, i)?.snap_zero ?? 0;
+    const bp = pts.map(([t, y]) => {
+      let v = lo + y * (hi - lo);
+      if (Math.abs(v) < snap) v = 0;
+      return [t, +v.toPrecision(5)] as [number, number];
+    });
+    setKind(id, (k) => k.type === "process" && (k.values[i] = { RelativeTimes: { value: { Breakpoints: bp }, column: null } } as ParamValue), true);
+  }
   const [timeEdit, setTimeEdit] = createSignal<{ id: number; param: number; x: number; y: number } | null>(null);
   /** The waveform behind a setting's editor: the node's input, once rendered. */
   function inputPeaks(id: number): number[] | undefined {
@@ -1298,6 +1339,72 @@ export default function NodeWindow() {
     const r = canvas.getBoundingClientRect();
     setTimeEdit({ id, param: i, x: Math.max(8, r.width / 2 - 300), y: 60 });
   }
+  // ---- UPIC's arcs in a node --------------------------------------------------------------------
+
+  const drawingDef = (id: number) => {
+    const n = node(id);
+    const d = n && procDef(n);
+    return (d as unknown as { praat_drawing?: { title: string; fields?: Record<string, string> } | null })?.praat_drawing ?? null;
+  };
+  function fieldNumber(id: number, role: string, fallback: number): number {
+    const n = node(id);
+    const d = n && procDef(n);
+    const name = drawingDef(id)?.fields?.[role];
+    const j = name && d ? d.params.findIndex((q) => q.name === name) : -1;
+    if (j < 0 || n?.kind.type !== "process") return fallback;
+    const v = n.kind.values[j] as { Number?: number; Choice?: number };
+    return v?.Number ?? v?.Choice ?? fallback;
+  }
+  /** Setting indices per arc (1-based arc → role → index). */
+  function arcSlots(id: number): Record<number, Record<string, number>> {
+    const out: Record<number, Record<string, number>> = {};
+    const n = node(id);
+    const d = n && procDef(n);
+    d?.params.forEach((p, i) => {
+      const c = drawnOf(id, i);
+      if (c?.arc && c.role) (out[c.arc] ??= {})[c.role] = i;
+      const m = /^Arc (\d+) realization$/.exec(p.name);
+      if (m && (p as unknown as { praat_assign?: string }).praat_assign) (out[+m[1]] ??= {}).realization = i;
+    });
+    return out;
+  }
+  function currentArcs(id: number): Arc[] {
+    const n = node(id);
+    if (n?.kind.type !== "process") return [];
+    const vals = n.kind.values;
+    const slots = arcSlots(id);
+    const pts = (i: number | undefined) => (i === undefined ? [] : (((vals[i] as { Breakpoints?: [number, number][] })?.Breakpoints ?? []).map(([t, v]) => [t, v]) as [number, number][]));
+    return [1, 2, 3, 4, 5, 6].map((k) => ({
+      pitch: pts(slots[k]?.pitch),
+      waveform: pts(slots[k]?.waveform),
+      envelope: pts(slots[k]?.envelope),
+      realization: slots[k]?.realization !== undefined ? ((vals[slots[k].realization] as { Choice?: number })?.Choice ?? 0) : 0,
+    }));
+  }
+  function putArcs(id: number, arcs: Arc[]) {
+    const slots = arcSlots(id);
+    setKind(
+      id,
+      (k) => {
+        if (k.type !== "process") return;
+        arcs.forEach((a, j) => {
+          const sl = slots[j + 1];
+          if (!sl) return;
+          if (sl.pitch !== undefined) k.values[sl.pitch] = { Breakpoints: a.pitch };
+          if (sl.waveform !== undefined) k.values[sl.waveform] = { Breakpoints: a.waveform };
+          if (sl.envelope !== undefined) k.values[sl.envelope] = { Breakpoints: a.envelope };
+          if (sl.realization !== undefined) k.values[sl.realization] = { Choice: a.realization };
+        });
+      },
+      true,
+    );
+  }
+  const [arcsEdit, setArcsEdit] = createSignal<{ id: number; x: number; y: number; before: Arc[] } | null>(null);
+  function openArcs(id: number) {
+    const r = canvas.getBoundingClientRect();
+    setArcsEdit({ id, x: Math.max(8, r.width / 2 - 450), y: 40, before: currentArcs(id) });
+  }
+
   /** The node's editor for a time-based setting, or null for the usual one. */
   function timeEditor(id: number, i: number, inPanel: boolean): JSX.Element | null {
     const n = node(id);
@@ -1340,8 +1447,74 @@ export default function NodeWindow() {
         </div>
       );
     }
+    // UPIC's arcs: one "Drawing" row (all arcs) that opens the arcs editor in a floating panel.
+    const dc = drawnOf(id, i);
+    if (dc?.arc === 1 && dc.role === "pitch") {
+      return (
+        <div class="prm">
+          <div class="prm-label">
+            <span>Drawing</span>
+          </div>
+          <ArcsThumb arcs={currentArcs(id)} duration={fieldNumber(id, "duration", 8)} low={fieldNumber(id, "low", 55)} high={fieldNumber(id, "high", 1760)} onClick={() => openArcs(id)} />
+        </div>
+      );
+    }
     const r = v.RelativeTimes;
     if (!r) return null;
+    // A length as % of the input (a setting whose range scales with it).
+    if (r.value.Number !== undefined) {
+      return (
+        <div class="prm" title={p.description}>
+          <div class="bar-row">
+            <BarField
+              name={p.name}
+              value={+(((relOf(id, i)?.value.Number ?? r.value.Number) * 100).toPrecision(6))}
+              min={p.min * 100}
+              max={p.max * 100}
+              step={null}
+              integer={false}
+              exponential={false}
+              suffix="%"
+              onChange={(x) => setKind(id, (k) => k.type === "process" && (k.values[i] = { RelativeTimes: { value: { Number: x / 100 }, column: null } } as ParamValue), true)}
+            />
+          </div>
+        </div>
+      );
+    }
+    // A Praat drawn lane over the input: drawn in place (held outside its ends), larger editor
+    // on request; an optional lane with no points is off, and a click turns it on.
+    if (r.value.Breakpoints) {
+      const optional = !!dc?.optional;
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+            <Show when={!inPanel}>
+              <button class="nw-edit-all" aria-label="Open larger editor" title="Open larger editor" onMouseDown={(e) => e.stopPropagation()} onClick={() => openCurve({ lane: [id, i] })}>
+                <Maximize2 size={12} />
+              </button>
+            </Show>
+          </div>
+          <Show
+            when={laneCurve(id, i).length}
+            fallback={
+              <button
+                class="curve-thumb curve-off"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  const [lo, hi] = laneRangeOf(id, i);
+                  setLane(id, i, [[0.5, Math.min(1, Math.max(0, (0 - lo) / (hi - lo || 1)))]]);
+                }}
+              >
+                off: channel count unchanged
+              </button>
+            }
+          >
+            <CurveEditor width={inPanel ? 300 : 240} height={70} free minPoints={optional ? 0 : 1} points={laneCurve(id, i)} peaks={inputPeaks(id)} onChange={(pts) => setLane(id, i, pts)} />
+          </Show>
+        </div>
+      );
+    }
     if (r.value.Table) {
       // A table's time column in % of the input.
       const tc = r.column;
@@ -1907,6 +2080,46 @@ export default function NodeWindow() {
           </div>
           </div>
 
+          <Show when={arcsEdit()}>
+            {(a) => {
+              const spec = (): ArcsSpec => ({
+                title: drawingDef(a().id)?.title ?? "",
+                duration: fieldNumber(a().id, "duration", 8),
+                low: fieldNumber(a().id, "low", 55),
+                high: fieldNumber(a().id, "high", 1760),
+                spread: fieldNumber(a().id, "spread", 0),
+                dispersion: fieldNumber(a().id, "dispersion", 0) / 100,
+                voices: fieldNumber(a().id, "voices", 1),
+                defaultRealization: fieldNumber(a().id, "realization", 0),
+                arcs: a().before,
+                // Render: apply and listen at this node.
+                render: (arcs) => {
+                  putArcs(a().id, arcs);
+                  if (listening() !== a().id) toggleListen(a().id);
+                },
+              });
+              return (
+                <div class="nw-editall nw-arcs-panel" style={{ left: `${a().x}px`, top: `${a().y}px`, "--top": `${a().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                  <div class="nw-arcs-box">
+                    <ArcsEditor
+                      spec={spec()}
+                      width={880}
+                      height={480}
+                      onDone={(arcs) => {
+                        putArcs(a().id, arcs);
+                        setArcsEdit(null);
+                      }}
+                      onCancel={() => {
+                        putArcs(a().id, a().before);
+                        setArcsEdit(null);
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            }}
+          </Show>
+
           <Show when={timeEdit()}>
             {(t) => {
               const r = () => relOf(t().id, t().param);
@@ -1942,18 +2155,19 @@ export default function NodeWindow() {
             {(c) => {
               const pts = () => {
                 const w = c().what;
+                if ("lane" in w) return laneCurve(w.lane[0], w.lane[1]);
                 return ("module" in w ? bankCurve(envName(w.module)) : "bp" in w ? bpCurve(w.bp[0], w.bp[1]) : bankCurve(ownName(...w.own))) ?? [];
               };
               const heading = () => {
                 const w = c().what;
                 if ("module" in w) return "Envelope";
-                const [id, i] = "bp" in w ? w.bp : w.own;
+                const [id, i] = "bp" in w ? w.bp : "lane" in w ? w.lane : w.own;
                 const n = node(id);
                 const d = n && procDef(n);
                 return `${n ? title(n) : ""} · ${d?.params[i]?.name ?? ""}`;
               };
               return (
-                <Show when={pts().length}>
+                <Show when={pts().length || "lane" in c().what}>
                   <div class="nw-editall nw-curve-panel" style={{ left: `${c().x}px`, top: `${c().y}px`, "--top": `${c().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
                     <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, curveEdit, setCurveEdit)}>
                       <span>{heading()}</span>
@@ -1962,7 +2176,15 @@ export default function NodeWindow() {
                       </button>
                     </div>
                     <div class="nw-editall-body">
-                      <CurveEditor width={600} height={240} points={pts()} peaks={"bp" in c().what ? undefined : curvePeaks(c().what)} onChange={(p) => setCurve(c().what, p)} />
+                      <CurveEditor
+                        width={600}
+                        height={240}
+                        points={pts()}
+                        free={"lane" in c().what}
+                        minPoints={"lane" in c().what ? (drawnOf(...(c().what as { lane: [number, number] }).lane)?.optional ? 0 : 1) : 2}
+                        peaks={"bp" in c().what ? undefined : curvePeaks(c().what)}
+                        onChange={(p) => setCurve(c().what, p)}
+                      />
                     </div>
                   </div>
                 </Show>

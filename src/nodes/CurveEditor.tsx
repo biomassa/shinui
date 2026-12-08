@@ -12,6 +12,10 @@ export default function CurveEditor(props: {
   color?: string;
   /** Peak levels to draw behind, if the input has rendered. */
   peaks?: number[];
+  /** Free mode (a Praat drawn lane): ends aren't pinned to 0 % / 100 %, the curve holds its first
+   * and last value outside them, and it may have one point or none (`minPoints`). */
+  free?: boolean;
+  minPoints?: number;
 }) {
   let svg!: SVGSVGElement;
   const color = () => props.color ?? "#f9e2af";
@@ -54,7 +58,8 @@ export default function CurveEditor(props: {
       // The first and last points stay at 0 % and 100 %; the others between their neighbours.
       const lo = idx === 0 ? 0 : cur[idx - 1][0] + 0.001;
       const hi = idx === cur.length - 1 ? 1 : cur[idx + 1][0] - 0.001;
-      const tt = idx === 0 ? 0 : idx === cur.length - 1 ? 1 : Math.min(hi, Math.max(lo, t));
+      const pinned = !props.free && (idx === 0 || idx === cur.length - 1);
+      const tt = pinned ? (idx === 0 ? 0 : 1) : Math.min(hi, Math.max(lo, t));
       pts = cur.map((p, j) => (j === idx ? [tt, v] : p));
       props.onChange(pts);
     };
@@ -87,7 +92,9 @@ export default function CurveEditor(props: {
       onDblClick={(e) => {
         e.stopPropagation();
         const i = near(e);
-        if (i < 0 || props.points.length <= 2 || i === 0 || i === props.points.length - 1) return;
+        const floor = props.minPoints ?? 2;
+        if (i < 0 || props.points.length <= floor) return;
+        if (!props.free && (i === 0 || i === props.points.length - 1)) return;
         props.onChange(props.points.filter((_, j) => j !== i));
       }}
     >
@@ -96,6 +103,19 @@ export default function CurveEditor(props: {
         <path d={wave()} fill="#a6e3a1" opacity="0.18" />
       </Show>
       <line x1={pad} x2={props.width - pad} y1={y(0.5)} y2={y(0.5)} stroke="#313244" />
+      <Show when={props.free && props.points.length}>
+        {/* Held constant outside the first and last point, as the script does. */}
+        <line x1={pad} x2={x(props.points[0][0])} y1={y(props.points[0][1])} y2={y(props.points[0][1])} stroke={color()} stroke-width="1.5" stroke-dasharray="3 3" />
+        <line
+          x1={x(props.points[props.points.length - 1][0])}
+          x2={props.width - pad}
+          y1={y(props.points[props.points.length - 1][1])}
+          y2={y(props.points[props.points.length - 1][1])}
+          stroke={color()}
+          stroke-width="1.5"
+          stroke-dasharray="3 3"
+        />
+      </Show>
       <polyline points={props.points.map(([t, v]) => `${x(t)},${y(v)}`).join(" ")} fill="none" stroke={color()} stroke-width="2" />
       <For each={props.points}>{([t, v]) => <circle cx={x(t)} cy={y(v)} r="4" fill={color()} />}</For>
     </svg>

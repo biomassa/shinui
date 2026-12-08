@@ -203,6 +203,8 @@ fn project_times(value: &ParamValue, column: Option<usize>, duration: f64) -> Pa
                 .collect(),
         ),
         ParamValue::Breakpoints(points) => ParamValue::Breakpoints(points.iter().map(|&(t, v)| (t * duration, v)).collect()),
+        // A length given as a fraction of the input (a setting whose range scales with it).
+        ParamValue::Number(x) => ParamValue::Number(x * duration),
         other => other.clone(),
     }
 }
@@ -582,6 +584,8 @@ mod tests {
         assert_eq!(out[0], ParamValue::List(vec![0.0, 1.0, 4.0]));
         assert_eq!(out[1], ParamValue::MarkerTimeList(vec![('a', 2.0), (' ', 3.0)]));
         assert_eq!(out[2], ParamValue::Table(vec![vec![2.0, 9.0], vec![4.0, 3.0]]));
+        let n = resolve_values(&[rel(ParamValue::Number(0.5), None), rel(ParamValue::Breakpoints(vec![(0.0, 3.0), (1.0, 5.0)]), None)], &EnvelopeBank::default(), 4.0).unwrap();
+        assert_eq!(n, vec![ParamValue::Number(2.0), ParamValue::Breakpoints(vec![(0.0, 3.0), (4.0, 5.0)])]);
     }
     #[test]
     fn only_praat_tasks_take_the_shared_lane() {

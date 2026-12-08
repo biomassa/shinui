@@ -588,9 +588,13 @@ its name when both don't fit; segmented buttons wrap their text.
       table's time column keeps its header and shows "%" after each value (user's choice); curve-only settings over the input's time become
       curves of their own (shown like automated settings, editor on click); curve-only settings
       with their own time are edited in place (their own length kept) plus the larger editor.
-      Not yet: Praat drawn curves and UPIC arcs in nodes; settings whose range scales with the
-      input's length (`range_scales_with_input_duration`) still start at 1 s; nodes from before
-      slice 3 keep their seconds and the old display.
+      Finished the same day (checked on Xvfb): Praat drawn lanes (Draw Intensity Envelope) drawn
+      in place in the node over 0–100 % (held outside their ends, an optional lane off until a
+      click turns it on) plus the larger editor; UPIC's arcs as the "Drawing" thumbnail opening
+      the arcs editor in a floating panel (Render applies and listens at the node, Cancel puts
+      the arcs back; rendered from a node); a setting whose range scales with the input
+      (Distmore's Output Duration) as % of the input. Nodes from before slice 3 keep their
+      seconds and the old display.
 - [x] Patch file format (save/load), slice 2 (2026-12-08): `*.shinui-patch` (JSON, `format`,
       `version` 1, nodes/edges/envelopes/view; Inputs by file path, a result with no file saved
       without a source plus the warning "Input <n> uses a result that isn't saved as a file; it's

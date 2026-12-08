@@ -304,6 +304,10 @@ pub fn node_form(key: String, state: tauri::State<'_, AppState>) -> Option<crate
                 (ParamKind::Number { .. }, v @ ParamValue::List(_)) if p.required_list && p.list_is_time_sequence => relative(v, None),
                 (ParamKind::MarkerTimeList { .. }, v @ ParamValue::MarkerTimeList(_)) => relative(v, None),
                 (ParamKind::Table { time_column: Some(c), .. }, v @ ParamValue::Table(_)) => relative(v, Some(*c)),
+                // A Praat drawn curve over the input (not one of UPIC's arcs, which keep their
+                // own Duration_s), and a length whose range scales with the input.
+                (_, v @ ParamValue::Breakpoints(_)) if p.praat_drawn_curve.as_ref().is_some_and(|c| c.arc.is_none()) => relative(v, None),
+                (ParamKind::Number { .. }, v @ ParamValue::Number(_)) if p.range_scales_with_input_duration => relative(v, None),
                 (_, v) => v,
             }
         })

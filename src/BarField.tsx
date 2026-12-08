@@ -15,6 +15,8 @@ export default function BarField(props: {
   exponential: boolean;
   title?: string;
   onChange: (v: number) => void;
+  /** Shown after the value, e.g. "%" (a node's length as % of its input). */
+  suffix?: string;
   /** Ctrl+click: back to the default (decided 2026-12-08). */
   onReset?: () => void;
 }) {
@@ -90,7 +92,10 @@ export default function BarField(props: {
         <div class="bar-fill" style={{ width: `${Math.min(1, Math.max(0, toPos(props.value))) * 100}%` }} />
       </Show>
       <span class="bar-name">{props.name}</span>
-      <span class="bar-value">{shown()}</span>
+      <span class="bar-value">
+        {shown()}
+        {props.suffix ? ` ${props.suffix}` : ""}
+      </span>
       <Show when={typing()}>
         <input
           class="bar-input"
