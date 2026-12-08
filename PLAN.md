@@ -493,6 +493,42 @@ patch". Plan (advisor): the patch DTO lives in shinui-core (serde, keeps node id
 envelope bank; slice 2's file format reuses it); one `graph_check` command returns ports, errors,
 warnings, outlet types and cache status; the parameter list is extracted from ProcessPanel in its
 own commit first; the patch is stashed (not lost on hot reload or closing the window).
+Decided 2026-12-08 (before the window): problem messages as listed: "Inlet 2 isn't connected.",
+"This inlet already has a cable.", "This cable carries spectral data; the inlet takes audio." (and
+audio → spectral, a set → a single input), "The cables go round in a loop.", "Needs at least 3
+inputs; 2 are connected.", "This process isn't in the catalog.", "This process can't run in a
+patch yet.", "Several results can't replace one selection. Send them to a new buffer.", "Both
+inputs must be analysed with the same FFT settings (1024 × 3 and 2048 × 3).", "This node can't be
+bypassed: what comes in differs from what goes out.", "The input's file isn't open.", "Add an
+Output node to render."; warning from the mockup. A new patch starts as Input (current file's
+selection) → Output (new buffer). Input: Source = an open file, Range = "Selection" / "Whole
+file"; Output: To = "New buffer" / "Replace selection" / "File…". Removing: select + Delete or
+Backspace, or drag a cable's end off onto empty canvas; Ctrl+Z undoes. Catalog process cards show
+no values (title, thumbnail, status); Input, Output, Analyse and Mixer cards keep the mockup's
+lines. Mixer: always one free inlet. Analyse, Resynthesise and spectral processes are in slice 1.
+Canvas: wheel zooms at the pointer, dragging empty canvas pans, Shift+drag box-selects. With
+nothing selected the inspector shows the hint "Select a node to edit it. Double-click the canvas to
+add a process." and a patch summary (name, node count, what needs rendering, each Output with its
+Render button). The node being listened at gets a headphones badge; its button reads "Stop
+listening".
+Revised 2026-12-08 after the user tried it (supersedes "no values on cards" and the full
+inspector): a node shows its first 10 visible settings inside it (hidden ones skipped; Praat's
+extra pages after the main ones); with more than 10, an "Edit all" button in the header opens a
+floating, movable, scrollable panel beside the node with every setting and page (Esc or × closes).
+Nodes whose result is audio keep an empty waveform box until their first render (no size jump); node waveforms are green (#a6e3a1). Nodes are 260 px wide, text inside 13 px, titles 14 px, bars 26 px; titles wrap to 2 lines, then cut with the full name in a tooltip. Numbers are
+bar fields everywhere (the process panel too): name and value in one bar filled to the value, drag
+sideways to change, Shift for fine, double-click to type, Ctrl+click resets to the default; with no range the bar is empty and a drag
+moves by the step (or 1 % of the value), Shift 10× finer. Inside nodes: on/off as checkbox rows,
+choices as one-line dropdowns, curves/lists/tables/markers as thumbnails. The inspector stays, slim:
+status, Listen here, Bypass, Re-render, and the patch summary when nothing is selected. Input,
+Output and Analyse settings move into their nodes.
+App font (decided 2026-12-08): Inter for the whole app, not system-ui, which on the user's desktop
+maps to TeX Gyre Heros (their fontconfig) and loses strokes at small sizes in WebKitGTK.
+Choices and cut text (decided 2026-12-08): shinui's own dropdown (`src/ChoiceField.tsx`, in the app
+font; GTK's native <select> used the system font) everywhere, nodes, Edit all and the process
+panel; its open list wraps long options, scrolls, and shows the presets' Factory / Yours headings.
+Nothing is cut with "…": a bar's name wraps and the bar grows; a choice row puts the dropdown under
+its name when both don't fit; segmented buttons wrap their text.
 - [ ] Slice 1: the window, canvas, nodes, cables, inspector, Render, Listen here
   - [x] Headless part (2026-12-08): `engine::patch` (serde `Patch`, keeps the window's node ids,
         bad cables reported and left out), `Engine::check` (ports, errors, warnings, keys, cache
@@ -503,8 +539,51 @@ own commit first; the patch is stashed (not lost on hot reload or closing the wi
         Previews now carry their node.
   - [x] Parameter list extracted from ProcessPanel into `src/ParamList.tsx` (own commit, checked
         in the editor 2026-12-08: numbers, automation, notes, choices, toggles, pages, lanes, arcs)
-  - [ ] Second window, canvas, nodes, cables, inspector, Render, Listen here, stash
-- [ ] Patch file format (save/load)
+  - [x] Checked end to end 2026-12-08 on a virtual display (Xvfb): cables by drag, a cable onto a
+        taken inlet replaces it, Listen here renders and plays the node (Cached · size, waveform,
+        headphones badge), Render opens "<input> – patch" in the editor. Fixed on the way: free
+        inlets refused drops (a global `.empty` style), drops now found by pointer position.
+        Mixer checked the same way: inputs 1–3 cable in, a free inlet (and its Branch settings)
+        appears after the last connected one and goes when that cable is pulled; the free inlet
+        is the window's only (the engine gets the inlets up to the last connected one), so the
+        Mixer no longer reports "Inlet 3 isn't connected." and renders.
+  - [x] Second window, canvas, nodes, cables, inspector, Render, Listen here, stash — written
+        2026-12-08 (`src/nodes/`: NodeWindow.tsx, model.ts, nodes.css; Window ▸ Node window,
+        Ctrl+Shift+N; backend `node_process_def`, `cache_usage`, `clear_cache`, `forget_result`,
+        `result_bytes`, `result_peaks`); not yet checked in the app. Decided after: Re-roll
+        waits until the engine uses a node's seed; problem notes show on hover and for the
+        selected node or cable; a cable dropped on a taken inlet replaces the one there.
+- [x] Automation and envelopes (decided 2026-12-08, user; built and checked on Xvfb the same day): spectral processes stay explicit
+      (Analyse / Resynthesise placed by hand) but are clearly marked by colour only: port and cable colours (port labels and "spectral → spectral"
+      header notes were tried and removed at the user's request); in the browser spectral processes are peach with a
+      "spectral" badge (search results too). Node rows: every automatable setting is in the node
+      (any number), each with a yellow envelope inlet on its row; non-automatable ones top the
+      node up to 10 rows, the rest go to Edit all (which lists everything in the original order,
+      automated settings marked). An envelope (0–1) driving a setting sweeps a range set on the
+      receiving setting: the bar shows the curve and "min → max" (starting at the full range),
+      ends editable, Ctrl+click toggles invert. Envelope module (Utility): curve drawn in the node
+      (click adds, drag moves, double-click removes) plus a larger floating editor; time is 0–100 %
+      of the input it drives. ∿ on a setting automates it inside the node, same display.
+      Built: Envelope module (Utility, starts as a 0→1 ramp (confirmed), larger editor behind an icon button with the tooltip "Open larger editor" (confirmed), yellow outlet and cables, "Envelope"
+      in the legend), envelope inlets on automatable rows, cabled settings shown as curve +
+      "min → max" (drag or double-click an end, Ctrl+click inverts, click opens an own curve's
+      editor), ∿ inside nodes (own curve, starts flat at the value), larger curve editor with the
+      driven node's input waveform behind; saved in patch files (module points, cable `param`,
+      own curves in the bank, EnvelopeRef with the value to return to). Only CDP marks settings
+      automatable (622); Praat and Airwindows have none, so their nodes have no envelope inlets.
+- [x] Patch file format (save/load), slice 2 (2026-12-08): `*.shinui-patch` (JSON, `format`,
+      `version` 1, nodes/edges/envelopes/view; Inputs by file path, a result with no file saved
+      without a source plus the warning "Input <n> uses a result that isn't saved as a file; it's
+      saved without a source."). Node window has a File / Edit menu bar (New patch, Open patch…,
+      Save, Save as…, Close window; Undo, Redo, Delete, Select all) and top-bar New / Open… / Save;
+      Ctrl+N/O/S, Ctrl+Shift+S, Ctrl+W, Ctrl+A. Name = file name (top bar, window title "Nodes —
+      <name>", jobs "Patch: <name>"), unsaved changes = a dot. New/Open with unsaved changes ask
+      "Save changes to “<name>”?" (Save / Don't save / Cancel); a fresh starter patch counts as
+      unchanged until edited (confirmed by the user). Opening asks about files that aren't open
+      ("This patch uses files that aren't open:" + list, Open files / Leave unassigned) and the
+      editor lists files opened that way. Dialogs start in the last folder used (first time: the
+      first Input file's folder, else home). Errors: "Can't open patch" / "Can't save patch",
+      "<file> isn't a shinui patch.", "<file> was saved by a newer shinui.". Checked on Xvfb.
 - [ ] Importer for tui-wave chain presets + vector-chain presets (with explicit conversion nodes)
 - [ ] Node window UI (second Tauri window): canvas, browser, inspector, listen-at-node,
       bypass, re-roll, cache status
