@@ -8,6 +8,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Play, Square, X } from "lucide-solid";
 import * as api from "./api";
 import type { BufferInfo, ParamDef, ParamValue, ProcessDef, UserPreset } from "./api";
+import PresetRow from "./PresetRow";
+import { listen } from "@tauri-apps/api/event";
 import { subscribe, track } from "./jobs";
 import type { AutomationSpec } from "./AutomationEditor";
 import type { MarkerSpec } from "./MarkerEditor";
@@ -58,8 +60,6 @@ export default function ProcessPanel(props: {
   const [values, setValues] = createStore<ParamValue[]>([]);
   const [userList, setUserList] = createSignal<UserPreset[]>([]);
   const [presetName, setPresetName] = createSignal<string | null>(null);
-  const [saving, setSaving] = createSignal(false);
-  const [saveName, setSaveName] = createSignal("");
   const [pvoc, setPvoc] = createSignal({ points: 1024, overlap: 3 });
   const [second, setSecond] = createSignal<number | null>(null);
   const [extras, setExtras] = createSignal<number[]>([]);
@@ -249,28 +249,44 @@ export default function ProcessPanel(props: {
       setPresetName(value);
     } else if (value.startsWith("u:")) {
       const p = userList().find((u) => u.name === value.slice(2));
-      if (p) setValues(reconcile(structuredClone(p.values)));
+      if (p) {
+        setValues(reconcile(structuredClone(p.values)));
+        // Its times stretch from the length they were saved over to this selection (2026-12-09).
+        const ps = def()?.params;
+        const k = p.duration && props.duration > 0 ? props.duration / p.duration : 1;
+        if (ps && Math.abs(k - 1) > 1e-9)
+          ps.forEach((q, i) => {
+            const next = stretched(q as unknown as Record<string, unknown>, values[i], k);
+            if (next) setValues(i, reconcile(next));
+          });
+      }
       setPresetName(value);
     }
   }
 
-  async function savePreset() {
-    const name = saveName().trim();
-    if (!name) return;
-    await api.saveUserPreset(props.processKey, { name, values: JSON.parse(JSON.stringify(values)) as ParamValue[] });
+  async function savePreset(name: string) {
+    const old = userList().find((u) => u.name === name) as (UserPreset & Record<string, unknown>) | undefined;
+    // Kept: what else was stored with a preset of that name (its input files).
+    await api.saveUserPreset(props.processKey, { ...(old ?? {}), name, values: JSON.parse(JSON.stringify(values)) as ParamValue[], duration: props.duration > 0 ? props.duration : null });
     setUserList(await api.userPresets(props.processKey));
     setPresetName(`u:${name}`);
-    setSaving(false);
-    setSaveName("");
   }
-
-  async function deletePreset() {
-    const n = presetName();
-    if (!n?.startsWith("u:")) return;
-    await api.deleteUserPreset(props.processKey, n.slice(2));
+  async function renamePreset(from: string, to: string) {
+    await api.renameUserPreset(props.processKey, from, to);
     setUserList(await api.userPresets(props.processKey));
-    setPresetName(null);
+    if (presetName() === `u:${from}`) setPresetName(`u:${to}`);
   }
+  async function deletePreset(name: string) {
+    await api.deleteUserPreset(props.processKey, name);
+    setUserList(await api.userPresets(props.processKey));
+    if (presetName() === `u:${name}`) setPresetName(null);
+  }
+  // The node window saves to the same presets (decided 2026-12-09).
+  let unlistenPresets: (() => void) | undefined;
+  void listen<string>("presets-changed", async (e) => {
+    if (e.payload === props.processKey) setUserList(await api.userPresets(props.processKey));
+  }).then((u) => (unlistenPresets = u));
+  onCleanup(() => unlistenPresets?.());
 
   // ---- running
 
@@ -607,47 +623,14 @@ export default function ProcessPanel(props: {
                   <X size={16} />
                 </button>
               </div>
-              <div class="panel-row">
-                <ChoiceField
-                  class="grow"
-                  label="Preset"
-                  options={[
-                    { value: "default", label: "Preset: Default" },
-                    ...factory().map((f) => ({ value: `f:${f.option}`, label: f.name, group: "Factory" })),
-                    ...userList().map((u) => ({ value: `u:${u.name}`, label: u.name, group: "Yours" })),
-                  ]}
-                  value={presetName() ?? "default"}
-                  onChange={choosePreset}
-                />
-                <button class="btn" onClick={() => setSaving(true)}>
-                  Save
-                </button>
-                <Show when={presetName()?.startsWith("u:")}>
-                  <button class="btn" onClick={() => void deletePreset()}>
-                    Delete
-                  </button>
-                </Show>
-              </div>
-              <Show when={saving()}>
-                <div class="panel-row">
-                  <input
-                    class="prm-text"
-                    type="text"
-                    aria-label="Preset name"
-                    placeholder="Preset name"
-                    value={saveName()}
-                    onInput={(e) => setSaveName(e.currentTarget.value)}
-                    onKeyDown={(e) => e.key === "Enter" && void savePreset()}
-                    ref={(el) => setTimeout(() => el.focus())}
-                  />
-                  <button class="btn" onClick={() => void savePreset()}>
-                    Save
-                  </button>
-                  <button class="btn" onClick={() => setSaving(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </Show>
+              <PresetRow
+                choices={{ factory: factory().map((f) => ({ option: f.option, name: f.name })), yours: userList().map((u) => u.name) }}
+                value={presetName()}
+                onChoose={choosePreset}
+                onSave={savePreset}
+                onRename={renamePreset}
+                onDelete={deletePreset}
+              />
             </div>
 
             <div class="panel-sec panel-params">

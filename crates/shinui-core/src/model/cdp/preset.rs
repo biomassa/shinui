@@ -34,6 +34,10 @@ pub struct CdpPreset {
     /// (`input_buffers::resolve_against`) where the open-buffer list is actually known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub input_buffers: CdpInputBuffers,
+    /// The length (seconds) the values' times were saved over, so loading can stretch them to
+    /// the current selection or a node's input (decided 2026-12-09). `None` in older presets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -328,6 +332,7 @@ mod tests {
                     CdpBufferRef { path: None, name: "_NEW_002".into() },
                 ],
             ],
+            duration: None,
         };
         save_preset_in(&dir.0, "repair_repair", preset.clone());
         let loaded = load_presets_in(&dir.0, "repair_repair", 1);

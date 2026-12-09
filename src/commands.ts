@@ -15,7 +15,19 @@ export type MenuItem =
   | { command: string }
   | { separator: true }
   /** Items built when the menu opens (e.g. the open files in Window). */
-  | { dynamic: () => { label: string; run: () => void; checked?: boolean }[] };
+  | { dynamic: () => DynamicItem[] };
+/** A generated entry: a command, a submenu (`sub`), or a group heading (`heading`). */
+export interface DynamicItem {
+  label: string;
+  run?: () => void;
+  checked?: boolean;
+  sub?: { label: string; run: () => void }[];
+  heading?: boolean;
+  /** A dim line of text (an empty group's note). */
+  note?: boolean;
+  /** A separator line (`label` unused). */
+  separator?: boolean;
+}
 
 export interface MenuDef {
   label: string;

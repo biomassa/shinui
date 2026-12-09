@@ -345,14 +345,45 @@ fn user_presets(key: String, state: tauri::State<'_, AppState>) -> Vec<shinui_co
     shinui_core::model::cdp::preset::load_presets(&key, n)
 }
 
-#[tauri::command]
-fn save_user_preset(key: String, preset: shinui_core::model::cdp::preset::CdpPreset) {
-    shinui_core::model::cdp::preset::save_preset(&key, preset);
+/// Both windows reload a process's preset list on this (decided 2026-12-09: shared presets).
+fn presets_changed(app: &tauri::AppHandle, key: &str) {
+    let _ = app.emit("presets-changed", key);
 }
 
 #[tauri::command]
-fn delete_user_preset(key: String, name: String) {
+fn save_user_preset(key: String, preset: shinui_core::model::cdp::preset::CdpPreset, app: tauri::AppHandle) {
+    shinui_core::model::cdp::preset::save_preset(&key, preset);
+    presets_changed(&app, &key);
+}
+
+#[tauri::command]
+fn delete_user_preset(key: String, name: String, app: tauri::AppHandle) {
     shinui_core::model::cdp::preset::delete_preset(&key, &name);
+    presets_changed(&app, &key);
+}
+
+/// Renames one of your presets, keeping everything stored with it.
+#[tauri::command]
+fn rename_user_preset(key: String, from: String, to: String, app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    use shinui_core::model::cdp::preset::{delete_preset, load_presets, save_preset};
+    let to = to.trim().to_string();
+    if to.is_empty() {
+        return Err("a preset needs a name".into());
+    }
+    let n = state.engine.catalog().process(&key).map_or(0, |d| d.params.len());
+    let list = load_presets(&key, n);
+    if from != to && list.iter().any(|p| p.name == to) {
+        return Err(format!("“{to}” already exists"));
+    }
+    if from == to {
+        return Ok(());
+    }
+    let mut p = list.into_iter().find(|p| p.name == from).ok_or("that preset is gone")?;
+    p.name = to;
+    save_preset(&key, p);
+    delete_preset(&key, &from);
+    presets_changed(&app, &key);
+    Ok(())
 }
 
 /// A process's full definition, for the process panel.
@@ -792,6 +823,7 @@ pub fn run() {
             user_presets,
             save_user_preset,
             delete_user_preset,
+            rename_user_preset,
             apply_process,
             cancel_job,
             decide,
@@ -811,6 +843,14 @@ pub fn run() {
             patch::node_form,
             patch::list_tui_chains,
             patch::import_tui_chain,
+            patch::preset_to_node,
+            patch::preset_from_node,
+            patch::result_seconds,
+            patch::list_patch_presets,
+            patch::read_patch_preset,
+            patch::write_patch_preset,
+            patch::rename_patch_preset,
+            patch::delete_patch_preset,
             open_devtools,
             save_buffer
         ])

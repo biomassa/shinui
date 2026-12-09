@@ -172,7 +172,21 @@ export interface ProcessDef {
   preset_param: number | null;
 }
 
-export interface UserPreset { name: string; values: ParamValue[] }
+/** `duration`: the length (s) the times were saved over; absent in older presets. */
+export interface UserPreset { name: string; values: ParamValue[]; duration?: number | null }
 export const userPresets = (key: string) => invoke<UserPreset[]>("user_presets", { key });
 export const saveUserPreset = (key: string, preset: UserPreset) => invoke<void>("save_user_preset", { key, preset });
 export const deleteUserPreset = (key: string, name: string) => invoke<void>("delete_user_preset", { key, name });
+export const renameUserPreset = (key: string, from: string, to: string) => invoke<void>("rename_user_preset", { key, from, to });
+/** A stored preset's values as node `key` holds them (times as fractions of the input). */
+export const presetToNode = (key: string, values: ParamValue[], duration: number | null, input: number | null) =>
+  invoke<ParamValue[]>("preset_to_node", { key, values, duration, input });
+/** A node's values in the stored form, over `duration` seconds; `bank` holds its curves. */
+export const presetFromNode = (values: ParamValue[], bank: { envelopes: { name: string; points: [number, number][] }[] }, duration: number) =>
+  invoke<ParamValue[]>("preset_from_node", { values, bank, duration });
+export const resultSeconds = (key: string) => invoke<number | null>("result_seconds", { key });
+export const listPatchPresets = () => invoke<string[]>("list_patch_presets");
+export const readPatchPreset = (name: string) => invoke<string>("read_patch_preset", { name });
+export const writePatchPreset = (name: string, contents: string) => invoke<void>("write_patch_preset", { name, contents });
+export const renamePatchPreset = (from: string, to: string) => invoke<void>("rename_patch_preset", { from, to });
+export const deletePatchPreset = (name: string) => invoke<void>("delete_patch_preset", { name });

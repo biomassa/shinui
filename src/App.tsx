@@ -206,6 +206,8 @@ export default function App() {
       views.set(current, { viewStart: viewStart(), fpp: fpp(), cursor: cursor(), selection: selection(), laneScroll: laneScroll() });
     }
     setActive(id);
+    // The node window's patch presets point their Inputs at this file (decided 2026-12-09).
+    localStorage.setItem("shinui.activeBuffer", String(id));
     const info = file();
     if (!info) return;
     const v = views.get(id);

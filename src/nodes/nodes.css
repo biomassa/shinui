@@ -205,3 +205,15 @@
 }
 .nw-listen-btn:hover { background: var(--surface1); color: var(--text); }
 .nw-listen-btn.on { color: var(--sky); background: rgba(137, 220, 235, 0.15); }
+
+/* Presets (2026-12-09): a compact dropdown under the node's title; the full row in the inspector
+   and Edit all. */
+.nw-preset { width: 100%; margin-bottom: 6px; }
+.nw-preset-row .panel-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; width: 100%; align-self: stretch; }
+.nw-preset-row .panel-row .grow { flex: 1; min-width: 0; }
+
+.nw-item.on { background: var(--surface1); }
+.nw-empty-note { padding: 4px 8px; color: var(--overlay1); font-size: 12.5px; }
+.nw-manage-buttons { padding: 8px 10px; border-top: 1px solid var(--surface0); flex-wrap: wrap; }
+.nw-preset-save { display: flex; gap: 6px; align-items: center; }
+.nw-preset-save .prm-text { width: 220px; }

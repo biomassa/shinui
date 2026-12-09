@@ -291,25 +291,16 @@ pub fn write_patch_file(path: String, contents: String) -> Result<(), String> {
 /// 0–1; the window turns them into curves of their own.
 #[tauri::command]
 pub fn node_form(key: String, state: tauri::State<'_, AppState>) -> Option<crate::ProcessForm> {
-    use shinui_core::model::cdp::def::{ParamKind, ParamValue};
+    use shinui_core::model::cdp::def::ParamValue;
     let def = state.engine.catalog().process(&key)?.clone();
     let (def, values) = shinui_core::engine::forms::form_for(&def, None, None);
     let values = def
         .params
         .iter()
         .zip(values)
-        .map(|(p, v)| {
-            let relative = |value: ParamValue, column| ParamValue::RelativeTimes { value: Box::new(value), column };
-            match (&p.kind, v) {
-                (ParamKind::Number { .. }, v @ ParamValue::List(_)) if p.required_list && p.list_is_time_sequence => relative(v, None),
-                (ParamKind::MarkerTimeList { .. }, v @ ParamValue::MarkerTimeList(_)) => relative(v, None),
-                (ParamKind::Table { time_column: Some(c), .. }, v @ ParamValue::Table(_)) => relative(v, Some(*c)),
-                // A Praat drawn curve over the input (not one of UPIC's arcs, which keep their
-                // own Duration_s), and a length whose range scales with the input.
-                (_, v @ ParamValue::Breakpoints(_)) if p.praat_drawn_curve.as_ref().is_some_and(|c| c.arc.is_none()) => relative(v, None),
-                (ParamKind::Number { .. }, v @ ParamValue::Number(_)) if p.range_scales_with_input_duration => relative(v, None),
-                (_, v) => v,
-            }
+        .map(|(p, v)| match shinui_core::engine::preset_port::relative_column(p, &v) {
+            Some(column) => ParamValue::RelativeTimes { value: Box::new(v), column },
+            None => v,
         })
         .collect();
     Some(crate::ProcessForm { def, values })
@@ -368,4 +359,94 @@ pub fn import_tui_chain(path: String, state: tauri::State<'_, AppState>) -> Resu
     let chain = shinui_core::model::cdp::chain_preset::chain_from_toml(&text)?;
     let patch = shinui_core::engine::import::chain_to_patch(&chain, state.engine.catalog());
     Ok((chain.name, patch))
+}
+
+
+// ---- presets (decided 2026-12-09) ---------------------------------------------------------------
+
+use shinui_core::model::cdp::def::ParamValue;
+
+/// A stored preset's values as node `key` holds them (`engine::preset_port::preset_to_node`).
+#[tauri::command]
+pub fn preset_to_node(key: String, values: Vec<ParamValue>, duration: Option<f64>, input: Option<f64>, state: tauri::State<'_, AppState>) -> Result<Vec<ParamValue>, String> {
+    let def = state.engine.catalog().process(&key).ok_or("unknown process")?.clone();
+    Ok(shinui_core::engine::preset_port::preset_to_node(&def, &values, duration, input))
+}
+
+/// A node's values in the stored form, over `duration` seconds.
+#[tauri::command]
+pub fn preset_from_node(values: Vec<ParamValue>, bank: shinui_core::model::cdp::envelope_bank::EnvelopeBank, duration: f64) -> Result<Vec<ParamValue>, String> {
+    shinui_core::engine::preset_port::node_to_preset(&values, &bank, duration)
+}
+
+/// The length in seconds of a cached result, if it is cached.
+#[tauri::command]
+pub fn result_seconds(key: String, state: tauri::State<'_, AppState>) -> Option<f64> {
+    use shinui_core::engine::value::Value;
+    let out = parse_key(&key).and_then(|k| state.engine.result(k))?;
+    match &out.value {
+        Value::Audio(a) => Some(a.duration_secs()),
+        Value::Spectral(s) => Some(s.len_samples as f64 / f64::from(s.sample_rate.max(1))),
+        _ => None,
+    }
+}
+
+fn config_dir() -> std::path::PathBuf {
+    std::env::var("XDG_CONFIG_HOME").map(std::path::PathBuf::from).unwrap_or_else(|_| {
+        std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config")
+    })
+}
+fn patch_presets_dir() -> std::path::PathBuf {
+    config_dir().join("shinui").join("patch_presets")
+}
+/// A preset name as a file name: only `%` and `/` (and NUL) are escaped, so any name round-trips.
+fn preset_file(name: &str) -> Result<std::path::PathBuf, String> {
+    let name = name.trim();
+    if name.is_empty() || name == "." || name == ".." {
+        return Err("a preset needs a name".into());
+    }
+    let enc: String = name.chars().map(|c| match c { '%' => "%25".into(), '/' => "%2F".into(), '\0' => "%00".into(), c => c.to_string() }).collect();
+    Ok(patch_presets_dir().join(format!("{enc}{PATCH_EXT}")))
+}
+fn preset_name(file: &str) -> Option<String> {
+    let enc = file.strip_suffix(PATCH_EXT)?;
+    Some(enc.replace("%2F", "/").replace("%00", "\0").replace("%25", "%"))
+}
+
+/// Your patch presets, by name.
+#[tauri::command]
+pub fn list_patch_presets() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(patch_presets_dir())
+        .map(|d| d.filter_map(|e| e.ok()).filter_map(|e| preset_name(&e.file_name().to_string_lossy())).collect())
+        .unwrap_or_default();
+    names.sort_by_key(|n| n.to_lowercase());
+    names
+}
+
+#[tauri::command]
+pub fn read_patch_preset(name: String) -> Result<String, String> {
+    std::fs::read_to_string(preset_file(&name)?).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn write_patch_preset(name: String, contents: String) -> Result<(), String> {
+    let path = preset_file(&name)?;
+    std::fs::create_dir_all(patch_presets_dir()).map_err(|e| e.to_string())?;
+    shinui_core::model::atomic::write_atomically(&path, |staging| std::fs::write(staging, &contents)).map_err(|e| e.to_string())
+}
+
+/// Renames one of your patch presets; refuses to overwrite another.
+#[tauri::command]
+pub fn rename_patch_preset(from: String, to: String) -> Result<(), String> {
+    let (a, b) = (preset_file(&from)?, preset_file(&to)?);
+    if a != b && b.exists() {
+        return Err(format!("“{}” already exists", to.trim()));
+    }
+    std::fs::rename(a, b).map_err(|e| e.to_string())
+}
+
+/// Removes one of your patch presets.
+#[tauri::command]
+pub fn delete_patch_preset(name: String) -> Result<(), String> {
+    std::fs::remove_file(preset_file(&name)?).map_err(|e| e.to_string())
 }

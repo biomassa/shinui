@@ -10,7 +10,17 @@ export type Dest = { type: "new_buffer" } | { type: "replace_selection"; buffer:
 export type Kind =
   | { type: "input"; source: Source }
   | { type: "output"; dest: Dest }
-  | { type: "process"; key: string; values: ParamValue[]; seed?: number | null; inlets?: number | null; photo?: string | null }
+  | {
+      type: "process";
+      key: string;
+      values: ParamValue[];
+      seed?: number | null;
+      inlets?: number | null;
+      photo?: string | null;
+      /** The preset the settings came from ("f:<option>" factory, "u:<name>" yours) until one is
+       * edited (decided 2026-12-09). The window's only: never sent to the engine. */
+      preset?: string | null;
+    }
   | { type: "analyse"; points: number; overlap: number }
   | { type: "resynthesise" }
   /** The Envelope module: a 0–1 curve over 0–100 % of the input it drives. The window's own:
@@ -204,7 +214,9 @@ export function toWire(p: Patch): Patch {
         ...modules.map((n) => ({ name: envName(n.id), points: (n.kind as { points: [number, number][] }).points })),
       ],
     },
-    nodes: p.nodes.filter((n) => n.kind.type !== "envelope").map((n) => {
+    nodes: p.nodes.filter((n) => n.kind.type !== "envelope").map((n0) => {
+      // The preset name stays out of the engine (and so out of the render key).
+      const n = n0.kind.type === "process" && "preset" in n0.kind ? { ...n0, kind: (({ preset: _p, ...k }) => k)(n0.kind) } : n0;
       if (n.kind.type === "output" && n.kind.dest.type === "replace_selection")
         return { ...n, kind: { type: "output", dest: { type: "replace_selection", buffer: inputOf(n.id) ?? 0 } } };
       // A Mixer's always-free inlet is the window's, not the engine's: the engine gets the inlets up

@@ -4,9 +4,9 @@
 // renders it on Render, or the node being listened at, automatically.
 import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { createStore, produce, reconcile, unwrap } from "solid-js/store";
-import { emitTo } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { message as dialog, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { ask, message as dialog, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { homeDir } from "@tauri-apps/api/path";
 import { Headphones, Maximize2, Play, Search, Square } from "lucide-solid";
 import * as api from "../api";
@@ -20,6 +20,7 @@ import ArcsEditor, { ArcsThumb, type Arc, type ArcsSpec } from "../ArcsEditor";
 import { TableGrid, type TableColumn } from "../TableEditor";
 import { invoke } from "@tauri-apps/api/core";
 import ChoiceField from "../ChoiceField";
+import PresetRow, { presetOptions } from "../PresetRow";
 import MenuBar from "../MenuBar";
 import { matches, type Command, type MenuDef } from "../commands";
 import { baseName, folderOf, parseFile, PATCH_EXT, readPatchFile, resolveInputs, toFile, writePatchFile } from "./file";
@@ -602,6 +603,144 @@ export default function NodeWindow() {
     );
   }
 
+  // ---- presets (decided 2026-12-09): shared with the editor's process panel ----------------------
+
+  const [yours, setYours] = createStore<Record<string, api.UserPreset[]>>({});
+  async function loadYours(key: string) {
+    setYours(key, await api.userPresets(key));
+  }
+  let unlistenPresets: (() => void) | undefined;
+  void listen<string>("presets-changed", (e) => {
+    if (e.payload in yours) void loadYours(e.payload);
+  }).then((u) => (unlistenPresets = u));
+  onCleanup(() => unlistenPresets?.());
+  /** Factory presets: a Praat script's own, from its preset setting. */
+  function factoryOf(d: ProcessDef | undefined) {
+    const i = d?.preset_param;
+    if (!d || i === null || i === undefined) return [];
+    const p = d.params[i] as unknown as { kind: string; options?: string[] };
+    if (p?.kind !== "choice") return [];
+    return (p.options ?? []).map((name, option) => ({ name, option })).filter((o) => o.option !== d.preset_custom_option);
+  }
+  function presetChoices(n: PNode) {
+    const k = n.kind.type === "process" ? n.kind.key : "";
+    if (k && !(k in yours)) void loadYours(k);
+    return { factory: factoryOf(procDef(n)), yours: (yours[k] ?? []).map((u) => u.name) };
+  }
+  /** The length (s) of what reaches the node's first inlet, if it has been rendered. */
+  async function inputSeconds(id: number): Promise<number | null> {
+    const src = patch.edges.find((e) => e.to === id && e.param === undefined && e.inlet === 0)?.from;
+    const key = src !== undefined ? nodeCheck(src)?.cached : null;
+    return key ? api.resultSeconds(key) : null;
+  }
+  /** Sets a node's settings from `vals` in one undo step. A setting driven by an envelope cable
+   * keeps its cable; a curve over the input becomes a curve of the node's own. */
+  function setNodeValues(id: number, vals: ParamValue[], preset: string | null) {
+    const n = node(id);
+    const d = n && procDef(n);
+    if (n?.kind.type !== "process" || !d) return;
+    remember();
+    setPatch(
+      produce((p) => {
+        const m = p.nodes.find((x) => x.id === id);
+        if (m?.kind.type !== "process") return;
+        const mk = m.kind;
+        mk.values.forEach((_, i) => {
+          if (i >= vals.length || p.edges.some((e) => e.to === id && e.param === i)) return;
+          releaseSetting(p, id, i);
+          const v = vals[i];
+          const q = d.params[i] as unknown as { kind: string; min: number; max: number; curve_axis?: string; praat_drawn_curve?: unknown };
+          const bp = (v as { Breakpoints?: [number, number][] }).Breakpoints;
+          if (bp && q.kind === "number" && q.curve_axis !== "own" && !q.praat_drawn_curve && isFinite(q.min) && isFinite(q.max)) {
+            const span = q.max - q.min || 1;
+            p.envelopes.envelopes = [
+              ...p.envelopes.envelopes.filter((c) => c.name !== ownName(id, i)),
+              { name: ownName(id, i), points: bp.map(([t, y]) => [t, Math.min(1, Math.max(0, (y - q.min) / span))] as [number, number]) },
+            ];
+            mk.values[i] = { EnvelopeRef: { name: ownName(id, i), min: q.min, max: q.max, invert: false, restore: numberOf(defaultValue(d.params[i]), q.min) } } as ParamValue;
+          } else mk.values[i] = structuredClone(v);
+        });
+        mk.preset = preset;
+      }),
+    );
+  }
+  async function chooseNodePreset(id: number, value: string) {
+    const n = node(id);
+    const d = n && procDef(n);
+    if (n?.kind.type !== "process" || !d) return;
+    const key = n.kind.key;
+    if (value === "default") {
+      const form = key === MIXER_KEY ? null : await nodeForm(key);
+      setNodeValues(id, form?.values ?? d.params.map(defaultValue), null);
+    } else if (value.startsWith("f:")) {
+      const option = Number(value.slice(2));
+      const vals = structuredClone(unwrap(n.kind.values)) as ParamValue[];
+      if (d.preset_param !== null && d.preset_param !== undefined) vals[d.preset_param] = { Choice: option } as ParamValue;
+      const sp = d.script_presets.find((x) => x.option === option);
+      sp?.params.forEach((param, k) => {
+        const kind = d.params[param]?.kind;
+        const v = sp.values[k];
+        vals[param] = (kind === "toggle" ? { Toggle: v !== 0 } : kind === "choice" ? { Choice: Math.round(v) } : { Number: v }) as ParamValue;
+      });
+      setNodeValues(id, vals, value);
+    } else if (value.startsWith("u:")) {
+      const u = (yours[key] ?? []).find((x) => x.name === value.slice(2));
+      if (!u) return;
+      const vals = await api.presetToNode(key, u.values, u.duration ?? null, await inputSeconds(id));
+      setNodeValues(id, vals, value);
+    }
+  }
+  async function saveNodePreset(id: number, name: string) {
+    const n = node(id);
+    if (n?.kind.type !== "process") return;
+    const key = n.kind.key;
+    const secs = (await inputSeconds(id)) ?? 1;
+    let vals = await api.presetFromNode(unwrap(n.kind.values) as ParamValue[], toWire(unwrap(patch) as Patch).envelopes, secs);
+    // A Mixer holds only the settings of its used inlets; the stored preset has them all.
+    const full = key === MIXER_KEY ? await loadDef(key, null) : null;
+    if (full && vals.length < full.params.length) vals = [...vals, ...full.params.slice(vals.length).map(defaultValue)];
+    const old = (yours[key] ?? []).find((x) => x.name === name) as Record<string, unknown> | undefined;
+    await api.saveUserPreset(key, { ...(old ?? {}), name, values: vals, duration: secs });
+    await loadYours(key);
+    setPatch("nodes", (x) => x.id === id, "kind", produce((k) => k.type === "process" && (k.preset = `u:${name}`)));
+  }
+  async function renameNodePreset(id: number, from: string, to: string) {
+    const n = node(id);
+    if (n?.kind.type !== "process") return;
+    const key = n.kind.key;
+    await api.renameUserPreset(key, from, to);
+    await loadYours(key);
+    setPatch(
+      produce((p) => {
+        for (const m of p.nodes) if (m.kind.type === "process" && m.kind.key === key && m.kind.preset === `u:${from}`) m.kind.preset = `u:${to}`;
+      }),
+    );
+  }
+  async function deleteNodePreset(id: number, name: string) {
+    const n = node(id);
+    if (n?.kind.type !== "process") return;
+    const key = n.kind.key;
+    await api.deleteUserPreset(key, name);
+    await loadYours(key);
+    setPatch(
+      produce((p) => {
+        for (const m of p.nodes) if (m.kind.type === "process" && m.kind.key === key && m.kind.preset === `u:${name}`) m.kind.preset = null;
+      }),
+    );
+  }
+  function nodePresetRow(n: PNode) {
+    return (
+      <PresetRow
+        choices={presetChoices(n)}
+        value={n.kind.type === "process" ? (n.kind.preset ?? null) : null}
+        onChoose={(v) => void chooseNodePreset(n.id, v)}
+        onSave={(name) => saveNodePreset(n.id, name)}
+        onRename={(a, b) => renameNodePreset(n.id, a, b)}
+        onDelete={(name) => deleteNodePreset(n.id, name)}
+      />
+    );
+  }
+
   // ---- canvas geometry ----------------------------------------------------------------------
 
   let canvas!: HTMLDivElement;
@@ -1082,13 +1221,23 @@ export default function NodeWindow() {
   async function importChain(entry: ChainEntry) {
     if (!(await settleUnsaved())) return;
     setImportList(null);
+    const got = await chainPatch(entry);
+    if (!got) return;
+    const [chainTitle, p, modules] = got;
+    replacePatch(p, null, { x: 0, y: modules ? 300 : 0, zoom: 1 });
+    // Named after the chain until saved; counts as unsaved.
+    setChainName(chainTitle);
+    setSaved(null);
+  }
+  /** A tui-wave chain as a patch: [title, patch, number of Envelope modules made]. */
+  async function chainPatch(entry: ChainEntry): Promise<[string, Patch, number] | null> {
     let chainTitle: string;
     let p: Patch;
     try {
       [chainTitle, p] = await invoke<[string, Patch]>("import_tui_chain", { path: entry.path });
     } catch (e) {
       await dialog(`${entry.name}: ${e}`, { title: "Can't open patch", kind: "error" });
-      return;
+      return null;
     }
     // The main Input takes the active file's selection (decided 2026-12-08).
     const open = buffers();
@@ -1116,10 +1265,159 @@ export default function NodeWindow() {
       });
     }
     p.envelopes = { envelopes: p.envelopes.envelopes.filter((c) => !modules.has(c.name)) };
-    replacePatch(p, null, { x: 0, y: modules.size ? 300 : 0, zoom: 1 });
-    // Named after the chain until saved; counts as unsaved.
-    setChainName(chainTitle);
+    return [chainTitle, p, modules.size];
+  }
+
+  // ---- patch presets (decided 2026-12-09) -------------------------------------------------------
+
+  const [yourPatches, setYourPatches] = createSignal<string[]>([]);
+  const [factoryPatches, setFactoryPatches] = createSignal<ChainEntry[]>([]);
+  async function loadPatchPresets() {
+    setYourPatches(await api.listPatchPresets());
+    setFactoryPatches((await invoke<ChainEntry[]>("list_tui_chains")).filter((e) => e.group === "vector"));
+  }
+  void loadPatchPresets();
+  type PresetRef = { factory: ChainEntry } | { yours: string };
+  /** The editor's active file, else the first open one. */
+  function activeBuffer(): number | null {
+    const open = buffers();
+    const a = Number(localStorage.getItem("shinui.activeBuffer"));
+    return open.find((b) => b.buffer === a)?.buffer ?? open.find((b) => b.buffer === startBuffer)?.buffer ?? open[0]?.buffer ?? null;
+  }
+  /** A preset as a patch, its Inputs on the active file (keeping Selection / Whole file). */
+  async function presetPatch(ref: PresetRef): Promise<[string, Patch] | null> {
+    let p: Patch;
+    let title: string;
+    if ("factory" in ref) {
+      const got = await chainPatch(ref.factory);
+      if (!got) return null;
+      [title, p] = got;
+    } else {
+      title = ref.yours;
+      let text: string;
+      try {
+        text = await api.readPatchPreset(ref.yours);
+      } catch (e) {
+        await dialog(`${ref.yours}: ${e}`, { title: "Can't open patch", kind: "error" });
+        return null;
+      }
+      const parsed = parseFile(text);
+      if (!parsed.ok) {
+        await dialog(parsed.reason === "newer" ? `${ref.yours} was saved by a newer shinui.` : `${ref.yours} isn't a shinui patch.`, { title: "Can't open patch", kind: "error" });
+        return null;
+      }
+      p = { nodes: parsed.nodes as PNode[], edges: parsed.edges, envelopes: parsed.envelopes };
+    }
+    const buf = activeBuffer();
+    for (const n of p.nodes) {
+      if (n.kind.type !== "input") continue;
+      const t = n.kind.source.type === "whole" ? "whole" : "selection";
+      n.kind = { type: "input", source: buf === null ? { type: "unassigned" } : { type: t, buffer: buf } };
+    }
+    return [title, p];
+  }
+  async function openPreset(ref: PresetRef) {
+    if (!(await settleUnsaved())) return;
+    const got = await presetPatch(ref);
+    if (!got) return;
+    replacePatch(got[1], null, { x: 0, y: 0, zoom: 1 });
+    // Named after the preset until saved; counts as unsaved, like an imported chain.
+    setChainName(got[0]);
     setSaved(null);
+  }
+  /** Adds a preset's nodes to the right of the current ones, as one undo step. */
+  async function insertPreset(ref: PresetRef) {
+    const got = await presetPatch(ref);
+    if (!got) return;
+    const q = got[1];
+    let next = nextId(patch);
+    const ids = new Map<number, number>();
+    for (const n of q.nodes) ids.set(n.id, next++);
+    const right = patch.nodes.length ? Math.max(...patch.nodes.map((n) => n.pos[0])) + NODE_W + 80 : 0;
+    const top = patch.nodes.length ? Math.min(...patch.nodes.map((n) => n.pos[1])) : 0;
+    const qLeft = q.nodes.length ? Math.min(...q.nodes.map((n) => n.pos[0])) : 0;
+    const qTop = q.nodes.length ? Math.min(...q.nodes.map((n) => n.pos[1])) : 0;
+    const rename = (name: string) => {
+      const own = /^own(\d+)_(\d+)$/.exec(name);
+      if (own) return ownName(ids.get(Number(own[1])) ?? Number(own[1]), Number(own[2]));
+      const env = /^env(\d+)$/.exec(name);
+      return env ? envName(ids.get(Number(env[1])) ?? Number(env[1])) : name;
+    };
+    const nodes: PNode[] = q.nodes.map((n) => {
+      const kind = structuredClone(n.kind);
+      if (kind.type === "process")
+        kind.values = kind.values.map((v) => {
+          const r = (v as { EnvelopeRef?: EnvRef }).EnvelopeRef;
+          return r ? ({ EnvelopeRef: { ...r, name: rename(r.name) } } as ParamValue) : v;
+        });
+      return { ...n, id: ids.get(n.id)!, kind, pos: [n.pos[0] - qLeft + right, n.pos[1] - qTop + top] as [number, number] };
+    });
+    const edges = q.edges.filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => ({ ...e, from: ids.get(e.from)!, to: ids.get(e.to)! }));
+    const curves = q.envelopes.envelopes.map((c) => ({ ...c, name: rename(c.name) }));
+    remember();
+    setPatch(
+      produce((p) => {
+        p.nodes.push(...nodes);
+        p.edges.push(...edges);
+        p.envelopes.envelopes.push(...curves);
+      }),
+    );
+    setSelected(new Set(nodes.map((n) => n.id)));
+    setSelectedEdge(null);
+    // Scroll to them when any is out of view (decided 2026-12-09).
+    if (!nodes.length) return;
+    const r = canvas.getBoundingClientRect();
+    const v = view();
+    const x0 = Math.min(...nodes.map((n) => n.pos[0]));
+    const y0 = Math.min(...nodes.map((n) => n.pos[1]));
+    const x1 = Math.max(...nodes.map((n) => n.pos[0])) + NODE_W;
+    const y1 = Math.max(...nodes.map((n) => n.pos[1])) + 120;
+    const inView = v.x + x0 * v.zoom >= 0 && v.y + y0 * v.zoom >= 0 && v.x + x1 * v.zoom <= r.width && v.y + y1 * v.zoom <= r.height;
+    if (!inView) setView({ ...v, x: 40 - x0 * v.zoom, y: 40 - y0 * v.zoom });
+  }
+  /** Saving the patch as a preset: the "Preset name" prompt. */
+  const [presetSave, setPresetSave] = createSignal<{ name: string } | null>(null);
+  async function savePatchPreset(name: string) {
+    const n = name.trim();
+    if (!n) return;
+    if (yourPatches().includes(n) && !(await ask(`Replace “${n}”?`, { kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
+    const { text } = toFile(unwrap(patch), view(), buffers());
+    try {
+      await api.writePatchPreset(n, text);
+    } catch (e) {
+      await dialog(`${n}: ${e}`, { title: "Can't save patch", kind: "error" });
+      return;
+    }
+    setPresetSave(null);
+    await loadPatchPresets();
+  }
+  /** The "Patch presets" panel. */
+  const [managing, setManaging] = createSignal<{ x: number; y: number; pick: PresetRef | null; renaming: string | null } | null>(null);
+  function showManage() {
+    const r = canvas.getBoundingClientRect();
+    void loadPatchPresets();
+    setManaging({ x: Math.max(8, r.width / 2 - 200), y: 40, pick: null, renaming: null });
+  }
+  async function renamePatch(from: string, to: string) {
+    const n = to.trim();
+    if (managing()?.renaming !== from) return;
+    if (!n || n === from) return setManaging((m) => m && { ...m, renaming: null });
+    if (yourPatches().includes(n)) {
+      if (!(await ask(`Replace “${n}”?`, { kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
+      await api.deletePatchPreset(n);
+    }
+    try {
+      await api.renamePatchPreset(from, n);
+    } catch (e) {
+      await dialog(`${from}: ${e}`, { title: "Can't rename preset", kind: "error" });
+    }
+    await loadPatchPresets();
+    setManaging((m) => m && { ...m, renaming: null, pick: { yours: n } });
+  }
+  async function deletePatch(name: string) {
+    await api.deletePatchPreset(name);
+    await loadPatchPresets();
+    setManaging((m) => m && { ...m, pick: null });
   }
 
   // ---- menus and keys ---------------------------------------------------------------------------
@@ -1132,6 +1430,8 @@ export default function NodeWindow() {
     newPatch: { label: "New patch", keys: ["Ctrl+N"], run: () => void newPatch() },
     openPatch: { label: "Open patch…", keys: ["Ctrl+O"], run: () => void openPatch() },
     importChain: { label: "Import tui-wave chain…", run: () => void showImport() },
+    savePatchPreset: { label: "Save Patch as Preset…", run: () => setPresetSave({ name: chainName() ?? "" }) },
+    managePresets: { label: "Manage Presets…", run: () => showManage() },
     save: { label: "Save", keys: ["Ctrl+S"], run: () => void save() },
     saveAs: { label: "Save as…", keys: ["Ctrl+Shift+S"], run: () => void saveAs() },
     closeWindow: { label: "Close window", keys: ["Ctrl+W"], run: () => void getCurrentWindow().close() },
@@ -1150,12 +1450,34 @@ export default function NodeWindow() {
   const menus: MenuDef[] = [
     { label: "File", mnemonic: "f", items: [{ command: "newPatch" }, { command: "openPatch" }, { command: "importChain" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { separator: true }, { command: "closeWindow" }] },
     { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "remove" }, { command: "selectAll" }] },
+    {
+      label: "Presets",
+      mnemonic: "p",
+      items: [
+        { command: "savePatchPreset" },
+        { command: "managePresets" },
+        { separator: true },
+        {
+          dynamic: () => {
+            const entry = (label: string, ref: PresetRef) => ({ label, sub: [{ label: "Open", run: () => void openPreset(ref) }, { label: "Insert", run: () => void insertPreset(ref) }] });
+            return [
+              // Factory, a line, then yours (decided 2026-12-09: no group headings in the menu).
+              ...factoryPatches().map((e) => entry(e.name, { factory: e })),
+              ...(factoryPatches().length ? [{ label: "", separator: true }] : []),
+              ...(yourPatches().length ? yourPatches().map((n) => entry(n, { yours: n })) : [{ label: "No patch presets yet.", note: true }]),
+            ];
+          },
+        },
+      ],
+    },
   ];
 
   onMount(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (importList()) setImportList(null);
+        if (managing()) setManaging(null);
+        else if (presetSave()) setPresetSave(null);
+        else if (importList()) setImportList(null);
         else if (convert()) setConvert(null);
         else if (finder()) setFinder(null);
         else if (timeEdit()) setTimeEdit(null);
@@ -1655,7 +1977,20 @@ export default function NodeWindow() {
         return (k()?.values ?? []) as ParamValue[];
       },
       defaults: () => d()?.params.map(defaultValue) ?? [],
-      setValue: (i: number, v: ParamValue) => setKind(n.id, (kk) => kk.type === "process" && (kk.values[i] = v), true),
+      setValue: (i: number, v: ParamValue) =>
+        setKind(
+          n.id,
+          (kk) => {
+            if (kk.type !== "process") return;
+            kk.values[i] = v;
+            // A hand edit: the node is no longer on its preset, and a Praat script must use the
+            // values, not one of its own presets (as in the process panel).
+            kk.preset = null;
+            const dd = d();
+            if (dd && dd.preset_param !== null && dd.preset_param !== undefined && i !== dd.preset_param) kk.values[dd.preset_param] = { Choice: dd.preset_custom_option } as ParamValue;
+          },
+          true,
+        ),
       duration: () => 1,
       inputCount: () => patch.edges.filter((e) => e.to === n.id && e.param === undefined).length || 1,
       // Praat's own Play toggles are silenced, as in the process panel.
@@ -2093,6 +2428,13 @@ export default function NodeWindow() {
                           />
                         </Show>
                         <Show when={procDef(live())} keyed>
+                          <ChoiceField
+                            class="nw-preset"
+                            label="Preset"
+                            options={presetOptions(presetChoices(live()))}
+                            value={(live().kind as { preset?: string | null }).preset ?? "default"}
+                            onChange={(v) => void chooseNodePreset(n.id, v)}
+                          />
                           <ParamList ctx={ctxFor(live())} limit={SHOWN} />
                         </Show>
                       </div>
@@ -2312,6 +2654,7 @@ export default function NodeWindow() {
                     </div>
                     <div class="nw-editall-body">
                       <Show when={procDef(n()!)} keyed>
+                        <div class="nw-preset-row">{nodePresetRow(n()!)}</div>
                         <ParamList ctx={ctxFor(n()!, true)} />
                       </Show>
                     </div>
@@ -2335,6 +2678,115 @@ export default function NodeWindow() {
               Envelope
             </span>
           </div>
+
+          <Show when={presetSave()}>
+            {(ps) => (
+              <div class="nw-convert nw-preset-save" style={{ left: "50%", top: "40px", transform: "translateX(-50%)" }} onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                <input
+                  class="prm-text"
+                  type="text"
+                  aria-label="Preset name"
+                  placeholder="Preset name"
+                  value={ps().name}
+                  onInput={(e) => setPresetSave({ name: e.currentTarget.value })}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") void savePatchPreset(presetSave()!.name);
+                    if (e.key === "Escape") setPresetSave(null);
+                  }}
+                  ref={(el) => setTimeout(() => { el.focus(); el.select(); })}
+                />
+                <button class="nw-btn primary" onClick={() => void savePatchPreset(presetSave()!.name)}>
+                  Save
+                </button>
+                <button class="nw-btn" onClick={() => setPresetSave(null)}>
+                  Cancel
+                </button>
+              </div>
+            )}
+          </Show>
+
+          <Show when={managing()}>
+            {(m) => {
+              const picked = (ref: PresetRef) => {
+                const p = m().pick;
+                return !!p && ("factory" in p ? "factory" in ref && p.factory.path === ref.factory.path : "yours" in ref && p.yours === ref.yours);
+              };
+              const pickedYours = () => {
+                const p = m().pick;
+                return p && "yours" in p ? p.yours : null;
+              };
+              return (
+                <div class="nw-editall nw-import" style={{ left: `${m().x}px`, top: `${m().y}px`, "--top": `${m().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                  <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, managing, setManaging)}>
+                    <span>Patch presets</span>
+                    <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setManaging(null)}>
+                      ×
+                    </button>
+                  </div>
+                  <div class="nw-editall-body">
+                    <Show when={factoryPatches().length}>
+                      <div class="prm-group">Factory</div>
+                      <For each={factoryPatches()}>
+                        {(e) => (
+                          <button class="nw-item nw-chain" classList={{ on: picked({ factory: e }) }} onClick={() => setManaging((x) => x && { ...x, pick: { factory: e }, renaming: null })} onDblClick={() => void openPreset({ factory: e })}>
+                            <span>{e.name}</span>
+                          </button>
+                        )}
+                      </For>
+                    </Show>
+                    <div class="prm-group">Yours</div>
+                    <Show when={yourPatches().length} fallback={<div class="nw-empty-note">No patch presets yet.</div>}>
+                      <For each={yourPatches()}>
+                        {(n) => (
+                          <Show
+                            when={m().renaming === n}
+                            fallback={
+                              <button class="nw-item nw-chain" classList={{ on: picked({ yours: n }) }} onClick={() => setManaging((x) => x && { ...x, pick: { yours: n }, renaming: null })} onDblClick={() => void openPreset({ yours: n })}>
+                                <span>{n}</span>
+                              </button>
+                            }
+                          >
+                            <input
+                              class="prm-text"
+                              type="text"
+                              aria-label="Preset name"
+                              placeholder="Preset name"
+                              value={n}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === "Enter") void renamePatch(n, e.currentTarget.value);
+                                if (e.key === "Escape") setManaging((x) => x && { ...x, renaming: null });
+                              }}
+                              onBlur={(e) => void renamePatch(n, e.currentTarget.value)}
+                              ref={(el) => setTimeout(() => { el.focus(); el.select(); })}
+                            />
+                          </Show>
+                        )}
+                      </For>
+                    </Show>
+                  </div>
+                  <div class="nw-btn-row nw-manage-buttons">
+                    <button class="nw-btn" disabled={!m().pick} onClick={() => void openPreset(m().pick!)}>
+                      Open
+                    </button>
+                    <button class="nw-btn" disabled={!m().pick} onClick={() => void insertPreset(m().pick!)}>
+                      Insert
+                    </button>
+                    <button class="nw-btn" disabled={!pickedYours()} onClick={() => setManaging((x) => x && { ...x, renaming: pickedYours() })}>
+                      Rename
+                    </button>
+                    <button class="nw-btn" disabled={!pickedYours()} onClick={() => void deletePatch(pickedYours()!)}>
+                      Delete
+                    </button>
+                    <button class="nw-btn" onClick={() => setManaging(null)}>
+                      Close
+                    </button>
+                  </div>
+                </div>
+              );
+            }}
+          </Show>
 
           <Show when={importList()}>
             {(l) => (
@@ -2450,6 +2902,9 @@ export default function NodeWindow() {
                     </div>
                     <h2>{title(n())}</h2>
                   </div>
+                  <Show when={proc() && d()}>
+                    <div class="nw-insp-sec nw-preset-row">{nodePresetRow(n())}</div>
+                  </Show>
                   <Show when={k().type !== "input" && k().type !== "output" && k().type !== "envelope"}>
                     <div class="nw-insp-sec nw-actions">
                       <Show when={st()}>

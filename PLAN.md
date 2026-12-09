@@ -210,6 +210,32 @@ to-two-day test, before the UI-heavy milestones:
 - Decided 2026-12-09 (user): no browser right-click menu anywhere (text fields keep theirs);
   shinui menus come per place, each asked first; dev builds open the inspector with Ctrl+Shift+I.
 
+### Presets in the node window (user, 2026-12-09, "rather urgently"; Edit paused for it)
+- [x] Per-node presets (built and checked on Xvfb 2026-12-09), shared with the editor's process panel (same store per process): the
+      preset row ("Preset: Default", Factory / Yours, Save, Rename, Delete) in the inspector and
+      in Edit all, plus a compact dropdown row under each node's title (no Save there). Rename
+      added in the editor too. Saving over one of yours asks "Replace “<name>”?" Replace /
+      Cancel. A setting driven by an envelope cable keeps its cable; the preset sets the rest.
+      Times (decided 2026-12-09): a preset remembers the length it was saved over and loading
+      stretches its times to the editor's selection or the node's input (new in the editor too);
+      older presets without a length are fitted to the node's input (not rendered yet: the last
+      time falls at the end). A node setting with its own curve or a cabled envelope saves the
+      curve as it sounds; loaded into a node it becomes an own curve unless a cable is plugged in.
+      A node remembers its preset name (in the patch file) until a setting is edited; the name
+      stays out of the render key. Stored form = the editor's (seconds + Breakpoints) plus
+      `duration`; conversion in Rust next to `node_form`.
+- [x] Patch presets (built and checked on Xvfb 2026-12-09): a "Presets" menu in the node window: "Save Patch as Preset…", "Manage
+      Presets…", then each preset with a submenu Open / Insert (menu bar gains submenus).
+      Factory group = the 13 Vector Chains; yours stored as patch files. Open replaces the
+      patch (asking about unsaved changes); Insert adds its nodes beside, one undo step. Inputs
+      point at the editor's active file (keeping Selection / Whole file), unassigned with none.
+      Panel "Patch presets": Open, Insert, Rename, Delete, Close; empty "No patch presets yet.";
+      saving asks "Preset name" with Save / Cancel.
+      Decided after the check (2026-12-09): Factory entries, a separator line, then yours (no
+      group headings in the menu); Insert scrolls the view to the inserted nodes when any is out
+      of view; an opened preset counts as unsaved and is titled after it; the Manage panel stays
+      open after Open / Insert; the inspector's preset row sits above Listen / Bypass.
+
 ### M1′. Editor parity: every tui-wave feature, in a modern GUI (user, 2026-12-08)
 "It has to have ALL tui-wave features but in a modern, ergonomic GUI approach." The core already
 holds tui-wave's tested code for almost all of these (`shinui-core::commands`, `model::*`); the
@@ -234,7 +260,15 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       (subfolder, base name, depth, dither, optional limit length / normalize / fade in / fade
       out per region), Export Channels (Mono / Skip / Pair with next per channel, zero-padded names,
       markers carried over)
-- [ ] C. Edit (§7): Cut, Copy, Paste (clipboard across files), Delete, Copy to new buffer,
+- [ ] C. Edit (§7) — decided 2026-12-09 (user): Edit menu Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V,
+      Delete (Del), Copy to New File Ctrl+Shift+C, New File from Left Channel / Right Channel (no
+      keys), no toolbar buttons; Paste replaces a selection, afterwards nothing selected and the
+      cursor after the pasted audio; when the clipboard's rate or channel count differs, one
+      "Paste" panel ("Clipboard: <rate>, <n> ch", "This file: …", "Sample rate" Resample / Paste
+      as is, "Channels" with one row per target channel "Ch n ←" choosing "Clip n", "All (sum)"
+      ("L + R" for a stereo clipboard) or "Silence", defaults by tui-wave's rule; Cancel / Paste);
+      new files named "<name> copy", "<name> L", "<name> R" (repeats get 2, 3, …).
+      tui-wave's spec: Cut, Copy, Paste (clipboard across files), Delete, Copy to new buffer,
       New from left / right channel; markers move with the audio; per-file undo already exists
 - [ ] D. Built-in processes (§8): Reverse, Normalize, Gain, Fade In, Fade Out, Trim, Technical
       Fades, Resample, Mix to Mono, Mix Multichannel to Stereo (per-channel routing, dB, limiter
