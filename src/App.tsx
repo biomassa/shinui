@@ -194,6 +194,8 @@ export default function App() {
   /** A marker being dragged: its position while the mouse moves. */
   const [dragMarker, setDragMarker] = createSignal<{ from: number; at: number } | null>(null);
   const [renaming, setRenaming] = createSignal<number | null>(null);
+  /** The frame under the mouse while it's over the waveform (null when it isn't). */
+  let hoverFrame: number | null = null;
   const [flagMenu, setFlagMenu] = createSignal<{ position: number; x: number; y: number } | null>(null);
   const [selection, setSelection] = createSignal<Sel | null>(null);
   const [playState, setPlayState] = createSignal<PlayState>("stopped");
@@ -1335,7 +1337,16 @@ export default function App() {
     loop: { label: "Loop", keys: ["L"], run: () => setLoop(!loop()), checked: loop },
     cursorFollows: { label: "Cursor follows playback", keys: ["I"], run: () => setCursorFollows(!cursorFollows()), checked: cursorFollows },
     viewFollows: { label: "View follows playback", keys: ["F"], run: () => setViewFollows(!viewFollows()), checked: viewFollows },
-    mInsert: { label: "Insert Marker", keys: ["M"], run: () => void markerOp("insert", cursor()), enabled: hasFile },
+    mInsert: {
+      label: "Insert Marker",
+      keys: ["M"],
+      // At the cursor; when a marker is already there, where the mouse is (user, 2026-12-09).
+      run: () => {
+        const at = markersAt().includes(cursor()) ? hoverFrame : cursor();
+        if (at !== null) void markerOp("insert", at);
+      },
+      enabled: hasFile,
+    },
     mDelete: { label: "Delete Marker", keys: ["Shift+M"], run: () => { const p = nearestMarker(cursor()); if (p !== null) void markerOp("delete", p); }, enabled: () => markerList().length > 0 },
     mRename: { label: "Rename Marker…", run: () => setRenaming(nearestMarker(cursor())), enabled: () => markerList().length > 0 },
     mPrev: { label: "Previous Marker", keys: ["["], run: () => { const p = prevMarker(cursor()); if (p !== null) moveCursor(p); }, enabled: () => markerList().length > 0 },
@@ -1403,27 +1414,6 @@ export default function App() {
       ],
     },
     {
-      label: "Markers",
-      mnemonic: "m",
-      items: [
-        { command: "mInsert" },
-        { command: "mDelete" },
-        { command: "mRename" },
-        { separator: true },
-        { command: "mPrev" },
-        { command: "mNext" },
-        { command: "mExtPrev" },
-        { command: "mExtNext" },
-        { command: "mBetween" },
-        { separator: true },
-        { command: "mTransients" },
-        { command: "mThrUp" },
-        { command: "mThrDown" },
-        { command: "mEdgePrev" },
-        { command: "mEdgeNext" },
-      ],
-    },
-    {
       label: "View",
       mnemonic: "v",
       items: [
@@ -1455,6 +1445,27 @@ export default function App() {
         { separator: true },
         { command: "goStart" },
         { command: "goEnd" },
+      ],
+    },
+    {
+      label: "Markers",
+      mnemonic: "m",
+      items: [
+        { command: "mInsert" },
+        { command: "mDelete" },
+        { command: "mRename" },
+        { separator: true },
+        { command: "mPrev" },
+        { command: "mNext" },
+        { command: "mExtPrev" },
+        { command: "mExtNext" },
+        { command: "mBetween" },
+        { separator: true },
+        { command: "mTransients" },
+        { command: "mThrUp" },
+        { command: "mThrDown" },
+        { command: "mEdgePrev" },
+        { command: "mEdgeNext" },
       ],
     },
     {
@@ -1805,6 +1816,11 @@ export default function App() {
         ref={lanesBox}
         onWheel={onWheel}
         onMouseDown={onLanesDown}
+        onMouseMove={(e) => {
+          const x = e.clientX - lanesBox.getBoundingClientRect().left - GUTTER;
+          hoverFrame = x >= 0 && x <= waveW() ? frameAtX(x) : null;
+        }}
+        onMouseLeave={() => (hoverFrame = null)}
         onDblClick={(e) => {
           // Selects between the markers around that point (decided 2026-12-09).
           const x = e.clientX - lanesBox.getBoundingClientRect().left - GUTTER;

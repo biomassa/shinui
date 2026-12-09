@@ -347,9 +347,10 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       on), double-click the flag to rename in place (Enter keeps, Esc cancels), right-click the
       flag: Rename…, Delete; double-click in the waveform selects between the surrounding
       markers (file start/end when none). tui-wave's keys: M insert ("Marker N"), Shift+M delete
-      nearest, [ ] jump, { } extend the selection, T markers at transients (whole file, one undo
+      nearest, [ ] jump, { } extend the selection, (M with a marker already at the cursor inserts
+      where the mouse is over the waveform; user, 2026-12-09) T markers at transients (whole file, one undo
       step), + / − threshold (13 dB default, 1–24, remembered), / and \ next/previous rising
-      edge. A "Markers" menu between Edit and View (Insert Marker, Delete Marker, Rename Marker…,
+      edge. A "Markers" menu right before Process (moved by the user from between Edit and View) (Insert Marker, Delete Marker, Rename Marker…,
       Previous / Next Marker, Extend Selection to Previous / Next Marker, Select Between Markers,
       Markers at Transients (<n> dB), Transient Threshold Up / Down, Previous / Next Rising
       Edge). "Transients <n> dB" in the status bar for a few seconds after + / − or T. Marker
