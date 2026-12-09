@@ -260,7 +260,9 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       (subfolder, base name, depth, dither, optional limit length / normalize / fade in / fade
       out per region), Export Channels (Mono / Skip / Pair with next per channel, zero-padded names,
       markers carried over)
-- [ ] C. Edit (§7) — decided 2026-12-09 (user): Edit menu Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V,
+- [x] C. Edit (§7) — built and checked on Xvfb 2026-12-09 (48 kHz stereo pasted into 44.1 kHz mono
+      through the Paste panel with L + R and Resample; Cut, Delete, Copy to New File, New File from
+      Left Channel). Decided 2026-12-09 (user): Edit menu Cut Ctrl+X, Copy Ctrl+C, Paste Ctrl+V,
       Delete (Del), Copy to New File Ctrl+Shift+C, New File from Left Channel / Right Channel (no
       keys), no toolbar buttons; Paste replaces a selection, afterwards nothing selected and the
       cursor after the pasted audio; when the clipboard's rate or channel count differs, one
@@ -268,6 +270,9 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       as is, "Channels" with one row per target channel "Ch n ←" choosing "Clip n", "All (sum)"
       ("L + R" for a stereo clipboard) or "Silence", defaults by tui-wave's rule; Cancel / Paste);
       new files named "<name> copy", "<name> L", "<name> R" (repeats get 2, 3, …).
+      Also decided: a new file becomes the active one; the Paste panel opens on Resample; Edit
+      menu Undo, Redo | Cut, Copy, Paste, Delete | Copy to New File, New File from Left Channel,
+      New File from Right Channel | Select all, Select none.
       tui-wave's spec: Cut, Copy, Paste (clipboard across files), Delete, Copy to new buffer,
       New from left / right channel; markers move with the audio; per-file undo already exists
 - [ ] D. Built-in processes (§8): Reverse, Normalize, Gain, Fade In, Fade Out, Trim, Technical

@@ -49,6 +49,8 @@ struct AppState {
     /// The preview player: one cached result at a time, looped.
     preview: Mutex<Option<(CacheKey, AudioEngine)>>,
     config: Config,
+    /// Cut/Copy audio, shared by every open file (M1′ C).
+    clipboard: Mutex<shinui_core::model::clipboard::Clipboard>,
 }
 
 /// What the frontend shows about a buffer.
@@ -578,6 +580,152 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
     Ok(info(buf, available))
 }
 
+// ---- Edit (M1′ C, decided 2026-12-09) ------------------------------------------------------------
+
+/// What the clipboard holds, for the Paste panel's comparison.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClipboardInfo {
+    sample_rate: u32,
+    channels: usize,
+    frames: usize,
+}
+
+fn selected_range(doc: &shinui_core::model::document::Document) -> Option<std::ops::Range<usize>> {
+    let sel = doc.selection?;
+    let (a, b) = sel.normalized();
+    (a < b).then_some(a..b.min(doc.len_samples()))
+}
+
+#[tauri::command]
+fn clipboard_info(state: tauri::State<'_, AppState>) -> Option<ClipboardInfo> {
+    let clip = state.clipboard.lock().unwrap();
+    (!clip.is_empty()).then(|| ClipboardInfo { sample_rate: clip.sample_rate, channels: clip.channels.len(), frames: clip.channels[0].len() })
+}
+
+/// Copy: the selection to the clipboard. Nothing selected: nothing happens.
+#[tauri::command]
+fn edit_copy(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    if let Some(r) = selected_range(doc) {
+        state.clipboard.lock().unwrap().set(doc.slice(r), doc.sample_rate);
+    }
+    Ok(())
+}
+
+/// Cut (`cut`) or Delete: removes the selection as one undo step; Cut also fills the clipboard.
+#[tauri::command]
+fn edit_remove(buffer: BufferId, cut: bool, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    use shinui_core::commands::{cut::cut_command, delete::delete_command};
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    if let Some(r) = selected_range(buf.doc()) {
+        if cut {
+            let removed = std::sync::Arc::new(buf.doc().slice(r.clone()));
+            state.clipboard.lock().unwrap().set(removed.clone(), buf.doc().sample_rate);
+            buf.apply(cut_command(r, removed));
+        } else {
+            buf.apply(delete_command(r));
+        }
+    }
+    Ok(info(buf, available))
+}
+
+/// One target channel's source in a routed paste: a clipboard channel, the sum of all, or silence.
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum PasteSource {
+    Clip(usize),
+    All,
+    Silence,
+}
+
+/// Paste at the cursor, replacing a selection. `resample` converts the clipboard to the file's
+/// rate first; `routing` (one entry per channel of the file) maps the clipboard's channels.
+#[tauri::command]
+fn edit_paste(buffer: BufferId, resample: bool, routing: Option<Vec<PasteSource>>, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    use shinui_core::commands::{delete::delete_command, paste::paste_command, resample::resample_channels};
+    let (clip, clip_rate) = {
+        let c = state.clipboard.lock().unwrap();
+        if c.is_empty() {
+            return Err("the clipboard is empty".into());
+        }
+        (c.channels.clone(), c.sample_rate)
+    };
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    let rate = buf.doc().sample_rate;
+    let mut data: std::sync::Arc<Vec<Vec<f32>>> = if resample && clip_rate != rate {
+        std::sync::Arc::new(resample_channels(&clip, rate as f64 / clip_rate as f64))
+    } else {
+        clip
+    };
+    if let Some(routes) = routing {
+        let len = data[0].len();
+        let routed: Vec<Vec<f32>> = routes
+            .iter()
+            .map(|r| match *r {
+                PasteSource::Clip(i) => data.get(i).cloned().unwrap_or_else(|| vec![0.0; len]),
+                PasteSource::All => (0..len).map(|k| data.iter().map(|c| c[k]).sum()).collect(),
+                PasteSource::Silence => vec![0.0; len],
+            })
+            .collect();
+        data = std::sync::Arc::new(routed);
+    }
+    if let Some(r) = selected_range(buf.doc()) {
+        buf.apply(delete_command(r));
+    }
+    let at = buf.doc().cursor.min(buf.doc().len_samples());
+    buf.apply(paste_command(at, data));
+    Ok(info(buf, available))
+}
+
+/// A new file from the selection (or the whole file) of `buffer`: all channels (`channel` None,
+/// "<name> copy") or one ("<name> L" / "<name> R"). Markers inside the range come along.
+#[tauri::command]
+fn new_file_from(buffer: BufferId, channel: Option<usize>, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    use shinui_core::model::document::Document;
+    let mut store = state.engine.buffers();
+    let src = store.get(buffer).ok_or("that buffer is no longer open")?;
+    let doc = src.doc();
+    let range = selected_range(doc).unwrap_or(0..doc.len_samples());
+    let mut channels = doc.slice(range.clone());
+    if let Some(c) = channel {
+        if c >= channels.len() {
+            return Err("this file has no such channel".into());
+        }
+        channels = vec![channels.swap_remove(c)];
+    }
+    let suffix = match channel {
+        None => "copy".to_string(),
+        Some(0) => "L".into(),
+        Some(1) => "R".into(),
+        Some(c) => format!("{}", c + 1),
+    };
+    let base = format!("{} {}", src.stem(), suffix);
+    let names: Vec<String> = store.iter().map(|b| b.display_name()).collect();
+    let mut name = base.clone();
+    let mut n = 2;
+    while names.contains(&name) {
+        name = format!("{base} {n}");
+        n += 1;
+    }
+    let markers = doc
+        .markers
+        .iter()
+        .filter(|m| range.contains(&m.position))
+        .map(|m| shinui_core::model::document::Marker { position: m.position - range.start, label: m.label.clone() })
+        .collect();
+    let new = Document { channels: channels.into(), sample_rate: doc.sample_rate, dirty: true, markers, ..Document::default() };
+    let id = store.insert_with_history(new, history_for(&state.config));
+    let buf = store.get_mut(id).ok_or("buffer vanished")?;
+    buf.set_name(name);
+    Ok(info(buf, true))
+}
+
 #[tauri::command]
 fn buffer_info(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
     let available = playback_available(&state, buffer);
@@ -794,7 +942,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -852,7 +1000,12 @@ pub fn run() {
             patch::rename_patch_preset,
             patch::delete_patch_preset,
             open_devtools,
-            save_buffer
+            save_buffer,
+            clipboard_info,
+            edit_copy,
+            edit_remove,
+            edit_paste,
+            new_file_from
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

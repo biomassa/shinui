@@ -96,6 +96,17 @@ export const listBuffers = () => invoke<BufferInfo[]>("list_buffers");
 export const bufferInfo = (buffer: BufferId) => invoke<BufferInfo>("buffer_info", { buffer });
 export const closeBuffer = (buffer: BufferId) => invoke<void>("close_buffer", { buffer });
 /** Saves to `path` (Save As) or the file's own path; `bits` 16, 24 or 32 (float), null = keep. */
+// ---- Edit (M1′ C) ----
+export interface ClipboardInfo { sampleRate: number; channels: number; frames: number }
+/** A routed paste: per channel of the file, a clipboard channel, the sum of all, or silence. */
+export type PasteSource = { clip: number } | "all" | "silence";
+export const clipboardInfo = () => invoke<ClipboardInfo | null>("clipboard_info");
+export const editCopy = (buffer: BufferId) => invoke<void>("edit_copy", { buffer });
+/** Cut (`cut` true) or Delete the selection. */
+export const editRemove = (buffer: BufferId, cut: boolean) => invoke<BufferInfo>("edit_remove", { buffer, cut });
+export const editPaste = (buffer: BufferId, resample: boolean, routing: PasteSource[] | null) => invoke<BufferInfo>("edit_paste", { buffer, resample, routing });
+/** A new file from the selection (or all): every channel (`channel` null) or one. */
+export const newFileFrom = (buffer: BufferId, channel: number | null) => invoke<BufferInfo>("new_file_from", { buffer, channel });
 export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
   invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });
 export const undo = (buffer: BufferId) => invoke<BufferInfo>("undo", { buffer });

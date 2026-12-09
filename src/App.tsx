@@ -19,6 +19,7 @@ import LanesEditor, { type LanesSpec } from "./LanesEditor";
 import ArcsEditor, { type Arc, type ArcsSpec } from "./ArcsEditor";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
+import ChoiceField from "./ChoiceField";
 import { Cards, JobsButton } from "./Jobs";
 import * as jobStore from "./jobs";
 import type { Command, MenuDef } from "./commands";
@@ -836,6 +837,81 @@ export default function App() {
     void switchTo(list[(i + dir + list.length) % list.length].buffer);
   }
 
+  // ---- editing (M1′ C, decided 2026-12-09) ----------------------------------------------------
+
+  const [clip, setClip] = createSignal<api.ClipboardInfo | null>(null);
+  const hasSelection = () => !!file() && selection() !== null;
+  /** The engine sees the selection and cursor the user sees, before an edit reads them. */
+  async function syncSelection(id: BufferId) {
+    const sel = selection();
+    await api.setSelection(id, cursor(), sel ? Math.min(sel.start, sel.end) : null, sel ? Math.max(sel.start, sel.end) : null);
+  }
+  async function copySel() {
+    const id = active();
+    if (id === null || !hasSelection()) return;
+    await syncSelection(id);
+    await api.editCopy(id);
+    setClip(await api.clipboardInfo());
+  }
+  async function removeSel(cut: boolean) {
+    const id = active();
+    const sel = selection();
+    if (id === null || !sel) return;
+    await stop();
+    await syncSelection(id);
+    try {
+      updateInfo(await api.editRemove(id, cut));
+    } catch (e) {
+      await message(String(e), { title: cut ? "Can't cut" : "Can't delete", kind: "error" });
+      return;
+    }
+    if (cut) setClip(await api.clipboardInfo());
+    setCursor(Math.min(sel.start, sel.end));
+    setSelection(null);
+  }
+  /** The Paste panel, when the clipboard's rate or channel count differs from the file's. */
+  const [pastePanel, setPastePanel] = createSignal<{ clip: api.ClipboardInfo; file: BufferInfo; done: (r: { resample: boolean; routing: api.PasteSource[] | null } | null) => void } | null>(null);
+  async function paste() {
+    const id = active();
+    const f = file();
+    const c = await api.clipboardInfo();
+    setClip(c);
+    if (id === null || !f || !c) return;
+    let choice: { resample: boolean; routing: api.PasteSource[] | null } = { resample: false, routing: null };
+    if (c.sampleRate !== f.sampleRate || c.channels !== f.channels) {
+      const r = await new Promise<{ resample: boolean; routing: api.PasteSource[] | null } | null>((done) => setPastePanel({ clip: c, file: f, done }));
+      setPastePanel(null);
+      if (!r) return;
+      choice = r;
+    }
+    const sel = selection();
+    const at = sel ? Math.min(sel.start, sel.end) : cursor();
+    const before = f.frames - (sel ? Math.abs(sel.end - sel.start) : 0);
+    await stop();
+    await syncSelection(id);
+    try {
+      const info = await api.editPaste(id, choice.resample, choice.routing);
+      updateInfo(info);
+      // Nothing selected afterwards; the cursor after the pasted audio (decided 2026-12-09).
+      setSelection(null);
+      setCursor(at + (info.frames - before));
+    } catch (e) {
+      await message(String(e), { title: "Can't paste", kind: "error" });
+    }
+  }
+  async function newFile(channel: number | null) {
+    const id = active();
+    if (id === null) return;
+    await syncSelection(id);
+    try {
+      const info = await api.newFileFrom(id, channel);
+      setBuffers((list) => [...list, info]);
+      await switchTo(info.buffer);
+    } catch (e) {
+      await message(String(e), { title: "Can't make a new file", kind: "error" });
+    }
+  }
+
   // ---- saving (M1′ A, decided 2026-12-09) ---------------------------------------------------------
 
   /** Dither as last chosen per file (plain Save reuses it). */
@@ -916,6 +992,13 @@ export default function App() {
     quit: { label: "Quit", keys: ["Ctrl+Q"], run: () => void requestQuit() },
     undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => void stepHistory(false), enabled: () => !!file()?.canUndo },
     redo: { label: "Redo", keys: ["Ctrl+Shift+Z", "Ctrl+Y"], run: () => void stepHistory(true), enabled: () => !!file()?.canRedo },
+    cut: { label: "Cut", keys: ["Ctrl+X"], run: () => void removeSel(true), enabled: hasSelection },
+    copy: { label: "Copy", keys: ["Ctrl+C"], run: () => void copySel(), enabled: hasSelection },
+    paste: { label: "Paste", keys: ["Ctrl+V"], run: () => void paste(), enabled: () => hasFile() && clip() !== null },
+    deleteSel: { label: "Delete", keys: ["Del"], run: () => void removeSel(false), enabled: hasSelection },
+    copyToNew: { label: "Copy to New File", keys: ["Ctrl+Shift+C"], run: () => void newFile(null), enabled: hasFile },
+    newFromLeft: { label: "New File from Left Channel", run: () => void newFile(0), enabled: () => (file()?.channels ?? 0) >= 2 },
+    newFromRight: { label: "New File from Right Channel", run: () => void newFile(1), enabled: () => (file()?.channels ?? 0) >= 2 },
     selectAll: { label: "Select all", keys: ["Ctrl+A"], run: () => { const f = file(); if (f && f.frames > 0) { setSelection({ start: 0, end: f.frames }); setCursor(0); } }, enabled: hasFile },
     selectNone: { label: "Select none", keys: ["Esc"], run: () => setSelection(null), enabled: () => selection() !== null },
     zoomIn: { label: "Zoom in", keys: ["Ctrl+="], run: () => zoomBy(0.5), enabled: hasFile },
@@ -938,7 +1021,26 @@ export default function App() {
   // Menus as in the mockup (2026-12-07). Items appear only once they work; Process comes with M2.
   const menus: MenuDef[] = [
     { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "close" }, { command: "quit" }] },
-    { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "selectAll" }, { command: "selectNone" }] },
+    {
+      label: "Edit",
+      mnemonic: "e",
+      items: [
+        { command: "undo" },
+        { command: "redo" },
+        { separator: true },
+        { command: "cut" },
+        { command: "copy" },
+        { command: "paste" },
+        { command: "deleteSel" },
+        { separator: true },
+        { command: "copyToNew" },
+        { command: "newFromLeft" },
+        { command: "newFromRight" },
+        { separator: true },
+        { command: "selectAll" },
+        { command: "selectNone" },
+      ],
+    },
     { label: "View", mnemonic: "v", items: [{ command: "zoomIn" }, { command: "zoomOut" }, { command: "zoomSel" }, { command: "fit" }, { separator: true }, { command: "sidebar" }] },
     { label: "Play", mnemonic: "p", items: [{ command: "playStop" }, { command: "pause" }, { separator: true }, { command: "goStart" }, { command: "goEnd" }] },
     { label: "Process", mnemonic: "r", items: [{ command: "browse" }] },
@@ -1012,6 +1114,93 @@ export default function App() {
   return (
     <div class="app">
       <MenuBar menus={menus} commands={commands} />
+      <Show when={pastePanel()}>
+        {(p) => {
+          const c = () => p().clip;
+          const f = () => p().file;
+          const rateDiffers = () => c().sampleRate !== f().sampleRate;
+          const chDiffers = () => c().channels !== f().channels;
+          const [resample, setResample] = createSignal(true);
+          // Defaults by tui-wave's rule: mono into every channel; else channel by channel, and the
+          // clipboard's first channel where it has fewer.
+          const [routes, setRoutes] = createSignal<api.PasteSource[]>(
+            Array.from({ length: f().channels }, (_, i) => ({ clip: c().channels === 1 ? 0 : i < c().channels ? i : 0 })),
+          );
+          const keyOf = (r: api.PasteSource) => (typeof r === "string" ? r : `c${r.clip}`);
+          const options = () => [
+            ...Array.from({ length: c().channels }, (_, i) => ({ value: `c${i}`, label: `Clip ${i + 1}` })),
+            ...(c().channels > 1 ? [{ value: "all", label: c().channels === 2 ? "L + R" : "All (sum)" }] : []),
+            { value: "silence", label: "Silence" },
+          ];
+          const fromKey = (k: string): api.PasteSource => (k === "all" || k === "silence" ? k : { clip: Number(k.slice(1)) });
+          const kHz = (r: number) => `${+(r / 1000).toFixed(2)} kHz`;
+          const ok = () => p().done({ resample: rateDiffers() && resample(), routing: chDiffers() ? routes() : null });
+          return (
+            <div
+              class="modal-veil"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !(e.target as HTMLElement).closest(".choice-field, .choice-list")) ok();
+                if (e.key === "Escape") p().done(null);
+                e.stopPropagation();
+              }}
+            >
+              <div class="modal-card" role="dialog" aria-label="Paste">
+                <h2>Paste</h2>
+                <div class="modal-file">
+                  Clipboard: {kHz(c().sampleRate)}, {c().channels} ch
+                  <br />
+                  This file: {kHz(f().sampleRate)}, {f().channels} ch
+                </div>
+                <Show when={rateDiffers()}>
+                  <div class="prm">
+                    <div class="prm-label">
+                      <span>Sample rate</span>
+                    </div>
+                    <div class="seg" role="radiogroup" aria-label="Sample rate">
+                      <button role="radio" aria-checked={resample()} classList={{ on: resample() }} onClick={() => setResample(true)}>
+                        Resample
+                      </button>
+                      <button role="radio" aria-checked={!resample()} classList={{ on: !resample() }} onClick={() => setResample(false)}>
+                        Paste as is
+                      </button>
+                    </div>
+                  </div>
+                </Show>
+                <Show when={chDiffers()}>
+                  <div class="prm">
+                    <div class="prm-label">
+                      <span>Channels</span>
+                    </div>
+                    <div class="paste-routes">
+                      <For each={routes()}>
+                        {(r, i) => (
+                          <div class="prm-oneline">
+                            <span>Ch {i() + 1} ←</span>
+                            <ChoiceField
+                              label={`Ch ${i() + 1}`}
+                              options={options()}
+                              value={keyOf(r)}
+                              onChange={(k) => setRoutes((rs) => rs.map((x, j) => (j === i() ? fromKey(k) : x)))}
+                            />
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  </div>
+                </Show>
+                <div class="modal-buttons">
+                  <button class="btn" onClick={() => p().done(null)}>
+                    Cancel
+                  </button>
+                  <button class="btn primary-small" ref={(el) => setTimeout(() => el.focus())} onClick={ok}>
+                    Paste
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }}
+      </Show>
       <Show when={saveAsPanel()}>
         {(p) => {
           const [bits, setBits] = createSignal(p().bits);
