@@ -96,6 +96,12 @@ impl Buffer {
         kept
     }
 
+    /// Applies an undoable command that changes marks only (markers, head/tail marks), not
+    /// samples: the generation stays, so results rendered from this buffer stay valid.
+    pub fn apply_marks(&mut self, cmd: Box<dyn Command>) -> bool {
+        self.history.apply(cmd, &mut self.doc)
+    }
+
     /// Undoes the last command. Returns `false` when there was nothing to undo.
     pub fn undo(&mut self) -> bool {
         let done = self.history.undo(&mut self.doc);

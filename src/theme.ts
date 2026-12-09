@@ -26,5 +26,4 @@ export const ROLE = {
   selection: "rgba(137, 220, 235, 0.22)",
   selectionEdge: "rgba(137, 220, 235, 0.7)",
   overviewWindow: "rgba(205, 214, 244, 0.14)",
-  overviewWindowEdge: C.subtext0,
 };

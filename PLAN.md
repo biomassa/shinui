@@ -342,11 +342,28 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       Fades, Resample, Mix to Mono, Mix Multichannel to Stereo (per-channel routing, dB, limiter
       and ceiling, summary counts), Remove Empty Channels (threshold), Remove DC Offset,
       High-Pass Filter, Auto-trim silence; selection or whole file; with undo
-- [ ] E. Markers (§9): insert, delete, rename, drag; jump previous/next; extend the selection to
+- [x] E. Markers (§9) — built and checked on Xvfb 2026-12-09 (M, T, double-click between). Decided 2026-12-09 (user): a thin line through all lanes and a flag with
+      the name in the time ruler row, peach #fab387; drag flag or line to move (snaps with Snap
+      on), double-click the flag to rename in place (Enter keeps, Esc cancels), right-click the
+      flag: Rename…, Delete; double-click in the waveform selects between the surrounding
+      markers (file start/end when none). tui-wave's keys: M insert ("Marker N"), Shift+M delete
+      nearest, [ ] jump, { } extend the selection, T markers at transients (whole file, one undo
+      step), + / − threshold (13 dB default, 1–24, remembered), / and \ next/previous rising
+      edge. A "Markers" menu between Edit and View (Insert Marker, Delete Marker, Rename Marker…,
+      Previous / Next Marker, Extend Selection to Previous / Next Marker, Select Between Markers,
+      Markers at Transients (<n> dB), Transient Threshold Up / Down, Previous / Next Rising
+      Edge). "Transients <n> dB" in the status bar for a few seconds after + / − or T. Marker
+      edits are undo steps and mark the file changed.
+      tui-wave's spec: insert, delete, rename, drag; jump previous/next; extend the selection to
       a marker; double-click selects between markers; saved as WAV cue chunks; markers at
       transients with a threshold and rising-edge navigation
 - [ ] F. Head and tail marks (§10): insert, delete, drag; H/T roles by position; the
       `.headstails` sidecar; DISTMORE / scramble processes read them (shortfall shown inline)
+- [x] Waveform drawing (user, 2026-12-09: "smooth and beautiful on every zoom level, while
+      staying exact"): one anti-aliased envelope shape instead of a bar per column; each column's
+      true min/max is joined to its neighbour's, so fast slopes are lines, not dashes; a hairline
+      minimum; the sample line is rounded. The overview's frame around the visible range is gone
+      (the shaded band shows it).
 - [x] G + H built and checked on Xvfb 2026-12-09 (heatmap, fit, keys, snap, loop, ruler toggle). Decided 2026-12-09 (user): Left/Right one column, Alt+Left/Right one sample,
       PageUp/PageDown one screen, Up/Down zoom time around the cursor (Ctrl+=/- stay),
       Home/End stay; Shift + those extend the selection (from the cursor without one);

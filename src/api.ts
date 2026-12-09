@@ -125,6 +125,14 @@ export const editPaste = (buffer: BufferId, resample: boolean, routing: PasteSou
 export const newFileFrom = (buffer: BufferId, channel: number | null) => invoke<BufferInfo>("new_file_from", { buffer, channel });
 /** A range with its edges moved to the nearest zero crossings. */
 export const snapRange = (buffer: BufferId, start: number, end: number) => invoke<[number, number]>("snap_range", { buffer, start, end });
+// ---- Markers (M1′ E) ----
+export interface Marker { position: number; label: string }
+export const markers = (buffer: BufferId) => invoke<Marker[]>("markers", { buffer });
+/** One undoable marker edit: "insert" | "delete" | "rename" | "move". */
+export const markerEdit = (buffer: BufferId, op: "insert" | "delete" | "rename" | "move", position: number, label: string | null = null, to: number | null = null) =>
+  invoke<BufferInfo>("marker_edit", { buffer, op, position, label, to });
+export const markersAtTransients = (buffer: BufferId, thresholdDb: number) => invoke<[BufferInfo, number]>("markers_at_transients", { buffer, thresholdDb });
+export const risingEdge = (buffer: BufferId, from: number, forward: boolean, thresholdDb: number) => invoke<number | null>("rising_edge", { buffer, from, forward, thresholdDb });
 export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
   invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });
 export const undo = (buffer: BufferId) => invoke<BufferInfo>("undo", { buffer });

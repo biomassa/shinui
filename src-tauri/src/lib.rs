@@ -582,6 +582,87 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
     Ok(info(buf, available))
 }
 
+// ---- Markers (M1′ E, decided 2026-12-09) -------------------------------------------------------
+
+#[derive(Serialize, Clone)]
+struct UiMarker {
+    position: usize,
+    label: String,
+}
+
+#[tauri::command]
+fn markers(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<Vec<UiMarker>, String> {
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    Ok(doc.markers.iter().map(|m| UiMarker { position: m.position, label: m.label.clone() }).collect())
+}
+
+/// One marker edit as an undo step: insert at `position` ("Marker N"), delete the one at
+/// `position`, rename it, or move it to `to`. Returns the buffer's info.
+#[tauri::command]
+fn marker_edit(buffer: BufferId, op: String, position: usize, label: Option<String>, to: Option<usize>, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    use shinui_core::commands::marker::*;
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
+    let position = position.min(doc.len_samples());
+    let cmd = match op.as_str() {
+        "insert" => {
+            if doc.markers.iter().any(|m| m.position == position) {
+                return Ok(info(buf, available));
+            }
+            insert_marker_command(position, label.unwrap_or_else(|| format!("Marker {}", doc.markers.len() + 1)))
+        }
+        "delete" => delete_marker_command(position),
+        "rename" => rename_marker_command(position, label.ok_or("a marker needs a name")?),
+        "move" => {
+            let m = doc.markers.iter().find(|m| m.position == position).ok_or("no marker there")?;
+            let to = to.ok_or("no target")?.min(doc.len_samples());
+            if to == position {
+                return Ok(info(buf, available));
+            }
+            move_marker_command(position, to, m.label.clone())
+        }
+        _ => return Err(format!("unknown marker edit {op}")),
+    };
+    buf.apply_marks(cmd);
+    Ok(info(buf, available))
+}
+
+/// Markers at every transient of the file not already marked, as one undo step (tui-wave's
+/// `handle_auto_insert_markers`). Returns how many were added.
+#[tauri::command]
+fn markers_at_transients(buffer: BufferId, threshold_db: f32, state: tauri::State<'_, AppState>) -> Result<(BufferInfo, usize), String> {
+    use shinui_core::model::document::Marker;
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
+    let mut next = doc.markers.len() + 1;
+    let mut add: Vec<Marker> = Vec::new();
+    for pos in doc.find_all_rising_edges(threshold_db) {
+        if doc.markers.iter().any(|m| m.position == pos) || add.iter().any(|m| m.position == pos) {
+            continue;
+        }
+        add.push(Marker { position: pos, label: format!("Marker {next}") });
+        next += 1;
+    }
+    let n = add.len();
+    if n > 0 {
+        buf.apply_marks(shinui_core::commands::marker::auto_insert_markers_command(add));
+    }
+    Ok((info(buf, available), n))
+}
+
+/// The next (`forward`) or previous rising edge from `from`, if any.
+#[tauri::command]
+fn rising_edge(buffer: BufferId, from: usize, forward: bool, threshold_db: f32, state: tauri::State<'_, AppState>) -> Result<Option<usize>, String> {
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    Ok(if forward { doc.find_next_rising_edge(from, threshold_db) } else { doc.find_previous_rising_edge(from, threshold_db) })
+}
+
 // ---- Built-in processes (M1′ D, decided 2026-12-09) ---------------------------------------------
 
 /// What Apply of a built-in did: the buffer as it is now (with its cursor and selection), or the
@@ -1134,7 +1215,11 @@ pub fn run() {
             new_file_from,
             apply_builtin,
             builtin_info,
-            snap_range
+            snap_range,
+            markers,
+            marker_edit,
+            markers_at_transients,
+            rising_edge
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

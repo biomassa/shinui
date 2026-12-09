@@ -174,6 +174,27 @@ export default function App() {
   const [fitAmp, setFitAmp] = createSignal(false);
   /** Where a key-extended selection's moving edge is (the other edge stays put). */
   let selHead: number | null = null;
+  // ---- markers (M1′ E, decided 2026-12-09) ----
+  const [markerList, setMarkerList] = createSignal<api.Marker[]>([]);
+  const [markerTick, setMarkerTick] = createSignal(0);
+  const [threshold, setThresholdRaw] = createSignal(Number(localStorage.getItem("shinui.transientDb") ?? 13) || 13);
+  const setThreshold = (v: number) => {
+    const x = Math.max(1, Math.min(24, Math.round(v)));
+    localStorage.setItem("shinui.transientDb", String(x));
+    setThresholdRaw(x);
+  };
+  /** "Transients <n> dB" in the status bar for a few seconds after + / − or T. */
+  const [thresholdFlash, setThresholdFlash] = createSignal(false);
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+  const flashThreshold = () => {
+    setThresholdFlash(true);
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => setThresholdFlash(false), 3000);
+  };
+  /** A marker being dragged: its position while the mouse moves. */
+  const [dragMarker, setDragMarker] = createSignal<{ from: number; at: number } | null>(null);
+  const [renaming, setRenaming] = createSignal<number | null>(null);
+  const [flagMenu, setFlagMenu] = createSignal<{ position: number; x: number; y: number } | null>(null);
   const [selection, setSelection] = createSignal<Sel | null>(null);
   const [playState, setPlayState] = createSignal<PlayState>("stopped");
   const [playhead, setPlayhead] = createSignal<number | null>(null);
@@ -546,6 +567,15 @@ export default function App() {
     return g;
   }
 
+  createEffect(
+    on([active, () => file()?.generation, markerTick], async ([id]) => {
+      if (id === null) return setMarkerList([]);
+      const list = await api.markers(id).catch(() => [] as api.Marker[]);
+      if (active() === id) setMarkerList(list);
+    }),
+  );
+  const markersAt = () => markerList().map((m) => m.position).sort((a, b) => a - b);
+
   let drawToken = 0;
   createEffect(async () => {
     const f = file();
@@ -605,19 +635,47 @@ export default function App() {
       ctx.clip();
       const paint = heat ? heatGradient(ctx, mid, amp) : ROLE.waveform;
       if (d.kind === "peaks") {
-        ctx.fillStyle = paint;
-        const cols = d.values.length / 2;
-        for (let i = 0; i < cols; i++) {
-          const mn = d.values[2 * i], mx = d.values[2 * i + 1];
-          if (Number.isNaN(mn)) break;
-          const y1 = mid - mx * amp, y2 = mid - mn * amp;
-          ctx.fillRect(GUTTER + i / r, y1, 1 / r, Math.max(1 / r, y2 - y1));
+        // One anti-aliased shape (upper envelope out, lower envelope back) instead of a bar per
+        // column, so every zoom reads as one smooth waveform (user, 2026-12-09). Still exact:
+        // each column keeps its true min/max, joined to its neighbours' (the signal passes
+        // continuously from one column to the next), so a fast slope is a line, not dashes.
+        let cols = d.values.length / 2;
+        for (let i = 0; i < cols; i++) if (Number.isNaN(d.values[2 * i])) { cols = i; break; }
+        if (cols > 0) {
+          const hi = new Float32Array(cols), lo = new Float32Array(cols);
+          for (let i = 0; i < cols; i++) {
+            let mn = d.values[2 * i], mx = d.values[2 * i + 1];
+            if (i > 0) {
+              const pmn = d.values[2 * i - 2], pmx = d.values[2 * i - 1];
+              mn = Math.min(mn, pmx);
+              mx = Math.max(mx, pmn);
+            }
+            // At least a hairline: a flat stretch still draws.
+            const yTop = mid - mx * amp, yBot = mid - mn * amp;
+            const pad = Math.max(0, (0.75 / r - (yBot - yTop)) / 2);
+            hi[i] = yTop - pad;
+            lo[i] = yBot + pad;
+          }
+          const xAt = (i: number) => GUTTER + (i + 0.5) / r;
+          ctx.beginPath();
+          ctx.moveTo(xAt(0), hi[0]);
+          for (let i = 1; i < cols; i++) ctx.lineTo(xAt(i), hi[i]);
+          for (let i = cols - 1; i >= 0; i--) ctx.lineTo(xAt(i), lo[i]);
+          ctx.closePath();
+          ctx.fillStyle = paint;
+          ctx.fill();
+          ctx.strokeStyle = paint;
+          ctx.lineWidth = 0.8 / r;
+          ctx.lineJoin = "round";
+          ctx.stroke();
         }
       } else {
         const first = Math.floor(start);
         const pxPerSample = 1 / perPx;
         ctx.strokeStyle = paint;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.25;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
         ctx.beginPath();
         for (let i = 0; i < d.values.length; i++) {
           const x = GUTTER + (first + i - start) * pxPerSample;
@@ -687,6 +745,14 @@ export default function App() {
       ctx.fillStyle = ROLE.selectionEdge;
       ctx.fillRect(Math.round(x1), 0, 1, h);
       ctx.fillRect(Math.round(x2), 0, 1, h);
+    }
+    // Marker lines (peach), the one being dragged where it is now.
+    const dm = dragMarker();
+    ctx.fillStyle = "#fab387";
+    for (const m of markerList()) {
+      const pos = dm && dm.from === m.position ? dm.at : m.position;
+      const mx = Math.round(xOfFrame(pos));
+      if (mx >= 0 && mx <= waveW()) ctx.fillRect(mx, 0, 1, h);
     }
     const cx = Math.round(xOfFrame(cursor())) + 0.5;
     if (cx >= 0 && cx <= waveW()) {
@@ -783,9 +849,7 @@ export default function App() {
     const x1 = ((viewStart() + waveW() * fpp()) / f.frames) * w;
     ctx.fillStyle = ROLE.overviewWindow;
     ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
-    ctx.strokeStyle = ROLE.overviewWindowEdge;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(Math.round(x0) + 0.5, 0.5, Math.max(2, Math.round(x1 - x0) - 1), h - 1);
+    // No outline: the shaded band shows the visible range (user, 2026-12-09).
     const ph = playhead();
     if (ph !== null) {
       ctx.fillStyle = ROLE.playhead;
@@ -855,6 +919,9 @@ export default function App() {
     const x0 = e.clientX - rect.left - GUTTER;
     if (x0 < 0 || x0 > waveW()) return;
     e.preventDefault();
+    // On a marker's line: drag the marker instead of selecting.
+    const onLine = markerList().find((m) => Math.abs(xOfFrame(m.position) - x0) <= 3);
+    if (onLine) return startMarkerDrag(e, onLine.position);
     const pressed = frameAtX(x0);
     let anchor = pressed;
     let dragging = false;
@@ -965,6 +1032,74 @@ export default function App() {
       setCursor(a);
     }
   }
+  // ---- marker actions ----
+  async function markerOp(op: "insert" | "delete" | "rename" | "move", position: number, label: string | null = null, to: number | null = null) {
+    const id = active();
+    if (id === null) return;
+    try {
+      updateInfo(await api.markerEdit(id, op, position, label, to));
+    } catch (e) {
+      await message(String(e), { title: "Can't change the marker", kind: "error" });
+    }
+    setMarkerTick((t) => t + 1);
+  }
+  const nearestMarker = (frame: number) => {
+    let best: number | null = null;
+    for (const p of markersAt()) if (best === null || Math.abs(p - frame) < Math.abs(best - frame)) best = p;
+    return best;
+  };
+  const prevMarker = (frame: number) => [...markersAt()].reverse().find((p) => p < frame) ?? null;
+  const nextMarker = (frame: number) => markersAt().find((p) => p > frame) ?? null;
+  /** The span between the markers around `frame` (the file's ends when there are none). */
+  function selectBetween(frame: number) {
+    const f = file();
+    if (!f) return;
+    const a = [...markersAt()].reverse().find((p) => p <= frame) ?? 0;
+    const b = markersAt().find((p) => p > frame) ?? f.frames;
+    if (b > a) applyRange(a, b);
+  }
+  async function transients() {
+    const id = active();
+    if (id === null) return;
+    flashThreshold();
+    const [info] = await api.markersAtTransients(id, threshold());
+    updateInfo(info);
+    setMarkerTick((t) => t + 1);
+  }
+  async function risingEdgeJump(forward: boolean) {
+    const id = active();
+    if (id === null) return;
+    flashThreshold();
+    const at = await api.risingEdge(id, cursor(), forward, threshold());
+    if (at !== null) moveCursor(at);
+  }
+  /** Dragging a marker by its flag or line (decided 2026-12-09); snaps with Snap on. */
+  function startMarkerDrag(e: MouseEvent, position: number) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = lanesBox.getBoundingClientRect();
+    let moved = false;
+    setDragMarker({ from: position, at: position });
+    const move = (ev: MouseEvent) => {
+      moved = true;
+      const x = Math.max(0, Math.min(waveW(), ev.clientX - rect.left - GUTTER));
+      setDragMarker({ from: position, at: frameAtX(x) });
+    };
+    const up = async () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      const d = dragMarker();
+      let to = d?.at ?? position;
+      const f = file();
+      if (moved && snap() && f) to = (await api.snapRange(f.buffer, to, to + 1))[0];
+      setDragMarker(null);
+      if (moved && to !== position) await markerOp("move", position, null, to);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
   function ampZoom(factor: number) {
     setVZoom(Math.max(1, Math.min(1000, ampScale() * factor)));
     setFitAmp(false);
@@ -1200,6 +1335,19 @@ export default function App() {
     loop: { label: "Loop", keys: ["L"], run: () => setLoop(!loop()), checked: loop },
     cursorFollows: { label: "Cursor follows playback", keys: ["I"], run: () => setCursorFollows(!cursorFollows()), checked: cursorFollows },
     viewFollows: { label: "View follows playback", keys: ["F"], run: () => setViewFollows(!viewFollows()), checked: viewFollows },
+    mInsert: { label: "Insert Marker", keys: ["M"], run: () => void markerOp("insert", cursor()), enabled: hasFile },
+    mDelete: { label: "Delete Marker", keys: ["Shift+M"], run: () => { const p = nearestMarker(cursor()); if (p !== null) void markerOp("delete", p); }, enabled: () => markerList().length > 0 },
+    mRename: { label: "Rename Marker…", run: () => setRenaming(nearestMarker(cursor())), enabled: () => markerList().length > 0 },
+    mPrev: { label: "Previous Marker", keys: ["["], run: () => { const p = prevMarker(cursor()); if (p !== null) moveCursor(p); }, enabled: () => markerList().length > 0 },
+    mNext: { label: "Next Marker", keys: ["]"], run: () => { const p = nextMarker(cursor()); if (p !== null) moveCursor(p); }, enabled: () => markerList().length > 0 },
+    mExtPrev: { label: "Extend Selection to Previous Marker", keys: ["Shift+{"], run: () => { const p = prevMarker(headNow()); if (p !== null) extendTo(p); }, enabled: () => markerList().length > 0 },
+    mExtNext: { label: "Extend Selection to Next Marker", keys: ["Shift+}"], run: () => { const p = nextMarker(headNow()); if (p !== null) extendTo(p); }, enabled: () => markerList().length > 0 },
+    mBetween: { label: "Select Between Markers", run: () => selectBetween(cursor()), enabled: hasFile },
+    mTransients: { label: `Markers at Transients (${threshold()} dB)`, keys: ["T"], run: () => void transients(), enabled: hasFile },
+    mThrUp: { label: "Transient Threshold Up", keys: ["="], run: () => { setThreshold(threshold() + 1); flashThreshold(); }, enabled: hasFile },
+    mThrDown: { label: "Transient Threshold Down", keys: ["-"], run: () => { setThreshold(threshold() - 1); flashThreshold(); }, enabled: hasFile },
+    mEdgePrev: { label: "Previous Rising Edge", keys: ["\\"], run: () => void risingEdgeJump(false), enabled: hasFile },
+    mEdgeNext: { label: "Next Rising Edge", keys: ["/"], run: () => void risingEdgeJump(true), enabled: hasFile },
     curLeft: { label: "Cursor left", keys: ["Left"], run: () => moveCursor(cursor() - step("col")), enabled: hasFile },
     curRight: { label: "Cursor right", keys: ["Right"], run: () => moveCursor(cursor() + step("col")), enabled: hasFile },
     curLeftFine: { label: "Cursor left one sample", keys: ["Alt+Left"], run: () => moveCursor(cursor() - 1), enabled: hasFile },
@@ -1252,6 +1400,27 @@ export default function App() {
         { command: "selectAll" },
         { command: "selectNone" },
         { command: "snapZero" },
+      ],
+    },
+    {
+      label: "Markers",
+      mnemonic: "m",
+      items: [
+        { command: "mInsert" },
+        { command: "mDelete" },
+        { command: "mRename" },
+        { separator: true },
+        { command: "mPrev" },
+        { command: "mNext" },
+        { command: "mExtPrev" },
+        { command: "mExtNext" },
+        { command: "mBetween" },
+        { separator: true },
+        { command: "mTransients" },
+        { command: "mThrUp" },
+        { command: "mThrDown" },
+        { command: "mEdgePrev" },
+        { command: "mEdgeNext" },
       ],
     },
     {
@@ -1564,8 +1733,84 @@ export default function App() {
       </div>
 
       <canvas class="ruler" classList={{ hidden: !showRuler() }} ref={rulerCanvas} />
+      {/* Marker flags, over the ruler row (or the lanes' top when the ruler is hidden). */}
+      <div class="marker-flags" style={{ left: `${GUTTER}px`, width: `${waveW()}px` }}>
+        <For each={markerList()}>
+          {(m) => {
+            const pos = () => {
+              const d = dragMarker();
+              return d && d.from === m.position ? d.at : m.position;
+            };
+            const x = () => xOfFrame(pos());
+            return (
+              <Show when={x() >= -200 && x() <= waveW()}>
+                <div
+                  class="marker-flag"
+                  style={{ left: `${x()}px` }}
+                  title={m.label}
+                  onMouseDown={(e) => startMarkerDrag(e, m.position)}
+                  onDblClick={(e) => {
+                    e.stopPropagation();
+                    setRenaming(m.position);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setFlagMenu({ position: m.position, x: e.clientX, y: e.clientY });
+                  }}
+                >
+                  <Show when={renaming() === m.position} fallback={<span>{m.label}</span>}>
+                    <input
+                      class="marker-rename"
+                      value={m.label}
+                      aria-label="Marker name"
+                      ref={(el) => setTimeout(() => { el.focus(); el.select(); })}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === "Enter") {
+                          const v = e.currentTarget.value.trim();
+                          setRenaming(null);
+                          if (v && v !== m.label) void markerOp("rename", m.position, v);
+                        }
+                        if (e.key === "Escape") setRenaming(null);
+                      }}
+                      onBlur={() => setRenaming(null)}
+                    />
+                  </Show>
+                </div>
+              </Show>
+            );
+          }}
+        </For>
+      </div>
+      <Show when={flagMenu()}>
+        {(fm) => (
+          <div class="flag-menu menu-pop" style={{ left: `${fm().x}px`, top: `${fm().y}px` }} onMouseLeave={() => setFlagMenu(null)}>
+            <button class="menu-item" onClick={() => { setRenaming(fm().position); setFlagMenu(null); }}>
+              <span class="menu-check" />
+              <span class="menu-label">Rename…</span>
+              <span class="menu-keys" />
+            </button>
+            <button class="menu-item" onClick={() => { void markerOp("delete", fm().position); setFlagMenu(null); }}>
+              <span class="menu-check" />
+              <span class="menu-label">Delete</span>
+              <span class="menu-keys" />
+            </button>
+          </div>
+        )}
+      </Show>
 
-      <div class="lanes" ref={lanesBox} onWheel={onWheel} onMouseDown={onLanesDown}>
+      <div
+        class="lanes"
+        ref={lanesBox}
+        onWheel={onWheel}
+        onMouseDown={onLanesDown}
+        onDblClick={(e) => {
+          // Selects between the markers around that point (decided 2026-12-09).
+          const x = e.clientX - lanesBox.getBoundingClientRect().left - GUTTER;
+          if (x >= 0 && x <= waveW()) selectBetween(frameAtX(x));
+        }}
+      >
         <canvas class="wave" ref={waveCanvas} />
         <canvas class="overlay" ref={overlayCanvas} style={{ left: `${GUTTER}px` }} />
         <div class="vscroll" ref={scrollbar} onScroll={() => setLaneScroll(scrollbar.scrollTop)}
@@ -1677,6 +1922,9 @@ export default function App() {
               </span>
               <Show when={snap()}>
                 <span class="status-flag">Snap</span>
+              </Show>
+              <Show when={thresholdFlash()}>
+                <span class="status-flag">Transients {threshold()} dB</span>
               </Show>
               <JobsButton />
               <span class="right">
