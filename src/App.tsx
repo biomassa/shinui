@@ -4,7 +4,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { message, open, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Pause, Play, Redo2, Repeat, Save, Square, Undo2 } from "lucide-solid";
+import { FolderOpen, Pause, Play, Redo2, Repeat, Save, Square, Undo2, Workflow } from "lucide-solid";
 import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
@@ -1292,7 +1292,9 @@ export default function App() {
       label: "Process",
       mnemonic: "r",
       items: [
-        // The built-ins first, in tui-wave's groups (decided 2026-12-09).
+        // The node window first, then the built-ins in tui-wave's groups (decided 2026-12-09).
+        { command: "nodeWindow" },
+        { separator: true },
         ...BUILTIN_MENU.map((k) => (k === "|" ? { separator: true as const } : { command: `b:${k}` })),
         { separator: true },
         { command: "browse" },
@@ -1304,8 +1306,6 @@ export default function App() {
       items: [
         { command: "nextFile" },
         { command: "prevFile" },
-        { separator: true },
-        { command: "nodeWindow" },
         { separator: true },
         { dynamic: () => buffers().map((b) => ({ label: b.name, run: () => void switchTo(b.buffer), checked: b.buffer === active() })) },
       ],
@@ -1531,6 +1531,10 @@ export default function App() {
         </button>
         <button title="Loop (L)" class="toggle" classList={{ on: loop() }} aria-pressed={loop()} onClick={() => setLoop(!loop())}>
           <Repeat size={16} /> <span>Loop</span>
+        </button>
+        <div class="sep" />
+        <button title="Node window (Ctrl+Shift+N)" onClick={() => void openNodeWindow()}>
+          <Workflow size={16} /> <span>Nodes</span>
         </button>
       </header>
 

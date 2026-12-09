@@ -211,6 +211,8 @@ to-two-day test, before the UI-heavy milestones:
   shinui menus come per place, each asked first; dev builds open the inspector with Ctrl+Shift+I.
 
 ### Node window feedback (user, 2026-12-09)
+- [x] Opening it: Process ▸ Node window (first item, Ctrl+Shift+N; moved from Window) and a
+      toolbar button after Loop: node-graph icon + "Nodes", tooltip "Node window (Ctrl+Shift+N)".
 - [x] Render: the Render button reads "Rendering…" with a progress bar (uncached nodes done of
       to do); Output nodes show "Rendering" then "Done" (green) until the patch changes; the top
       bar says "Rendered → <file>" / "replaced the selection in <file>" (also when all was
