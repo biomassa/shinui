@@ -24,6 +24,7 @@ import PresetRow, { presetOptions } from "../PresetRow";
 import BuiltinParams from "../BuiltinParams";
 import * as jobStore from "../jobs";
 import { Cards } from "../Jobs";
+import PictureViewer from "../PictureViewer";
 import MenuBar from "../MenuBar";
 import { matches, type Command, type MenuDef } from "../commands";
 import { baseName, folderOf, parseFile, PATCH_EXT, readPatchFile, resolveInputs, toFile, writePatchFile } from "./file";
@@ -70,11 +71,15 @@ const FOLDER_KEY = "shinui.patchFolder";
 const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
 const OVERLAPS = [1, 2, 3, 4];
 const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab387", audioSet: "#89dceb", envelope: "#f9e2af" };
+/** Picture outlets and cables (decided 2026-12-09). */
+const PICTURE_COLOR = "#b4befe";
+/** A Praat drawing switch, by name: the core's `praat::plan::is_picture_toggle_name`. */
+const isPictureToggleName = (name: string) => ["draw", "show", "visuali"].some((p) => name.toLowerCase().startsWith(p));
 const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1", builtin: "#f5c2e7" };
 
 /** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
 type CurveTarget = { module: number } | { own: [number, number] } | { bp: [number, number] } | { lane: [number, number] };
-type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope";
+type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope" | "picture";
 type DragItem = { utility: Utility } | { key: string };
 
 const NODE_BUILTINS = new Set(["builtin_reverse", "builtin_normalize", "builtin_gain", "builtin_fade_in", "builtin_fade_out", "builtin_high_pass", "builtin_mix_to_mono", "builtin_mix_to_stereo"]);
@@ -113,6 +118,9 @@ export default function NodeWindow() {
   const [renderDone, setRenderDone] = createSignal(0);
   const [doneOutputs, setDoneOutputs] = createSignal<Set<number>>(new Set());
   const [doneNote, setDoneNote] = createSignal<string | null>(null);
+  /** A mono-or-stereo node got more channels: offer the stereo mixer in front of it (decided
+   * 2026-12-09, the user's wording). */
+  const [channelOffer, setChannelOffer] = createSignal<number | null>(null);
   /** Nodes whose preview failed: not tried again until the patch changes (otherwise the check
    * after the failure starts it again, and the error blinks; user report 2026-12-09). */
   const [previewFailed, setPreviewFailed] = createSignal<Set<number>>(new Set());
@@ -336,7 +344,10 @@ export default function NodeWindow() {
           if (failedJob.preview) setPreviewFailed((d) => new Set([...d, ...failedJob.targets]));
           setFailures(ev.node, ev.reason);
           // Shown here, not in the editor (decided 2026-12-09).
-          setNote(`Render failed: ${ev.reason}`);
+          if (ev.tooManyChannels && node(ev.node)) {
+            setNote(null);
+            setChannelOffer(ev.node);
+          } else setNote(`Render failed: ${ev.reason}`);
         }
         break;
       }
@@ -389,6 +400,7 @@ export default function NodeWindow() {
 
   async function render(targets: number[], preview: boolean) {
     setNote(null);
+    setChannelOffer(null);
     // An Output that replaces a selection needs its Input's file (else the engine gets no file).
     const p0 = unwrap(patch);
     const orphan = targets.some((t) => {
@@ -528,7 +540,9 @@ export default function NodeWindow() {
               ? { type: "analyse", points: 1024, overlap: 3 }
               : item.utility === "envelope"
                 ? { type: "envelope", points: [[0, 0], [1, 1]] }
-                : { type: "resynthesise" };
+                : item.utility === "picture"
+                  ? { type: "picture", w: 320, h: 240 }
+                  : { type: "resynthesise" };
     } else {
       // Starting values with times as fractions of the input (slice 3); curve-only settings
       // become curves of their own over 0–100 %.
@@ -875,6 +889,8 @@ export default function NodeWindow() {
       case "input":
       case "envelope":
         return [];
+      case "picture":
+        return ["picture" as PortType];
       case "output":
       case "analyse":
         return ["audio"];
@@ -892,12 +908,78 @@ export default function NodeWindow() {
     }
   }
   const outletType = (n: PNode): PortType | null => {
-    if (n.kind.type === "output") return null;
+    if (n.kind.type === "output" || n.kind.type === "picture") return null;
     if (n.kind.type === "envelope") return "envelope";
     return nodeCheck(n.id)?.outlet ?? (n.kind.type === "analyse" ? "spectral" : "audio");
   };
   const outPos = (n: PNode): [number, number] => [n.pos[0] + NODE_W, n.pos[1] + PORT_Y0];
   const inPos = (n: PNode, i: number): [number, number] => [n.pos[0], n.pos[1] + PORT_Y0 + PORT_DY * i];
+  /** A drawing-capable Praat node's picture outlet: under its audio outlet. */
+  const picOutPos = (n: PNode): [number, number] => [n.pos[0] + NODE_W, n.pos[1] + PORT_Y0 + PORT_DY];
+  /** The setting indices of a node's drawing switches; empty when it can't draw. */
+  // Drawing follows the picture cable: a node draws while its picture outlet is cabled
+  // (decided 2026-12-09). Derived state, so no undo step of its own.
+  createEffect(() => {
+    const fix: [number, number, boolean][] = [];
+    for (const n of patch.nodes) {
+      const want = patch.edges.some((e) => e.pic && e.from === n.id);
+      for (const i of pictureToggles(n)) {
+        const v = n.kind.type === "process" ? (n.kind.values[i] as { Toggle?: boolean } | undefined)?.Toggle : undefined;
+        if (v !== undefined && v !== want) fix.push([n.id, i, want]);
+      }
+    }
+    if (!fix.length) return;
+    setPatch(
+      produce((p) => {
+        for (const [id, i, want] of fix) {
+          const m = p.nodes.find((x) => x.id === id);
+          if (m?.kind.type === "process") m.kind.values[i] = { Toggle: want } as ParamValue;
+        }
+      }),
+    );
+  });
+  // The pictures Picture nodes show: the source's latest cached result's, by cache key.
+  const [pictures, setPictures] = createStore<Record<string, string | null>>({});
+  function pictureOf(pictureNode: number): string | null {
+    const src = patch.edges.find((e) => e.pic && e.to === pictureNode)?.from;
+    const key = src !== undefined ? nodeCheck(src)?.cached : null;
+    if (!key) return null;
+    if (!(key in pictures)) {
+      setPictures(key, null);
+      void api.resultPicture(key).then((bytes) => {
+        if (bytes.byteLength) setPictures(key, URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
+      });
+    }
+    return pictures[key] ?? null;
+  }
+  const [bigPicture, setBigPicture] = createSignal<{ url: string; title: string } | null>(null);
+  /** Resizing a Picture node by its corner (decided 2026-12-09). */
+  function resizePicture(e: MouseEvent, id: number) {
+    const n = node(id);
+    if (n?.kind.type !== "picture") return;
+    e.stopPropagation();
+    e.preventDefault();
+    remember();
+    const start = { x: e.clientX, y: e.clientY, w: n.kind.w, h: n.kind.h };
+    const z = view().zoom;
+    const move = (ev: MouseEvent) =>
+      setKind(id, (k) => {
+        if (k.type !== "picture") return;
+        k.w = Math.max(160, Math.round(start.w + (ev.clientX - start.x) / z));
+        k.h = Math.max(100, Math.round(start.h + (ev.clientY - start.y) / z));
+      }, true);
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+  function pictureToggles(n: PNode): number[] {
+    if (n.kind.type !== "process" || summary(n.kind.key)?.backend !== "praat") return [];
+    const d = procDef(n);
+    return (d?.params ?? []).flatMap((p, i) => (p.kind === "toggle" && isPictureToggleName(p.name) ? [i] : []));
+  }
   const cablePath = (a: [number, number], b: [number, number]) => {
     const dx = Math.max(40, Math.abs(b[0] - a[0]) / 2);
     return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`;
@@ -926,6 +1008,7 @@ export default function NodeWindow() {
       const end = envPortPos(e.to, e.param);
       return end ? [outPos(a), end] : null;
     }
+    if (e.pic) return [picOutPos(a), inPos(b, 0)];
     return [outPos(a), inPos(b, e.inlet)];
   };
   /** The cable passing within `r` canvas pixels of (x, y), for dropping a node onto it. */
@@ -949,7 +1032,7 @@ export default function NodeWindow() {
 
   // ---- canvas interaction ---------------------------------------------------------------------
 
-  const [wire, setWire] = createSignal<{ from: number; x: number; y: number } | null>(null);
+  const [wire, setWire] = createSignal<{ from: number; x: number; y: number; pic?: boolean } | null>(null);
   const [box, setBox] = createSignal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
   function onCanvasDown(e: MouseEvent) {
@@ -1138,6 +1221,34 @@ export default function NodeWindow() {
     const spot = tries.find(([x, y]) => free(x, y));
     return spot ? { x: spot[0], y: spot[1] } : { x: ev.clientX - r.left + 10, y: ev.clientY - r.top - 18 };
   }
+  /** Yes: Mix Multichannel to Stereo between the node and what feeds its first inlet. */
+  async function insertChannelMixer() {
+    const id = channelOffer();
+    setChannelOffer(null);
+    const b = id === null ? undefined : node(id);
+    const e = b && patch.edges.find((x) => x.to === b.id && x.inlet === 0 && x.param === undefined);
+    const a = e && node(e.from);
+    if (!b || !e || !a) return;
+    // To the left of the node, at its height; moved down past any node it would cover.
+    let x = b.pos[0] - NODE_W - 60;
+    let y = b.pos[1];
+    const covers = (px: number, py: number) => patch.nodes.some((m) => Math.abs(m.pos[0] - px) < NODE_W + 20 && Math.abs(m.pos[1] - py) < 200);
+    for (let i = 0; i < 20 && covers(x, y); i++) y += 60;
+    const mix = await addNode({ key: "builtin_mix_to_stereo" }, x + NODE_W / 2, y + 20);
+    // Scrolled into view when it lands outside it, as an inserted preset is (decided 2026-12-09).
+    {
+      const r = canvas.getBoundingClientRect();
+      const v = view();
+      const left = v.x + x * v.zoom;
+      const top = v.y + y * v.zoom;
+      if (left < 0 || top < 0 || left + NODE_W * v.zoom > r.width || top + 200 * v.zoom > r.height) setView({ ...v, x: 40 - x * v.zoom, y: 40 - y * v.zoom });
+    }
+    setPatch("edges", (es) => [
+      ...es.filter((x) => !(x.to === b.id && x.inlet === 0 && x.param === undefined)),
+      { from: a.id, to: mix, inlet: 0 },
+      { from: mix, to: b.id, inlet: 0 },
+    ]);
+  }
   async function insertConversion() {
     const c = convert();
     setConvert(null);
@@ -1155,14 +1266,14 @@ export default function NodeWindow() {
   }
 
   /** Drags a new cable from `from`'s outlet; dropped on an inlet, it connects. */
-  function startWire(e: MouseEvent, from: number) {
+  function startWire(e: MouseEvent, from: number, pic = false) {
     e.stopPropagation();
     e.preventDefault();
     const [x, y] = toCanvas(e.clientX, e.clientY);
-    setWire({ from, x, y });
+    setWire({ from, x, y, pic });
     const move = (ev: MouseEvent) => {
       const [mx, my] = toCanvas(ev.clientX, ev.clientY);
-      setWire({ from, x: mx, y: my });
+      setWire({ from, x: mx, y: my, pic });
     };
     const up = (ev: MouseEvent) => {
       setWire(null);
@@ -1174,7 +1285,18 @@ export default function NodeWindow() {
         return;
       }
       const t = inletAt(ev);
-      if (t) dropCable(ev, from, Number(t.dataset.node), Number(t.dataset.inlet), false);
+      if (!t) return;
+      const to = Number(t.dataset.node);
+      // Picture cables go only into Picture nodes, and nothing else does.
+      if (pic) {
+        if (node(to)?.kind.type === "picture" && !patch.edges.some((x) => x.pic && x.from === from && x.to === to)) {
+          remember();
+          setPatch("edges", (es) => [...es.filter((x) => x.to !== to), { from, to, inlet: 0, pic: true }]);
+        }
+        return;
+      }
+      if (node(to)?.kind.type === "picture") return;
+      dropCable(ev, from, to, Number(t.dataset.inlet), false);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -1187,20 +1309,28 @@ export default function NodeWindow() {
     e.stopPropagation();
     e.preventDefault();
     const from = patch.edges[i].from;
+    const pic = !!patch.edges[i].pic;
     remember();
     setPatch("edges", (es) => es.filter((_, j) => j !== i));
     const [x, y] = toCanvas(e.clientX, e.clientY);
-    setWire({ from, x, y });
+    setWire({ from, x, y, pic });
     const move = (ev: MouseEvent) => {
       const [mx, my] = toCanvas(ev.clientX, ev.clientY);
-      setWire({ from, x: mx, y: my });
+      setWire({ from, x: mx, y: my, pic });
     };
     const up = (ev: MouseEvent) => {
       setWire(null);
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
       const t = inletAt(ev);
-      if (t) dropCable(ev, from, Number(t.dataset.node), Number(t.dataset.inlet), true);
+      if (!t) return;
+      const target = Number(t.dataset.node);
+      if (pic) {
+        if (node(target)?.kind.type === "picture") setPatch("edges", (es) => [...es.filter((x) => x.to !== target), { from, to: target, inlet: 0, pic: true }]);
+        return;
+      }
+      if (node(target)?.kind.type === "picture") return;
+      dropCable(ev, from, target, Number(t.dataset.inlet), true);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -1649,6 +1779,8 @@ export default function NodeWindow() {
         return "Resynthesise";
       case "envelope":
         return "Envelope";
+      case "picture":
+        return "Picture";
       case "process":
         return summary(n.kind.key)?.title ?? n.kind.key;
     }
@@ -1663,6 +1795,8 @@ export default function NodeWindow() {
         return ["Spectral", "#fab387"];
       case "envelope":
         return ["Env", "#f9e2af"];
+      case "picture":
+        return ["", PICTURE_COLOR];
       case "process": {
         if (n.kind.key === MIXER_KEY) return ["Mix", "#a6e3a1"];
         const s = summary(n.kind.key);
@@ -1703,7 +1837,7 @@ export default function NodeWindow() {
     }
   });
   /** Nodes whose result is audio show its waveform: Input, processes, Mixer, Resynthesise. */
-  const hasWaveform = (n: PNode) => n.kind.type !== "output" && n.kind.type !== "analyse" && n.kind.type !== "envelope" && outletType(n) !== "spectral";
+  const hasWaveform = (n: PNode) => n.kind.type !== "output" && n.kind.type !== "analyse" && n.kind.type !== "envelope" && n.kind.type !== "picture" && outletType(n) !== "spectral";
   const thumbPath = (p: number[]) => {
     if (!p.length) return "";
     const max = Math.max(1e-6, ...p);
@@ -1725,7 +1859,7 @@ export default function NodeWindow() {
   const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
 
   /** Nodes that can show a status (and a progress bar): they keep room for it at all times. */
-  const hasStatus = (n: PNode) => n.kind.type !== "input" && n.kind.type !== "envelope";
+  const hasStatus = (n: PNode) => n.kind.type !== "input" && n.kind.type !== "envelope" && n.kind.type !== "picture";
   function status(n: PNode): { text: string; color: string; fraction: number | null } | null {
     if (n.id in progress) {
       const f = progress[n.id];
@@ -1754,6 +1888,7 @@ export default function NodeWindow() {
     { label: "Analyse", item: { utility: "analyse" } },
     { label: "Resynthesise", item: { utility: "resynthesise" } },
     { label: "Envelope", item: { utility: "envelope" } },
+    { label: "Picture", item: { utility: "picture" } },
   ];
   const utilityRows = () => [...UTILITY, ...natives().map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
   /** Built-ins that are nodes: the range ones (decided 2026-12-09). */
@@ -2127,7 +2262,9 @@ export default function NodeWindow() {
       inputCount: () => patch.edges.filter((e) => e.to === n.id && e.param === undefined).length || 1,
       // Praat's own Play toggles are silenced, as in the process panel.
       hidden: (p: { kind: string; name: string }, i: number) =>
-        d()?.preset_param === i || (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && p.name.toLowerCase().startsWith("play")),
+        d()?.preset_param === i ||
+        // A drawing switch follows the picture cable here (decided 2026-12-09).
+        (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && isPictureToggleName(p.name)) || (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && p.name.toLowerCase().startsWith("play")),
       curveOf: (i: number) => ((d()?.params[i] as unknown as { praat_drawn_curve?: null })?.praat_drawn_curve ?? null) as never,
       laneRange: (i: number): [number, number] => {
         const p = d()?.params[i] as unknown as { min: number; max: number };
@@ -2160,7 +2297,8 @@ export default function NodeWindow() {
   /** "CDP · Spectral › Combine"; a category that only repeats the backend ("praat") is left out. */
   const crumb = (key: string, d: ProcessDef | undefined) => {
     const backend = BACKEND_LABEL[summary(key)?.backend ?? ""] ?? "";
-    const parts = [d?.category, d?.subcategory].filter((x): x is string => !!x && x.toLowerCase() !== backend.toLowerCase());
+    const plain = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
+    const parts = [d?.category, d?.subcategory].filter((x): x is string => !!x && plain(x) !== plain(backend));
     return parts.length ? `${backend} · ${parts.join(" › ")}` : backend;
   };
   const isBuiltin = (n: PNode) => n.kind.type === "process" && n.kind.key.startsWith("builtin_");
@@ -2323,6 +2461,17 @@ export default function NodeWindow() {
         <Show when={note()}>
           <span class="nw-note" classList={{ failed: !!note()?.startsWith("Render failed") }}>{note()}</span>
         </Show>
+        <Show when={channelOffer() !== null && node(channelOffer()!)}>
+          <span class="nw-note nw-offer">
+            <span class="nw-offer-text">Too many channels for {title(node(channelOffer()!)!)} process, insert the channel mixer?</span>
+            <button class="nw-btn primary" onClick={() => void insertChannelMixer()}>
+              Yes
+            </button>
+            <button class="nw-btn" onClick={() => setChannelOffer(null)}>
+              No
+            </button>
+          </span>
+        </Show>
         <span class="nw-flex" />
         <button class="nw-btn primary nw-render" onClick={renderAll}>
           <Play size={16} />
@@ -2443,14 +2592,14 @@ export default function NodeWindow() {
                 {(e, i) => {
                   const ends = () => edgeEnds(e());
                   const from = () => node(e().from);
-                  const type = () => (from() ? outletType(from()!) : null) ?? "audio";
+                  const type = () => (e().pic ? ("picture" as PortType) : (from() ? outletType(from()!) : null) ?? "audio");
                   return (
                     <Show when={ends()}>
                       <path
                         d={cablePath(ends()![0], ends()![1])}
                         class="nw-cable"
                         classList={{ sel: selectedEdge() === i, set: type() === "audioSet" }}
-                        stroke={TYPE_COLOR[type()]}
+                        stroke={type() === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[type()]}
                         stroke-dasharray={check().warnings.some((w) => w.edge === i) ? "5 4" : undefined}
                       />
                       <path
@@ -2471,7 +2620,11 @@ export default function NodeWindow() {
                   const from = () => node(w().from);
                   return (
                     <Show when={from()}>
-                      <path d={cablePath(outPos(from()!), [w().x, w().y])} class="nw-cable" stroke={TYPE_COLOR[outletType(from()!) ?? "audio"]} />
+                      <path
+                        d={cablePath(w().pic ? picOutPos(from()!) : outPos(from()!), [w().x, w().y])}
+                        class="nw-cable"
+                        stroke={w().pic ? PICTURE_COLOR : TYPE_COLOR[outletType(from()!) ?? "audio"]}
+                      />
                     </Show>
                   );
                 }}
@@ -2493,7 +2646,13 @@ export default function NodeWindow() {
                     class="nw-node"
                     data-id={n.id}
                     classList={{ sel: selected().has(n.id), bypass: live().bypass }}
-                    style={{ left: `${live().pos[0]}px`, top: `${live().pos[1]}px`, "z-index": zOf(n.id), "min-height": `${PORT_Y0 + PORT_DY * Math.max(0, inletTypes(live()).length - 1) + 22}px` }}
+                    style={{
+                      left: `${live().pos[0]}px`,
+                      top: `${live().pos[1]}px`,
+                      "z-index": zOf(n.id),
+                      "min-height": `${PORT_Y0 + PORT_DY * Math.max(0, inletTypes(live()).length - 1, pictureToggles(live()).length ? 1 : 0) + 22}px`,
+                      ...(live().kind.type === "picture" ? { width: `${(live().kind as { w: number }).w + 20}px` } : {}),
+                    }}
                     onMouseDown={(e) => onNodeDown(e, n.id)}
                   >
                     <div class="nw-head">
@@ -2575,6 +2734,25 @@ export default function NodeWindow() {
                         }}
                       >
                         {utilityControls(n.id)}
+                        <Show when={live().kind.type === "picture"}>
+                          {(() => {
+                            const k = () => live().kind as { w: number; h: number };
+                            const src = () => patch.edges.find((e) => e.pic && e.to === n.id)?.from;
+                            return (
+                              <div class="nw-picture" style={{ width: `${k().w}px`, height: `${k().h}px` }}>
+                                <Show when={pictureOf(n.id)} fallback={<span class="nw-picture-empty">No picture yet.</span>}>
+                                  {(url) => (
+                                    <img
+                                      src={url()}
+                                      alt={src() !== undefined && node(src()!) ? title(node(src()!)!) : "Picture"}
+                                      onClick={() => setBigPicture({ url: url(), title: src() !== undefined && node(src()!) ? title(node(src()!)!) : "Picture" })}
+                                    />
+                                  )}
+                                </Show>
+                              </div>
+                            );
+                          })()}
+                        </Show>
                         <Show when={live().kind.type === "envelope"}>
                           <CurveEditor
                             width={240}
@@ -2628,7 +2806,7 @@ export default function NodeWindow() {
                           class="nw-port in"
                           data-inlet={i()}
                           data-node={n.id}
-                          style={{ top: `${PORT_Y0 + PORT_DY * i() - 5}px`, "border-color": TYPE_COLOR[t] }}
+                          style={{ top: `${PORT_Y0 + PORT_DY * i() - 5}px`, "border-color": t === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[t] }}
                           classList={{ free: !patch.edges.some((e) => e.to === n.id && e.inlet === i() && e.param === undefined) }}
                           onMouseDown={(e) => grabInlet(e, n.id, i())}
                         />
@@ -2636,6 +2814,13 @@ export default function NodeWindow() {
                     </For>
                     <Show when={outletType(live())}>
                       <span class="nw-port out" style={{ top: `${PORT_Y0 - 5}px`, background: TYPE_COLOR[outletType(live())!] }} onMouseDown={(e) => startWire(e, n.id)} />
+                    </Show>
+                    {/* A drawing-capable Praat node's picture outlet; cabling it turns drawing on. */}
+                    <Show when={pictureToggles(live()).length}>
+                      <span class="nw-port out" title="Picture" style={{ top: `${PORT_Y0 + PORT_DY - 5}px`, background: PICTURE_COLOR }} onMouseDown={(e) => startWire(e, n.id, true)} />
+                    </Show>
+                    <Show when={live().kind.type === "picture"}>
+                      <span class="nw-resize" title="Resize" onMouseDown={(e) => resizePicture(e, n.id)} />
                     </Show>
                   </div>
                 );
@@ -2836,6 +3021,10 @@ export default function NodeWindow() {
               <i style={{ background: TYPE_COLOR.envelope }} />
               Envelope
             </span>
+            <span>
+              <i style={{ background: PICTURE_COLOR }} />
+              Picture
+            </span>
           </div>
 
           <Show when={presetSave()}>
@@ -2947,6 +3136,9 @@ export default function NodeWindow() {
             }}
           </Show>
 
+          <Show when={bigPicture()}>
+            {(pic) => <PictureViewer url={pic().url} title={pic().title} onClose={() => setBigPicture(null)} />}
+          </Show>
           <div class="nw-cards">
             <Cards decisionsOnly onOpened={() => void emitTo("main", "buffers-changed").then(() => refreshBuffers())} />
           </div>
@@ -3068,7 +3260,7 @@ export default function NodeWindow() {
                   <Show when={proc() && d()}>
                     <div class="nw-insp-sec nw-preset-row">{nodePresetRow(n())}</div>
                   </Show>
-                  <Show when={k().type !== "input" && k().type !== "output" && k().type !== "envelope"}>
+                  <Show when={k().type !== "input" && k().type !== "output" && k().type !== "envelope" && k().type !== "picture"}>
                     <div class="nw-insp-sec nw-actions">
                       <Show when={st()}>
                         <div class="nw-status big" style={{ color: st()!.color }}>

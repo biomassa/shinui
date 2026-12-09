@@ -121,7 +121,7 @@ enum UiEvent {
     #[serde(rename_all = "camelCase")]
     JobFinished { job: u64, delivered: Vec<UiDelivery> },
     #[serde(rename_all = "camelCase")]
-    JobFailed { job: u64, node: u32, reason: String, details: Vec<String>, cancelled: bool },
+    JobFailed { job: u64, node: u32, reason: String, details: Vec<String>, cancelled: bool, too_many_channels: bool },
     #[serde(rename_all = "camelCase")]
     JobCancelled { job: u64 },
     #[serde(rename_all = "camelCase")]
@@ -196,7 +196,8 @@ fn ui_event(ev: EngineEvent) -> Option<UiEvent> {
         EngineEvent::JobFailed { job, node, error } => {
             let (reason, details) = describe(&error);
             let cancelled = matches!(*error, shinui_core::engine::exec::NodeError::Cancelled);
-            UiEvent::JobFailed { job: job.0, node: node.0, reason, details, cancelled }
+            let too_many_channels = matches!(*error, shinui_core::engine::exec::NodeError::TooManyChannels(_));
+            UiEvent::JobFailed { job: job.0, node: node.0, reason, details, cancelled, too_many_channels }
         }
         EngineEvent::JobCancelled { job } => UiEvent::JobCancelled { job: job.0 },
         EngineEvent::NeedsDecision { job, pending, buffer, reason } => UiEvent::NeedsDecision {

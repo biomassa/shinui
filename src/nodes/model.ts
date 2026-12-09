@@ -25,7 +25,10 @@ export type Kind =
   | { type: "resynthesise" }
   /** The Envelope module: a 0–1 curve over 0–100 % of the input it drives. The window's own:
    * the engine gets it as a curve in the patch's bank. */
-  | { type: "envelope"; points: [number, number][] };
+  | { type: "envelope"; points: [number, number][] }
+  /** The Picture node: shows the picture a Praat node drew (decided 2026-12-09). The window's
+   * own, like an Envelope module: the engine never sees it. */
+  | { type: "picture"; w: number; h: number };
 
 export interface PNode {
   id: number;
@@ -40,6 +43,8 @@ export interface PEdge {
   inlet: number;
   /** An envelope cable: the setting (parameter index) of `to` it drives. */
   param?: number;
+  /** A picture cable: from a Praat node's picture outlet to a Picture node. Window-only. */
+  pic?: boolean;
 }
 
 export interface BankCurve {
@@ -207,14 +212,14 @@ export function toWire(p: Patch): Patch {
     ...p,
     // Envelope modules and their cables are the window's: the engine reads the curves from the
     // bank, through each driven setting's EnvelopeRef.
-    edges: p.edges.filter((e) => e.param === undefined),
+    edges: p.edges.filter((e) => e.param === undefined && !e.pic),
     envelopes: {
       envelopes: [
         ...p.envelopes.envelopes,
         ...modules.map((n) => ({ name: envName(n.id), points: (n.kind as { points: [number, number][] }).points })),
       ],
     },
-    nodes: p.nodes.filter((n) => n.kind.type !== "envelope").map((n0) => {
+    nodes: p.nodes.filter((n) => n.kind.type !== "envelope" && n.kind.type !== "picture").map((n0) => {
       // The preset name stays out of the engine (and so out of the render key).
       const n = n0.kind.type === "process" && "preset" in n0.kind ? { ...n0, kind: (({ preset: _p, ...k }) => k)(n0.kind) } : n0;
       if (n.kind.type === "output" && n.kind.dest.type === "replace_selection")

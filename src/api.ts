@@ -50,7 +50,7 @@ export type EngineEvent =
   | { kind: "nodeOverdue"; job: number; node: number; seconds: number }
   | { kind: "nodeDone"; job: number; node: number; fromCache: boolean; notices: string[]; hasPicture: boolean }
   | { kind: "jobFinished"; job: number; delivered: Delivery[] }
-  | { kind: "jobFailed"; job: number; node: number; reason: string; details: string[]; cancelled: boolean }
+  | { kind: "jobFailed"; job: number; node: number; reason: string; details: string[]; cancelled: boolean; tooManyChannels?: boolean }
   | { kind: "jobCancelled"; job: number }
   | { kind: "needsDecision"; job: number; pending: number; buffer: BufferId; reason: DecisionReason }
   | { kind: "jobRefused"; job: number; reason: string };

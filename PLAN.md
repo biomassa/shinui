@@ -222,6 +222,17 @@ to-two-day test, before the UI-heavy milestones:
       13 px) in the top bar; decisions (file edited, rate/channels differ) as the editor's card in
       the node window's corner; the editor shows no cards for node-window jobs. A failed preview
       isn't retried until the patch changes (it blinked). Long messages wrap in the top bar.
+- [x] Channels: a mono-or-stereo node given more channels asks in the top bar "Too many
+      channels for <node> process, insert the channel mixer?" Yes / No (the user's wording); Yes
+      puts Mix Multichannel to Stereo before it (left of it, scrolled into view) and wires it.
+- [x] Praat pictures in the node window (built and checked 2026-12-09 with Zero DC Offset; decided 2026-12-09): drawing-capable Praat nodes (a
+      toggle named Draw…/Show…/Visuali…, `praat::plan::is_picture_toggle_name`) always have a
+      picture outlet under the audio one; cabling it turns those toggles on, no picture cable
+      turns them off (the toggles are hidden in the node window; the editor panel keeps them).
+      Lavender #b4befe outlets and cables, "Picture" in the legend. A Picture node (Utility):
+      starts 320×240, resizable by its corner, shows the source's latest picture ("No picture
+      yet." before), click opens the large viewer; doesn't render by itself; one outlet can feed
+      several Picture nodes. Window-only like Envelope modules (not sent to the engine).
 - [x] Bypass on process nodes: a text toggle left of the headphones reading "On" (lit) or
       "Off" when bypassed (user: the glyph was too small), key B on the selected nodes, Edit ▸
       Bypass.

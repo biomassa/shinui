@@ -72,6 +72,9 @@ pub enum NodeError {
     /// The input's channel count doesn't suit the process (message from
     /// `ProcessDef::input_source_channels`).
     Channels(String),
+    /// A mono-or-stereo process got more than two channels: the node window offers to put the
+    /// Mix Multichannel to Stereo node in front of it (decided 2026-12-09).
+    TooManyChannels(String),
     /// A photo sonifier without its picture.
     MissingPhoto,
 }
@@ -239,7 +242,8 @@ impl RealExecutor {
         // before enabling Apply; here it is an error rather than a silent fallback).
         if let Some(Value::Audio(a)) = task.inputs.first() {
             if let Some(Err(reason)) = def.input_source_channels(a.channels.len()) {
-                return Err(NodeError::Channels(reason));
+                let too_many = def.input_channels == Some(crate::model::cdp::def::InputChannels::MonoOrStereo) && a.channels.len() > 2;
+                return Err(if too_many { NodeError::TooManyChannels(reason) } else { NodeError::Channels(reason) });
             }
         }
 

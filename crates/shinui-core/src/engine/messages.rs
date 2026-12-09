@@ -69,7 +69,7 @@ fn lines(e: &NodeError) -> Vec<String> {
         ],
         NodeError::Unsupported(what) => vec![format!("Not supported yet: {what}")],
         NodeError::Panicked(message) => internal(message),
-        NodeError::Channels(reason) => vec![reason.clone()],
+        NodeError::Channels(reason) | NodeError::TooManyChannels(reason) => vec![reason.clone()],
         NodeError::MissingPhoto => vec!["No image picked.".into()],
     }
 }
