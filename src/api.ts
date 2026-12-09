@@ -95,6 +95,9 @@ export const openFile = (path: string) => invoke<BufferInfo>("open_file", { path
 export const listBuffers = () => invoke<BufferInfo[]>("list_buffers");
 export const bufferInfo = (buffer: BufferId) => invoke<BufferInfo>("buffer_info", { buffer });
 export const closeBuffer = (buffer: BufferId) => invoke<void>("close_buffer", { buffer });
+/** Saves to `path` (Save As) or the file's own path; `bits` 16, 24 or 32 (float), null = keep. */
+export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
+  invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });
 export const undo = (buffer: BufferId) => invoke<BufferInfo>("undo", { buffer });
 export const redo = (buffer: BufferId) => invoke<BufferInfo>("redo", { buffer });
 export const setSelection = (buffer: BufferId, cursor: number, start: number | null, end: number | null) =>

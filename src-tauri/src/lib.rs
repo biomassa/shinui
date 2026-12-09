@@ -400,6 +400,15 @@ fn apply_process(args: ApplyArgs, state: tauri::State<'_, AppState>) -> Result<u
     state.engine.apply_process(req).map(|j| j.0).map_err(|e| describe_apply(&e, &title))
 }
 
+/// Development builds: the web inspector for the calling window (Ctrl+Shift+I).
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    #[cfg(debug_assertions)]
+    window.open_devtools();
+    #[cfg(not(debug_assertions))]
+    let _ = window;
+}
+
 #[tauri::command]
 fn cancel_job(job: u64, state: tauri::State<'_, AppState>) {
     state.engine.cancel(JobId(job));
@@ -508,6 +517,34 @@ fn list_buffers(state: tauri::State<'_, AppState>) -> Vec<BufferInfo> {
     let available: Vec<bool> = ids.iter().map(|&id| playback_available(&state, id)).collect();
     let store = state.engine.buffers();
     ids.iter().zip(available).filter_map(|(&id, a)| store.get(id).map(|b| info(b, a))).collect()
+}
+
+/// Saves a buffer (M1′ A, decided 2026-12-09): to `path` (Save As) or its own path (Save), as
+/// WAV at `bits` (16, 24, or 32 = float; default: the file's own) with optional dither. Staged
+/// and renamed over the target; markers go in as cue chunks, head/tail marks in the sidecar.
+#[tauri::command]
+fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither: bool, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    use shinui_core::model::io::{save_wav_with, BitDepth};
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
+    let target = match path {
+        Some(p) => PathBuf::from(p),
+        None => doc.path.clone().ok_or("this file has no path yet; use Save As")?,
+    };
+    let depth = BitDepth::from_bits(bits.unwrap_or(doc.bits_per_sample));
+    save_wav_with(doc, &target, depth, dither && depth.supports_dither()).map_err(|e| format!("{e}"))?;
+    shinui_core::model::headstails::save(&target, &doc.head_tail_marks, doc.sample_rate);
+    let view = buf.view_mut();
+    view.path = Some(target);
+    view.dirty = false;
+    view.bits_per_sample = match depth {
+        BitDepth::Int16 => 16,
+        BitDepth::Int24 => 24,
+        BitDepth::Float32 => 32,
+    };
+    Ok(info(buf, available))
 }
 
 #[tauri::command]
@@ -773,7 +810,9 @@ pub fn run() {
             patch::write_patch_file,
             patch::node_form,
             patch::list_tui_chains,
-            patch::import_tui_chain
+            patch::import_tui_chain,
+            open_devtools,
+            save_buffer
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

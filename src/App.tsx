@@ -3,8 +3,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { ask, message, open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Pause, Play, Redo2, Square, Undo2 } from "lucide-solid";
+import { message, open, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { FolderOpen, Pause, Play, Redo2, Save, Square, Undo2 } from "lucide-solid";
 import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
@@ -233,13 +233,10 @@ export default function App() {
     const info = buffers().find((b) => b.buffer === id);
     if (!info) return;
     if (info.dirty) {
-      const ok = await ask(`${info.name} has unsaved changes.`, {
-        title: `Close ${info.name}?`,
-        kind: "warning",
-        okLabel: "Close anyway",
-        cancelLabel: "Cancel",
-      });
-      if (!ok) return;
+      const r = await message(`Save changes to “${info.name}”?`, { kind: "warning", buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
+      if (r === "Yes" || r === "Save") {
+        if (!(await saveFile(id))) return;
+      } else if (!(r === "No" || r === "Don't save")) return;
     }
     if (id === active()) await stop();
     const list = buffers();
@@ -837,16 +834,66 @@ export default function App() {
     void switchTo(list[(i + dir + list.length) % list.length].buffer);
   }
 
+  // ---- saving (M1′ A, decided 2026-12-09) ---------------------------------------------------------
+
+  /** Dither as last chosen per file (plain Save reuses it). */
+  const ditherFor = new Map<BufferId, boolean>();
+  const [saveAsPanel, setSaveAsPanel] = createSignal<{ name: string; bits: number; dither: boolean; done: (r: { bits: number; dither: boolean } | null) => void } | null>(null);
+  const isWav = (p: string | null) => !!p && /\.wav$/i.test(p);
+  const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, "");
+
+  /** Save As: the system dialog, then the Format / Dither panel. False if cancelled or failed. */
+  async function saveFileAs(id: BufferId): Promise<boolean> {
+    const info = buffers().find((b) => b.buffer === id);
+    if (!info) return false;
+    const stem = info.name.replace(/\.[^.]+$/, "");
+    const folder = info.path ? folderOf(info.path) : (lastSaveFolder ?? "");
+    const chosen = await saveDialog({ defaultPath: folder ? `${folder}/${stem}.wav` : `${stem}.wav`, filters: [{ name: "WAV", extensions: ["wav"] }] });
+    if (!chosen) return false;
+    const target = /\.wav$/i.test(chosen) ? chosen : `${chosen}.wav`;
+    const fmt = await new Promise<{ bits: number; dither: boolean } | null>((done) =>
+      setSaveAsPanel({ name: target.split(/[\\/]/).pop()!, bits: info.bitsPerSample === 16 || info.bitsPerSample === 24 ? info.bitsPerSample : 32, dither: ditherFor.get(id) ?? false, done }),
+    );
+    setSaveAsPanel(null);
+    if (!fmt) return false;
+    return writeFile(id, target, fmt.bits, fmt.dither);
+  }
+  let lastSaveFolder: string | null = null;
+  async function writeFile(id: BufferId, path: string | null, bits: number | null, dither: boolean): Promise<boolean> {
+    const info = buffers().find((b) => b.buffer === id);
+    try {
+      updateInfo(await api.saveBuffer(id, path, bits, dither));
+      ditherFor.set(id, dither);
+      if (path) lastSaveFolder = folderOf(path);
+      return true;
+    } catch (e) {
+      await message(`${info?.name ?? ""}: ${e}`, { title: "Can't save file", kind: "error" });
+      return false;
+    }
+  }
+  /** Save: in place, keeping the file's format; a file with no WAV path goes through Save As. */
+  async function saveFile(id: BufferId): Promise<boolean> {
+    const info = buffers().find((b) => b.buffer === id);
+    if (!info) return false;
+    if (!isWav(info.path)) return saveFileAs(id);
+    return writeFile(id, null, null, ditherFor.get(id) ?? false);
+  }
+  async function saveAll() {
+    for (const b of buffers().filter((x) => x.dirty)) await saveFile(b.buffer);
+  }
+
   async function requestQuit() {
     const dirty = buffers().filter((b) => b.dirty).length;
     if (dirty > 0) {
-      const ok = await ask(dirty === 1 ? "1 file has unsaved changes." : `${dirty} files have unsaved changes.`, {
-        title: "Quit shinui?",
+      const r = await message(dirty === 1 ? "1 file has unsaved changes." : `${dirty} files have unsaved changes.`, {
         kind: "warning",
-        okLabel: "Quit anyway",
-        cancelLabel: "Cancel",
+        buttons: { yes: "Save all", no: "Don't save", cancel: "Cancel" },
       });
-      if (!ok) return;
+      if (r === "Yes" || r === "Save all") {
+        await saveAll();
+        // A Save As cancelled on the way leaves that file unsaved: stay open rather than lose it.
+        if (buffers().some((b) => b.dirty)) return;
+      } else if (!(r === "No" || r === "Don't save")) return;
     }
     // The node window goes with the editor: it can't work without it.
     await (await WebviewWindow.getByLabel("nodes"))?.destroy();
@@ -860,6 +907,9 @@ export default function App() {
 
   const commands: Record<string, Command> = {
     open: { label: "Open…", keys: ["Ctrl+O"], run: () => void openDialog() },
+    save: { label: "Save", keys: ["Ctrl+S"], run: () => { const id = active(); if (id !== null) void saveFile(id); }, enabled: hasFile },
+    saveAs: { label: "Save As…", keys: ["Ctrl+Shift+S"], run: () => { const id = active(); if (id !== null) void saveFileAs(id); }, enabled: hasFile },
+    saveAll: { label: "Save All", keys: ["Ctrl+Alt+S"], run: () => void saveAll(), enabled: () => buffers().some((b) => b.dirty) },
     close: { label: "Close", keys: ["Ctrl+W"], run: () => { const id = active(); if (id !== null) void closeBuffer(id); }, enabled: hasFile },
     quit: { label: "Quit", keys: ["Ctrl+Q"], run: () => void requestQuit() },
     undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => void stepHistory(false), enabled: () => !!file()?.canUndo },
@@ -885,7 +935,7 @@ export default function App() {
 
   // Menus as in the mockup (2026-12-07). Items appear only once they work; Process comes with M2.
   const menus: MenuDef[] = [
-    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "close" }, { command: "quit" }] },
+    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "close" }, { command: "quit" }] },
     { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "selectAll" }, { command: "selectNone" }] },
     { label: "View", mnemonic: "v", items: [{ command: "zoomIn" }, { command: "zoomOut" }, { command: "zoomSel" }, { command: "fit" }, { separator: true }, { command: "sidebar" }] },
     { label: "Play", mnemonic: "p", items: [{ command: "playStop" }, { command: "pause" }, { separator: true }, { command: "goStart" }, { command: "goEnd" }] },
@@ -960,9 +1010,60 @@ export default function App() {
   return (
     <div class="app">
       <MenuBar menus={menus} commands={commands} />
+      <Show when={saveAsPanel()}>
+        {(p) => {
+          const [bits, setBits] = createSignal(p().bits);
+          const [dither, setDither] = createSignal(p().dither);
+          const ok = () => p().done({ bits: bits(), dither: bits() !== 32 && dither() });
+          return (
+            <div
+              class="modal-veil"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") ok();
+                if (e.key === "Escape") p().done(null);
+                e.stopPropagation();
+              }}
+            >
+              <div class="modal-card" role="dialog" aria-label="Save As">
+                <h2>Save As</h2>
+                <div class="modal-file">{p().name}</div>
+                <div class="prm">
+                  <div class="prm-label">
+                    <span>Format</span>
+                  </div>
+                  <div class="seg" role="radiogroup" aria-label="Format">
+                    <For each={[16, 24, 32]}>
+                      {(b) => (
+                        <button role="radio" aria-checked={bits() === b} classList={{ on: bits() === b }} onClick={() => setBits(b)}>
+                          {b === 32 ? "32-bit float" : `${b}-bit`}
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </div>
+                <label class="prm-check" classList={{ disabled: bits() === 32 }}>
+                  <input type="checkbox" checked={bits() !== 32 && dither()} disabled={bits() === 32} onChange={(e) => setDither(e.currentTarget.checked)} />
+                  Dither
+                </label>
+                <div class="modal-buttons">
+                  <button class="btn" onClick={() => p().done(null)}>
+                    Cancel
+                  </button>
+                  <button class="btn primary-small" ref={(el) => setTimeout(() => el.focus())} onClick={ok}>
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }}
+      </Show>
       <header class="toolbar">
         <button title="Open (Ctrl+O)" onClick={() => void openDialog()}>
           <FolderOpen size={16} /> <span>Open</span>
+        </button>
+        <button title="Save (Ctrl+S)" disabled={!file()} onClick={() => { const id = active(); if (id !== null) void saveFile(id); }}>
+          <Save size={16} /> <span>Save</span>
         </button>
         <div class="sep" />
         <button title="Undo (Ctrl+Z)" disabled={!file()?.canUndo} onClick={() => void stepHistory(false)}>

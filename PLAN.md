@@ -207,6 +207,9 @@ to-two-day test, before the UI-heavy milestones:
       Done, which read as "the arcs don't register".) Render also plays the preview once it is
       ready (at once if nothing changed). Built and confirmed by the user 2026-12-08.
 
+- Decided 2026-12-09 (user): no browser right-click menu anywhere (text fields keep theirs);
+  shinui menus come per place, each asked first; dev builds open the inspector with Ctrl+Shift+I.
+
 ### M1′. Editor parity: every tui-wave feature, in a modern GUI (user, 2026-12-08)
 "It has to have ALL tui-wave features but in a modern, ergonomic GUI approach." The core already
 holds tui-wave's tested code for almost all of these (`shinui-core::commands`, `model::*`); the
@@ -216,7 +219,16 @@ and nothing below is dropped without asking. Inventory taken 2026-12-08 (tui-wav
 actions); already in shinui: open, file switching and close, waveform view with zoom/scroll,
 selection, select all/none, Play/Pause/Stop with playhead and follow-scroll, undo/redo,
 every CDP/Praat/Airwindows process with preview, A/B and Apply.
-- [ ] A. Save (§13): Save, Save As (16/24-bit int or 32-bit float, dither), Save All;
+- [x] A. Save (§13) — built and checked on Xvfb 2026-12-09 (Save As 24-bit header verified, close
+      prompt → Save in place keeps 24-bit). Decided 2026-12-09 (user): Save As = system file dialog first, then a small
+      "Save As" panel (the file name, "Format" 16-bit / 24-bit / 32-bit float, "Dither" greyed at
+      32-bit float, Cancel / Save); plain Save keeps the file's own format (dither as last chosen
+      for it); Save All = Ctrl+Alt+S; File menu Save (Ctrl+S), Save As… (Ctrl+Shift+S), Save All,
+      and a toolbar "Save" next to Open; close/quit prompts "Save changes to “<file>”?" Save /
+      Don't save / Cancel and "<n> files have unsaved changes." Save all / Don't save / Cancel;
+      Save All asks Save As for never-saved results and FLAC/AIFF sources (same name with .wav),
+      Cancel skips one and leaves it marked; errors "Can't save file", "<file>: <reason>".
+      tui-wave's spec: Save, Save As (16/24-bit int or 32-bit float, dither), Save All;
       staged writes; FLAC/AIFF sources redirect to Save As; dirty state; close/quit prompts
 - [ ] B. Export (§11, §13): FLAC and MP3 (1-2 channels, CBR, rate checks), Export Regions
       (subfolder, base name, depth, dither, optional limit length / normalize / fade in / fade
