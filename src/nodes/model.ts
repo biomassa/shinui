@@ -8,7 +8,9 @@ export type Source = { type: "selection"; buffer: number } | { type: "whole"; bu
 export type Dest = { type: "new_buffer" } | { type: "replace_selection"; buffer: number } | { type: "file"; path: string };
 
 export type Kind =
-  | { type: "input"; source: Source }
+  /** `follow`: the source is the file focused in the editor ("Active file", decided 2026-12-09);
+   * `source` then holds that file, kept in step by the window. */
+  | { type: "input"; source: Source; follow?: boolean }
   | { type: "output"; dest: Dest }
   | {
       type: "process";
@@ -221,7 +223,13 @@ export function toWire(p: Patch): Patch {
     },
     nodes: p.nodes.filter((n) => n.kind.type !== "envelope" && n.kind.type !== "picture").map((n0) => {
       // The preset name stays out of the engine (and so out of the render key).
-      const n = n0.kind.type === "process" && "preset" in n0.kind ? { ...n0, kind: (({ preset: _p, ...k }) => k)(n0.kind) } : n0;
+      // Window-only fields stay out of the engine (and so out of the render key).
+      const n =
+        n0.kind.type === "process" && "preset" in n0.kind
+          ? { ...n0, kind: (({ preset: _p, ...k }) => k)(n0.kind) }
+          : n0.kind.type === "input" && "follow" in n0.kind
+            ? { ...n0, kind: (({ follow: _f, ...k }) => k)(n0.kind) }
+            : n0;
       if (n.kind.type === "output" && n.kind.dest.type === "replace_selection")
         return { ...n, kind: { type: "output", dest: { type: "replace_selection", buffer: inputOf(n.id) ?? 0 } } };
       // A Mixer's always-free inlet is the window's, not the engine's: the engine gets the inlets up
@@ -240,7 +248,7 @@ export function toWire(p: Patch): Patch {
 export function starter(buffer: number | null): Patch {
   return {
     nodes: [
-      { id: 1, kind: { type: "input", source: buffer === null ? { type: "unassigned" } : { type: "selection", buffer } }, bypass: false, pos: [60, 120] },
+      { id: 1, kind: { type: "input", source: buffer === null ? { type: "unassigned" } : { type: "selection", buffer }, follow: true }, bypass: false, pos: [60, 120] },
       { id: 2, kind: { type: "output", dest: { type: "new_buffer" } }, bypass: false, pos: [520, 120] },
     ],
     edges: [{ from: 1, to: 2, inlet: 0 }],

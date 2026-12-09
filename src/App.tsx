@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { listen } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { message, open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Pause, Play, Redo2, Save, Square, Undo2 } from "lucide-solid";
@@ -228,6 +228,8 @@ export default function App() {
     setActive(id);
     // The node window's patch presets point their Inputs at this file (decided 2026-12-09).
     localStorage.setItem("shinui.activeBuffer", String(id));
+    // The node window follows the focused file (decided 2026-12-09).
+    void emitTo("nodes", "active-buffer", id).catch(() => undefined);
     const info = file();
     if (!info) return;
     const v = views.get(id);

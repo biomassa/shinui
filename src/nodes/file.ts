@@ -10,7 +10,7 @@ const FORMAT = "shinui-patch";
 const VERSION = 1;
 
 type FileSource = { type: "selection" | "whole"; path: string } | { type: "unassigned" };
-type FileKind = Exclude<Kind, { type: "input" }> | { type: "input"; source: FileSource };
+type FileKind = Exclude<Kind, { type: "input" }> | { type: "input"; source: FileSource; follow?: boolean };
 
 interface PatchFile {
   format: string;
@@ -36,6 +36,8 @@ export function toFile(patch: Patch, view: { x: number; y: number; zoom: number 
     if (n.kind.type !== "input") return { ...n, kind: n.kind as FileKind };
     inputNo++;
     const src = n.kind.source;
+    // "Active file": no file of its own; only Selection / Whole file is kept.
+    if (n.kind.follow) return { ...n, kind: { type: "input" as const, follow: true, source: { type: src.type === "whole" ? ("whole" as const) : ("selection" as const), path: "" } } };
     if (src.type === "unassigned") return { ...n, kind: { type: "input" as const, source: { type: "unassigned" as const } } };
     const path = buffers.find((b) => b.buffer === src.buffer)?.path ?? null;
     if (!path) {
@@ -62,15 +64,19 @@ export function parseFile(text: string): ParseResult {
   }
   if (!f || f.format !== FORMAT || !Array.isArray(f.nodes) || !Array.isArray(f.edges)) return { ok: false, reason: "notPatch" };
   if (typeof f.version !== "number" || f.version > VERSION) return { ok: false, reason: "newer" };
-  const paths = [...new Set(f.nodes.flatMap((n) => (n.kind.type === "input" && n.kind.source.type !== "unassigned" ? [n.kind.source.path] : [])))];
+  const paths = [...new Set(f.nodes.flatMap((n) => (n.kind.type === "input" && !n.kind.follow && n.kind.source.type !== "unassigned" ? [n.kind.source.path] : [])))];
   return { ok: true, nodes: f.nodes, edges: f.edges, envelopes: f.envelopes ?? { envelopes: [] }, view: f.view, paths };
 }
 
 /** The patch with each Input pointed at the open buffer holding its file (unassigned if none). */
-export function resolveInputs(nodes: PatchFile["nodes"], edges: PEdge[], envelopes: Patch["envelopes"], buffers: BufferInfo[]): Patch {
+export function resolveInputs(nodes: PatchFile["nodes"], edges: PEdge[], envelopes: Patch["envelopes"], buffers: BufferInfo[], active: number | null = null): Patch {
   const out: PNode[] = nodes.map((n) => {
     if (n.kind.type !== "input") return n as PNode;
     const src = n.kind.source;
+    if (n.kind.follow) {
+      const t = src.type === "whole" ? "whole" : "selection";
+      return { ...n, kind: { type: "input", follow: true, source: active === null ? { type: "unassigned" } : { type: t, buffer: active } } };
+    }
     if (src.type === "unassigned") return { ...n, kind: { type: "input", source: { type: "unassigned" } } };
     const b = buffers.find((x) => x.path === src.path);
     return { ...n, kind: { type: "input", source: b ? { type: src.type, buffer: b.buffer } : { type: "unassigned" } } };

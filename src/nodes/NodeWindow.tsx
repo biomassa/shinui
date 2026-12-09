@@ -99,7 +99,14 @@ export default function NodeWindow() {
   const name = () => (path() ? baseName(path()!) : (chainName() ?? UNTITLED));
   const label = () => `Patch: ${name()}`;
   /** Unsaved changes; a never-saved patch with nodes counts as changed. */
-  const dirty = () => (saved() === null ? patch.nodes.length > 0 : JSON.stringify(patch) !== saved());
+  /** The patch as compared for unsaved changes: an "Active file" Input's file follows the editor
+   * and isn't a change of the patch (2026-12-09). */
+  const comparable = (p: Patch) =>
+    JSON.stringify({
+      ...p,
+      nodes: p.nodes.map((n) => (n.kind.type === "input" && n.kind.follow ? { ...n, kind: { ...n.kind, source: { type: n.kind.source.type === "whole" ? "whole" : "selection" } } } : n)),
+    });
+  const dirty = () => (saved() === null ? patch.nodes.length > 0 : comparable(patch) !== saved());
   const [selected, setSelected] = createSignal<Set<number>>(new Set());
   const [selectedEdge, setSelectedEdge] = createSignal<number | null>(null);
   const [check, setCheck] = createSignal<Check>({ nodes: [], problems: [], warnings: [] });
@@ -245,6 +252,41 @@ export default function NodeWindow() {
   async function refreshBuffers() {
     setBuffers(await api.listBuffers());
   }
+  /** The file focused in the editor (decided 2026-12-09): told by the editor on every switch. */
+  const [editorActive, setEditorActive] = createSignal<number | null>(((v) => (v === null ? null : Number(v)))(localStorage.getItem("shinui.activeBuffer")));
+  {
+    let un: (() => void) | undefined;
+    void listen<number>("active-buffer", (e) => setEditorActive(e.payload)).then((u) => (un = u));
+    onCleanup(() => un?.());
+  }
+  /** The focused file, if it's open (else none). */
+  const focused = () => {
+    const a = editorActive();
+    return buffers().some((b) => b.buffer === a) ? a : null;
+  };
+  // "Active file" Inputs follow it. Inputs from before "Active file" existed (no `follow` at all)
+  // become "Active file" once (decided 2026-12-09); a specific file picked later is kept.
+  // Derived, so no undo step of its own.
+  createEffect(() => {
+    const a = focused();
+    const follows = (k: Kind) => k.type === "input" && k.follow !== false;
+    const stale = patch.nodes.filter(
+      (n) =>
+        n.kind.type === "input" &&
+        follows(n.kind) &&
+        (n.kind.follow === undefined || (a === null ? n.kind.source.type !== "unassigned" : n.kind.source.type === "unassigned" || n.kind.source.buffer !== a)),
+    );
+    if (!stale.length) return;
+    setPatch(
+      produce((p) => {
+        for (const n of p.nodes)
+          if (n.kind.type === "input" && stale.some((x) => x.id === n.id)) {
+            n.kind.follow = true;
+            n.kind.source = a === null ? { type: "unassigned" } : { type: n.kind.source.type === "whole" ? "whole" : "selection", buffer: a };
+          }
+      }),
+    );
+  });
 
   // The node pressed last is drawn on top. Kept apart from the patch: stacking is a view matter.
   const [stack, setStack] = createSignal<number[]>([]);
@@ -533,7 +575,7 @@ export default function NodeWindow() {
       const buf = firstInput?.kind.type === "input" && firstInput.kind.source.type !== "unassigned" ? firstInput.kind.source.buffer : startBuffer;
       kind =
         item.utility === "input"
-          ? { type: "input", source: buf === null ? { type: "unassigned" } : { type: "selection", buffer: buf } }
+          ? { type: "input", source: focused() === null ? (buf === null ? { type: "unassigned" } : { type: "selection", buffer: buf }) : { type: "selection", buffer: focused()! }, follow: true }
           : item.utility === "output"
             ? { type: "output", dest: { type: "new_buffer" } }
             : item.utility === "analyse"
@@ -1377,7 +1419,7 @@ export default function NodeWindow() {
     }
     batch(() => {
       setPath(p);
-      setSaved(JSON.stringify(patch));
+      setSaved(comparable(unwrap(patch)));
     });
     rememberFolder(p);
     for (const n of unsaved) await dialog(`Input ${n} uses a result that isn't saved as a file; it's saved without a source.`, { title: "Input without a file", kind: "warning" });
@@ -1407,7 +1449,7 @@ export default function NodeWindow() {
       setPath(file);
       setChainName(null);
       // A fresh starter counts as unchanged until it's edited; an opened file as saved.
-      setSaved(JSON.stringify(p));
+      setSaved(comparable(p));
       setSelected(new Set<number>());
       setSelectedEdge(null);
       if (v) setView(v);
@@ -1452,7 +1494,7 @@ export default function NodeWindow() {
       }
       await refreshBuffers();
     }
-    replacePatch(resolveInputs(parsed.nodes, parsed.edges, parsed.envelopes, buffers()), chosen, parsed.view);
+    replacePatch(resolveInputs(parsed.nodes, parsed.edges, parsed.envelopes, buffers(), focused()), chosen, parsed.view);
   }
 
   // ---- tui-wave chains (slice 4) ------------------------------------------------------------------
@@ -1489,7 +1531,7 @@ export default function NodeWindow() {
     const open = buffers();
     const buf = open.find((b) => b.buffer === startBuffer)?.buffer ?? open[0]?.buffer ?? null;
     const main = p.nodes.find((n) => n.id === 1 && n.kind.type === "input");
-    if (main && buf !== null) main.kind = { type: "input", source: { type: "selection", buffer: buf } };
+    if (main) main.kind = { type: "input", source: buf === null ? { type: "unassigned" } : { type: "selection", buffer: buf }, follow: true };
     // Each shared bank curve becomes an Envelope module cabled into every setting using it.
     let next = nextId(p);
     const modules = new Map<string, number>();
@@ -1527,7 +1569,7 @@ export default function NodeWindow() {
   /** The editor's active file, else the first open one. */
   function activeBuffer(): number | null {
     const open = buffers();
-    const a = Number(localStorage.getItem("shinui.activeBuffer"));
+    const a = editorActive() ?? Number(localStorage.getItem("shinui.activeBuffer"));
     return open.find((b) => b.buffer === a)?.buffer ?? open.find((b) => b.buffer === startBuffer)?.buffer ?? open[0]?.buffer ?? null;
   }
   /** A preset as a patch, its Inputs on the active file (keeping Selection / Whole file). */
@@ -1558,7 +1600,7 @@ export default function NodeWindow() {
     for (const n of p.nodes) {
       if (n.kind.type !== "input") continue;
       const t = n.kind.source.type === "whole" ? "whole" : "selection";
-      n.kind = { type: "input", source: buf === null ? { type: "unassigned" } : { type: t, buffer: buf } };
+      n.kind = { type: "input", source: buf === null ? { type: "unassigned" } : { type: t, buffer: buf }, follow: true };
     }
     return [title, p];
   }
@@ -2358,12 +2400,24 @@ export default function NodeWindow() {
             <span>Source</span>
             <ChoiceField
               label="Source"
-              options={[...(input().source.type === "unassigned" ? [{ value: "", label: "—" }] : []), ...buffers().map((b) => ({ value: String(b.buffer), label: b.name }))]}
-              value={input().source.type === "unassigned" ? "" : String((input().source as { buffer: number }).buffer)}
+              options={[
+                { value: "active", label: "Active file" },
+                ...(input().source.type === "unassigned" && !input().follow ? [{ value: "", label: "—" }] : []),
+                ...buffers().map((b) => ({ value: String(b.buffer), label: b.name })),
+              ]}
+              value={input().follow ? "active" : input().source.type === "unassigned" ? "" : String((input().source as { buffer: number }).buffer)}
               onChange={(x) => {
-                const b = Number(x);
                 setKind(id, (kk) => {
-                  if (kk.type === "input") kk.source = { type: kk.source.type === "whole" ? "whole" : "selection", buffer: b };
+                  if (kk.type !== "input") return;
+                  const t = kk.source.type === "whole" ? "whole" : "selection";
+                  if (x === "active") {
+                    kk.follow = true;
+                    const a = focused();
+                    kk.source = a === null ? { type: "unassigned" } : { type: t, buffer: a };
+                  } else {
+                    kk.follow = false;
+                    kk.source = { type: t, buffer: Number(x) };
+                  }
                 });
               }}
             />
@@ -2457,6 +2511,7 @@ export default function NodeWindow() {
         </span>
         <span class="nw-sub">
           · {patch.nodes.length} nodes · {needsRender()} need render
+          {focused() !== null ? ` · Active: ${buffers().find((b) => b.buffer === focused())?.name ?? ""}` : ""}
         </span>
         <Show when={note()}>
           <span class="nw-note" classList={{ failed: !!note()?.startsWith("Render failed") }}>{note()}</span>

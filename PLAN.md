@@ -233,6 +233,11 @@ to-two-day test, before the UI-heavy milestones:
       starts 320×240, resizable by its corner, shows the source's latest picture ("No picture
       yet." before), click opens the large viewer; doesn't render by itself; one outlet can feed
       several Picture nodes. Window-only like Envelope modules (not sent to the engine).
+- [x] Following the editor (decided 2026-12-09): Input nodes have a source "Active file" (first
+      in the list) that follows the file focused in the editor; Inputs on a specific file stay
+      on it; new Inputs (and the starter's, and preset Inputs) start on "Active file"; Inputs
+      from before (no setting) become "Active file" once. The top bar shows "· Active: <file>"
+      after the patch name. Following doesn't count as an unsaved change.
 - [x] Bypass on process nodes: a text toggle left of the headphones reading "On" (lit) or
       "Off" when bypassed (user: the glyph was too small), key B on the selected nodes, Edit ▸
       Bypass.
