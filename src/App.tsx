@@ -4,7 +4,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { message, open, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Pause, Play, Redo2, Save, Square, Undo2 } from "lucide-solid";
+import { FolderOpen, Pause, Play, Redo2, Repeat, Save, Square, Undo2 } from "lucide-solid";
 import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
@@ -157,6 +157,23 @@ export default function App() {
   const [viewStart, setViewStart] = createSignal(0); // frames, fractional
   const [fpp, setFpp] = createSignal(1); // frames per CSS pixel
   const [cursor, setCursor] = createSignal(0);
+  // ---- view and playback options (M1′ G + H, decided 2026-12-09); toggles are remembered ----
+  function remembered(key: string, initial: boolean) {
+    const stored = localStorage.getItem(`shinui.${key}`);
+    const [get, set] = createSignal(stored === null ? initial : stored === "1");
+    return [get, (v: boolean) => { localStorage.setItem(`shinui.${key}`, v ? "1" : "0"); set(v); }] as const;
+  }
+  const [showRuler, setShowRuler] = remembered("timeRuler", true);
+  const [gradient, setGradient] = remembered("gradient", true);
+  const [snap, setSnap] = remembered("snapZero", false);
+  const [loop, setLoop] = remembered("loop", false);
+  const [cursorFollows, setCursorFollows] = remembered("cursorFollows", false);
+  const [viewFollows, setViewFollows] = remembered("viewFollows", true);
+  /** Amplitude zoom (1 = full scale fills the lane); "Fit amplitude to peak" overrides it. */
+  const [vZoom, setVZoom] = createSignal(1);
+  const [fitAmp, setFitAmp] = createSignal(false);
+  /** Where a key-extended selection's moving edge is (the other edge stays put). */
+  let selHead: number | null = null;
   const [selection, setSelection] = createSignal<Sel | null>(null);
   const [playState, setPlayState] = createSignal<PlayState>("stopped");
   const [playhead, setPlayhead] = createSignal<number | null>(null);
@@ -315,7 +332,11 @@ export default function App() {
     const from = sel ? sel.start : cursor();
     runEnd = sel ? sel.end : null;
     if (from >= f.frames) return;
-    await api.play(f.buffer, from, runEnd);
+    // Loop: the selection, or the whole file without one (decided 2026-12-09).
+    if (loop()) {
+      runEnd = null;
+      await api.play(f.buffer, from, null, sel ? [sel.start, sel.end] : [0, f.frames]);
+    } else await api.play(f.buffer, from, runEnd);
     startedAt = performance.now();
     setPlayhead(from);
     setFollow(true);
@@ -327,6 +348,8 @@ export default function App() {
     if (playState() === "stopped") return;
     const f = file();
     if (f) await api.halt(f.buffer);
+    const at = playhead();
+    if (cursorFollows() && at !== null) setCursor(at);
     setPlayState("stopped");
     setPlayhead(null);
   }
@@ -357,13 +380,15 @@ export default function App() {
       // The engine flips `playing` only once its thread picks up the command, so a "not
       // playing" right after a start is the command still in flight, not the end of the run.
       if (!t.playing && performance.now() - startedAt > 300) {
+        // Cursor follows playback: it stays where playback ended.
+        if (cursorFollows()) setCursor(Math.min(f.frames, t.position));
         setPlayState("stopped");
         setPlayhead(null);
         return;
       }
       if (t.playing) {
         setPlayhead(t.position);
-        if (follow()) pageFollow(t.position);
+        if (viewFollows() && follow()) pageFollow(t.position);
       }
       requestAnimationFrame(tick);
     };
@@ -493,6 +518,34 @@ export default function App() {
     return out;
   });
 
+  /** The amplitude scale the waveform is drawn with: the fit to the file's peak, or the zoom. */
+  const ampScale = () => {
+    if (fitAmp()) {
+      const peak = Math.max(0, ...(file()?.peaks ?? [0]));
+      return peak > 1e-6 ? Math.min(1000, 0.98 / peak) : 1;
+    }
+    return vZoom();
+  };
+  /** tui-wave's heatmap: green at −30 dB and below, yellow at −6 dB, red at 0 dB, by level. */
+  const HEAT_LOW = [0xa6, 0xe3, 0xa1], HEAT_MID = [0xf9, 0xe2, 0xaf], HEAT_HIGH = [0xf3, 0x8b, 0xa8];
+  function heatColor(db: number): string {
+    const mix = (a: number[], b: number[], t: number) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
+    if (db >= -6) return mix(HEAT_MID, HEAT_HIGH, Math.min(1, (db + 6) / 6));
+    if (db <= -30) return mix(HEAT_LOW, HEAT_LOW, 0);
+    return mix(HEAT_LOW, HEAT_MID, (db + 30) / 24);
+  }
+  /** A vertical gradient for one lane: colour by the level each height stands for. */
+  function heatGradient(ctx: CanvasRenderingContext2D, mid: number, amp: number) {
+    const g = ctx.createLinearGradient(0, mid - amp, 0, mid + amp);
+    const STEPS = 48;
+    for (let k = 0; k <= STEPS; k++) {
+      const pos = k / STEPS; // 0 top (+1), 0.5 centre, 1 bottom (−1)
+      const a = Math.abs(1 - 2 * pos);
+      g.addColorStop(pos, heatColor(a > 0 ? 20 * Math.log10(a) : -120));
+    }
+    return g;
+  }
+
   let drawToken = 0;
   createEffect(async () => {
     const f = file();
@@ -502,6 +555,8 @@ export default function App() {
     const lanes = visibleLanes();
     const lh = laneH();
     const scroll = laneScroll();
+    const scale = ampScale();
+    const heat = gradient();
     const token = ++drawToken;
     if (!waveCanvas || w === 0 || h === 0) return;
 
@@ -539,8 +594,8 @@ export default function App() {
     for (const d of data) {
       const top = d.ch * lh - scroll;
       const mid = top + lh / 2;
-      const amp = lh / 2 - LANE_PAD;
-      drawDbGutter(ctx, top, lh);
+      const amp = (lh / 2 - LANE_PAD) * scale;
+      drawDbGutter(ctx, top, lh, scale, d.ch === 0, d.ch === f.channels - 1);
       // zero line
       ctx.fillStyle = ROLE.zeroLine;
       ctx.fillRect(GUTTER, Math.round(mid), ww, 1 / r);
@@ -548,8 +603,9 @@ export default function App() {
       ctx.beginPath();
       ctx.rect(GUTTER, top, ww, lh);
       ctx.clip();
+      const paint = heat ? heatGradient(ctx, mid, amp) : ROLE.waveform;
       if (d.kind === "peaks") {
-        ctx.fillStyle = ROLE.waveform;
+        ctx.fillStyle = paint;
         const cols = d.values.length / 2;
         for (let i = 0; i < cols; i++) {
           const mn = d.values[2 * i], mx = d.values[2 * i + 1];
@@ -560,7 +616,7 @@ export default function App() {
       } else {
         const first = Math.floor(start);
         const pxPerSample = 1 / perPx;
-        ctx.strokeStyle = ROLE.waveform;
+        ctx.strokeStyle = paint;
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let i = 0; i < d.values.length; i++) {
@@ -570,7 +626,7 @@ export default function App() {
         }
         ctx.stroke();
         if (pxPerSample >= 6) {
-          ctx.fillStyle = ROLE.waveform;
+          ctx.fillStyle = paint;
           for (let i = 0; i < d.values.length; i++) {
             const x = GUTTER + (first + i - start) * pxPerSample;
             const y = mid - d.values[i] * amp;
@@ -587,9 +643,11 @@ export default function App() {
     }
   });
 
-  function drawDbGutter(ctx: CanvasRenderingContext2D, top: number, lh: number) {
+  /** `first` / `last`: the lane's 0 dB mark is drawn only at the very top and bottom, not where
+   * two channels meet (user, 2026-12-09). */
+  function drawDbGutter(ctx: CanvasRenderingContext2D, top: number, lh: number, scale = 1, first = true, last = true) {
     const mid = top + lh / 2;
-    const amp = lh / 2 - LANE_PAD;
+    const amp = (lh / 2 - LANE_PAD) * scale;
     ctx.font = "10px Inter, \"Noto Sans\", sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -598,15 +656,18 @@ export default function App() {
       const a = Math.pow(10, db / 20);
       const yUp = mid - a * amp;
       const yDown = mid + a * amp;
+      if (yUp < top + 1) continue; // zoomed in: this level is above the lane (the scale stays absolute)
       if (yUp - lastUp < 11 && lastUp !== -Infinity) continue; // too close to the previous mark
       if (mid - yUp < 11) break; // would collide with the centre
       lastUp = yUp;
+      const showUp = db !== 0 || first;
+      const showDown = db !== 0 || last;
       ctx.fillStyle = ROLE.dbScale;
-      ctx.fillText(label, GUTTER - 8, yUp);
-      ctx.fillText(label, GUTTER - 8, yDown);
+      if (showUp) ctx.fillText(label, GUTTER - 8, yUp);
+      if (showDown) ctx.fillText(label, GUTTER - 8, yDown);
       ctx.fillStyle = C.surface1;
-      ctx.fillRect(GUTTER - 5, yUp, 4, 1);
-      ctx.fillRect(GUTTER - 5, yDown, 4, 1);
+      if (showUp) ctx.fillRect(GUTTER - 5, yUp, 4, 1);
+      if (showDown) ctx.fillRect(GUTTER - 5, yDown, 4, 1);
     }
   }
 
@@ -769,6 +830,11 @@ export default function App() {
     const x = e.clientX - rect.left;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area().h : 1;
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.altKey) {
+      // Amplitude zoom (decided 2026-12-09).
+      ampZoom(Math.pow(1.0015, -(dy || dx)));
+      return;
+    }
     if (e.ctrlKey || x < GUTTER) {
       setLaneScroll((s) => Math.max(0, Math.min(maxScroll(), s + dy)));
     } else if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
@@ -812,7 +878,8 @@ export default function App() {
       if (!dragging) {
         setCursor(pressed);
         setSelection(null);
-      }
+      } else void snapSelection();
+      selHead = null;
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -849,6 +916,58 @@ export default function App() {
     setCursor(frame);
     const visible = waveW() * fpp();
     if (frame < viewStart() || frame > viewStart() + visible) clampView(frame - visible / 2, fpp());
+  }
+
+  // ---- moving and extending by keys (decided 2026-12-09) ----------------------------------------
+  const clampFrame = (x: number) => Math.max(0, Math.min(file()?.frames ?? 0, Math.round(x)));
+  /** Scrolls just enough to show `frame`. */
+  function reveal(frame: number) {
+    const visible = waveW() * fpp();
+    if (frame < viewStart()) clampView(frame, fpp());
+    else if (frame > viewStart() + visible) clampView(frame - visible, fpp());
+  }
+  /** One screen column, one sample, or one screen. */
+  const step = (kind: "col" | "sample" | "page") => (kind === "col" ? Math.max(1, fpp()) : kind === "sample" ? 1 : waveW() * fpp());
+  function moveCursor(to: number) {
+    if (!file()) return;
+    const f = clampFrame(to);
+    setSelection(null);
+    selHead = null;
+    setCursor(f);
+    reveal(f);
+  }
+  /** Moves the selection's moving edge to `to`; from the cursor when nothing is selected. */
+  function extendTo(to: number) {
+    if (!file()) return;
+    const sel = selection();
+    const anchor = sel ? (selHead === sel.start ? sel.end : sel.start) : cursor();
+    const head = clampFrame(to);
+    selHead = head;
+    applyRange(anchor, head);
+    reveal(head);
+    void snapSelection();
+  }
+  const headNow = () => {
+    const sel = selection();
+    return sel ? (selHead ?? sel.end) : cursor();
+  };
+  /** Zero-crossing snap: a new selection's edges move to the nearest zero crossings. */
+  async function snapSelection() {
+    const f = file();
+    const sel = selection();
+    if (!snap() || !f || !sel) return;
+    const [a, b] = await api.snapRange(f.buffer, sel.start, sel.end);
+    if (selection() !== sel) return; // changed meanwhile
+    if (selHead === sel.start) selHead = a;
+    else if (selHead === sel.end) selHead = b;
+    if (b > a) {
+      setSelection({ start: a, end: b });
+      setCursor(a);
+    }
+  }
+  function ampZoom(factor: number) {
+    setVZoom(Math.max(1, Math.min(1000, ampScale() * factor)));
+    setFitAmp(false);
   }
 
   function cycleFile(dir: 1 | -1) {
@@ -1070,8 +1189,31 @@ export default function App() {
     newFromRight: { label: "New File from Right Channel", run: () => void newFile(1), enabled: () => (file()?.channels ?? 0) >= 2 },
     selectAll: { label: "Select all", keys: ["Ctrl+A"], run: () => { const f = file(); if (f && f.frames > 0) { setSelection({ start: 0, end: f.frames }); setCursor(0); } }, enabled: hasFile },
     selectNone: { label: "Select none", keys: ["Esc"], run: () => setSelection(null), enabled: () => selection() !== null },
-    zoomIn: { label: "Zoom in", keys: ["Ctrl+="], run: () => zoomBy(0.5), enabled: hasFile },
-    zoomOut: { label: "Zoom out", keys: ["Ctrl+-"], run: () => zoomBy(2), enabled: hasFile },
+    zoomIn: { label: "Zoom in", keys: ["Ctrl+=", "Up"], run: () => zoomBy(0.5), enabled: hasFile },
+    zoomOut: { label: "Zoom out", keys: ["Ctrl+-", "Down"], run: () => zoomBy(2), enabled: hasFile },
+    ampIn: { label: "Amplitude zoom in", keys: ["Shift+Up"], run: () => ampZoom(1.5), enabled: hasFile },
+    ampOut: { label: "Amplitude zoom out", keys: ["Shift+Down"], run: () => ampZoom(1 / 1.5), enabled: hasFile },
+    fitAmp: { label: "Fit amplitude to peak", keys: ["A"], run: () => setFitAmp(!fitAmp()), checked: fitAmp, enabled: hasFile },
+    ruler: { label: "Time ruler", run: () => setShowRuler(!showRuler()), checked: showRuler },
+    gradient: { label: "Gradient", run: () => setGradient(!gradient()), checked: gradient },
+    snapZero: { label: "Snap to zero crossings", keys: ["Z"], run: () => setSnap(!snap()), checked: snap },
+    loop: { label: "Loop", keys: ["L"], run: () => setLoop(!loop()), checked: loop },
+    cursorFollows: { label: "Cursor follows playback", keys: ["I"], run: () => setCursorFollows(!cursorFollows()), checked: cursorFollows },
+    viewFollows: { label: "View follows playback", keys: ["F"], run: () => setViewFollows(!viewFollows()), checked: viewFollows },
+    curLeft: { label: "Cursor left", keys: ["Left"], run: () => moveCursor(cursor() - step("col")), enabled: hasFile },
+    curRight: { label: "Cursor right", keys: ["Right"], run: () => moveCursor(cursor() + step("col")), enabled: hasFile },
+    curLeftFine: { label: "Cursor left one sample", keys: ["Alt+Left"], run: () => moveCursor(cursor() - 1), enabled: hasFile },
+    curRightFine: { label: "Cursor right one sample", keys: ["Alt+Right"], run: () => moveCursor(cursor() + 1), enabled: hasFile },
+    pageBack: { label: "Page back", keys: ["PageUp"], run: () => { const v = step("page"); clampView(viewStart() - v, fpp()); moveCursor(cursor() - v); }, enabled: hasFile },
+    pageFwd: { label: "Page forward", keys: ["PageDown"], run: () => { const v = step("page"); clampView(viewStart() + v, fpp()); moveCursor(cursor() + v); }, enabled: hasFile },
+    extLeft: { label: "Extend selection left", keys: ["Shift+Left"], run: () => extendTo(headNow() - step("col")), enabled: hasFile },
+    extRight: { label: "Extend selection right", keys: ["Shift+Right"], run: () => extendTo(headNow() + step("col")), enabled: hasFile },
+    extLeftFine: { label: "Extend selection left one sample", keys: ["Shift+Alt+Left"], run: () => extendTo(headNow() - 1), enabled: hasFile },
+    extRightFine: { label: "Extend selection right one sample", keys: ["Shift+Alt+Right"], run: () => extendTo(headNow() + 1), enabled: hasFile },
+    extStart: { label: "Extend selection to start", keys: ["Shift+Home"], run: () => extendTo(0), enabled: hasFile },
+    extEnd: { label: "Extend selection to end", keys: ["Shift+End"], run: () => extendTo(file()?.frames ?? 0), enabled: hasFile },
+    extPageBack: { label: "Extend selection one page back", keys: ["Shift+PageUp"], run: () => extendTo(headNow() - step("page")), enabled: hasFile },
+    extPageFwd: { label: "Extend selection one page forward", keys: ["Shift+PageDown"], run: () => extendTo(headNow() + step("page")), enabled: hasFile },
     zoomSel: { label: "Zoom to selection", keys: ["Ctrl+E"], run: () => { const sel = selection(); if (sel) clampView(sel.start, (sel.end - sel.start) / waveW()); }, enabled: () => selection() !== null },
     fit: { label: "Fit whole file", keys: ["Ctrl+F"], run: () => { const f = file(); if (f) clampView(0, f.frames / waveW()); }, enabled: hasFile },
     sidebar: { label: "Files sidebar", keys: ["Ctrl+B"], run: () => setSidebar((v) => !v), checked: sidebar },
@@ -1109,10 +1251,43 @@ export default function App() {
         { separator: true },
         { command: "selectAll" },
         { command: "selectNone" },
+        { command: "snapZero" },
       ],
     },
-    { label: "View", mnemonic: "v", items: [{ command: "zoomIn" }, { command: "zoomOut" }, { command: "zoomSel" }, { command: "fit" }, { separator: true }, { command: "sidebar" }] },
-    { label: "Play", mnemonic: "p", items: [{ command: "playStop" }, { command: "pause" }, { separator: true }, { command: "goStart" }, { command: "goEnd" }] },
+    {
+      label: "View",
+      mnemonic: "v",
+      items: [
+        { command: "zoomIn" },
+        { command: "zoomOut" },
+        { command: "zoomSel" },
+        { command: "fit" },
+        { separator: true },
+        { command: "ampIn" },
+        { command: "ampOut" },
+        { command: "fitAmp" },
+        { separator: true },
+        { command: "ruler" },
+        { command: "gradient" },
+        { separator: true },
+        { command: "sidebar" },
+      ],
+    },
+    {
+      label: "Play",
+      mnemonic: "p",
+      items: [
+        { command: "playStop" },
+        { command: "pause" },
+        { separator: true },
+        { command: "loop" },
+        { command: "cursorFollows" },
+        { command: "viewFollows" },
+        { separator: true },
+        { command: "goStart" },
+        { command: "goEnd" },
+      ],
+    },
     {
       label: "Process",
       mnemonic: "r",
@@ -1354,6 +1529,9 @@ export default function App() {
         <button title="Stop (Space)" disabled={!canPlay() || playState() === "stopped"} onClick={() => void stop()}>
           <Square size={16} /> <span>Stop</span>
         </button>
+        <button title="Loop (L)" class="toggle" classList={{ on: loop() }} aria-pressed={loop()} onClick={() => setLoop(!loop())}>
+          <Repeat size={16} /> <span>Loop</span>
+        </button>
       </header>
 
       <div class="body">
@@ -1376,12 +1554,12 @@ export default function App() {
           </Show>
         </aside>
       </Show>
-      <div class="main">
+      <div class="main" classList={{ "no-ruler": !showRuler() }}>
       <div class="overview" onMouseDown={onOverviewDown}>
         <canvas ref={overviewCanvas} />
       </div>
 
-      <canvas class="ruler" ref={rulerCanvas} />
+      <canvas class="ruler" classList={{ hidden: !showRuler() }} ref={rulerCanvas} />
 
       <div class="lanes" ref={lanesBox} onWheel={onWheel} onMouseDown={onLanesDown}>
         <canvas class="wave" ref={waveCanvas} />
@@ -1493,6 +1671,9 @@ export default function App() {
               <span>
                 {f().sampleRate} Hz · {f().bitsPerSample}-bit · {f().channels} ch · {hms(f().frames, f().sampleRate)}
               </span>
+              <Show when={snap()}>
+                <span class="status-flag">Snap</span>
+              </Show>
               <JobsButton />
               <span class="right">
                 Cursor {hms(cursor(), f().sampleRate)}

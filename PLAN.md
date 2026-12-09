@@ -345,9 +345,21 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       transients with a threshold and rising-edge navigation
 - [ ] F. Head and tail marks (§10): insert, delete, drag; H/T roles by position; the
       `.headstails` sidecar; DISTMORE / scramble processes read them (shortfall shown inline)
-- [ ] G. Navigation and view (§4, §20): cursor movement, page, start/end, fine step, vertical
+- [x] G + H built and checked on Xvfb 2026-12-09 (heatmap, fit, keys, snap, loop, ruler toggle). Decided 2026-12-09 (user): Left/Right one column, Alt+Left/Right one sample,
+      PageUp/PageDown one screen, Up/Down zoom time around the cursor (Ctrl+=/- stay),
+      Home/End stay; Shift + those extend the selection (from the cursor without one);
+      Shift+Up/Down and Alt+wheel zoom amplitude, View ▸ "Fit amplitude to peak" (A) toggles a fit
+      that follows edits, dB scale stays absolute; View ▸ "Time ruler" toggle (on, remembered);
+      Edit ▸ "Snap to zero crossings" (Z), "Snap" in the status bar, remembered; Play ▸ "Loop" (L)
+      plus a Loop toggle next to Stop, loops the selection or the file, remembered; Play ▸ "Cursor
+      follows playback" (I, default off) and "View follows playback" (F, default on), remembered;
+      View ▸ "Gradient" (tui-wave's heatmap: green ≤ −30 dB → yellow −6 dB → red 0 dB by level,
+      on by default, no key, remembered). Multichannel playback gets tui-wave's fold gains
+      (1/√ live channels per side), which shinui never set. The 0 dB marks show only at the very
+      top and bottom, not where two channels meet (user, 2026-12-09).
+- [x] G. Navigation and view (§4, §20): cursor movement, page, start/end, fine step, vertical
       zoom and fit-to-peak, dB scale, time ruler toggle, gradient shading; zero line
-- [ ] H. Selection and playback options (§5, §6): extend selection by keys, zero-crossing snap,
+- [x] H. Selection and playback options (§5, §6): extend selection by keys, zero-crossing snap,
       loop playback, cursor-follows and view-follows playback; multichannel monitoring fold
       (check it matches tui-wave's: odd→L, even→R, √n of live channels, limiter)
 - [ ] I. Many channels (§11): channel-window scrolling for 30-56 channels, per-channel view

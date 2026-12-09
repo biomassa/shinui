@@ -583,3 +583,12 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .builtin-row .seg { flex: 1 1 auto; min-width: 0; }
 .builtin-row .seg button { white-space: nowrap; padding: 0 6px; }
 .builtin-row .builtin-db { flex: 0 0 104px !important; }
+
+/* View and playback options (M1′ G + H, 2026-12-09). */
+.ruler.hidden { display: none; }
+.toolbar button.toggle.on { background: var(--surface1); box-shadow: inset 0 0 0 1px var(--sky); color: var(--text); }
+.status-flag { color: var(--sky); font-weight: 600; }
+/* Menus widen to fit their entries; a label never wraps (2026-12-09). */
+.menu-pop { width: max-content; }
+.menu-label { white-space: nowrap; }
+.main.no-ruler { grid-template-rows: 48px 1fr; }

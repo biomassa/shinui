@@ -838,6 +838,14 @@ fn new_file_from(buffer: BufferId, channel: Option<usize>, state: tauri::State<'
     Ok(info(buf, true))
 }
 
+/// A selection's edges moved to the nearest zero crossings (tui-wave's snap; decided 2026-12-09).
+#[tauri::command]
+fn snap_range(buffer: BufferId, start: usize, end: usize, state: tauri::State<'_, AppState>) -> Result<(usize, usize), String> {
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    Ok(doc.snap_range_to_zero_crossing(start, end))
+}
+
 #[tauri::command]
 fn buffer_info(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
     let available = playback_available(&state, buffer);
@@ -951,10 +959,13 @@ fn samples(buffer: BufferId, channel: usize, start: usize, count: usize, state: 
 /// buffer that is playing stops.
 #[tauri::command]
 fn play(buffer: BufferId, from: usize, end: Option<usize>, looped: Option<(usize, usize)>, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let (channels, rate) = {
+    let (channels, rate, peaks) = {
         let store = state.engine.buffers();
-        let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
-        (doc.channels.clone(), doc.sample_rate)
+        let buf = store.get(buffer).ok_or("that buffer is no longer open")?;
+        let doc = buf.doc();
+        // Each channel's peak, for the stereo fold's gains (tui-wave's monitoring fold).
+        let peaks: Vec<f32> = (0..doc.channel_count()).map(|c| buf.caches().get(doc.source_channel(c)).map_or(0.0, |w| w.peak())).collect();
+        (doc.channels.clone(), doc.sample_rate, peaks)
     };
     let mut players = state.players.lock().unwrap();
     for (id, p) in players.iter() {
@@ -966,6 +977,9 @@ fn play(buffer: BufferId, from: usize, end: Option<usize>, looped: Option<(usize
     }
     let player = players.entry(buffer).or_insert_with(|| AudioEngine::try_new_lazy(rate));
     let player = player.as_ref().ok_or("no audio output device")?;
+    // Three or more channels fold to stereo at 1/√(live channels) a side, as tui-wave does; shinui
+    // never set these gains, so a many-channel file played as a raw sum into the limiter.
+    player.set_fold(shinui_core::model::dsp::Fold::from_peaks(&peaks));
     player.load_if_needed(&channels);
     match (looped, end) {
         // The dry side of a preview's A/B: the selection, looped.
@@ -1119,7 +1133,8 @@ pub fn run() {
             edit_paste,
             new_file_from,
             apply_builtin,
-            builtin_info
+            builtin_info,
+            snap_range
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

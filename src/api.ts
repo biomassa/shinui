@@ -123,6 +123,8 @@ export const editRemove = (buffer: BufferId, cut: boolean) => invoke<BufferInfo>
 export const editPaste = (buffer: BufferId, resample: boolean, routing: PasteSource[] | null) => invoke<BufferInfo>("edit_paste", { buffer, resample, routing });
 /** A new file from the selection (or all): every channel (`channel` null) or one. */
 export const newFileFrom = (buffer: BufferId, channel: number | null) => invoke<BufferInfo>("new_file_from", { buffer, channel });
+/** A range with its edges moved to the nearest zero crossings. */
+export const snapRange = (buffer: BufferId, start: number, end: number) => invoke<[number, number]>("snap_range", { buffer, start, end });
 export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
   invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });
 export const undo = (buffer: BufferId) => invoke<BufferInfo>("undo", { buffer });

@@ -43,6 +43,12 @@ const KEY_NAMES: Record<string, string> = {
   home: "home",
   end: "end",
   tab: "tab",
+  left: "arrowleft",
+  right: "arrowright",
+  up: "arrowup",
+  down: "arrowdown",
+  pageup: "pageup",
+  pagedown: "pagedown",
 };
 
 /** Whether a keydown event is the shortcut `spec` (Ctrl means Ctrl or Cmd). */
