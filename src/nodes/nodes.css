@@ -8,7 +8,7 @@
 }
 .nw-name { font-size: 14px; font-weight: 600; }
 .nw-sub { font-size: 11.5px; color: var(--subtext0); }
-.nw-note { font-size: 11.5px; color: var(--yellow); margin-left: 10px; }
+.nw-note { font-size: 13px; color: var(--yellow); margin-left: 10px; }
 .nw-flex { flex: 1; }
 .nw-sep { width: 1px; height: 22px; background: var(--surface1); margin: 0 6px; }
 .nw-btn {
@@ -64,7 +64,8 @@
   border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); cursor: default;
 }
 .nw-node.sel { border-color: var(--sky); }
-.nw-node.bypass { opacity: 0.55; }
+/* Bypassed: the contents dim, the card stays opaque so cables still pass behind it (2026-12-09). */
+.nw-node.bypass > * { opacity: 0.55; }
 .nw-head { display: flex; align-items: flex-start; gap: 6px; padding: 7px 9px; border-bottom: 1px solid var(--surface1); }
 .nw-stripe { width: 4px; height: 14px; border-radius: 2px; flex: none; }
 .nw-title {
@@ -217,3 +218,27 @@
 .nw-manage-buttons { padding: 8px 10px; border-top: 1px solid var(--surface0); flex-wrap: wrap; }
 .nw-preset-save { display: flex; gap: 6px; align-items: center; }
 .nw-preset-save .prm-text { width: 220px; }
+
+/* Render feedback (2026-12-09). */
+.nw-render { position: relative; }
+.nw-render-bar { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; border-radius: 2px; background: rgba(17, 17, 27, 0.35); overflow: hidden; }
+.nw-render-bar > span { display: block; height: 100%; background: var(--crust); transition: width 0.2s; }
+.nw-done-note { font-size: 13px; color: #a6e3a1; overflow-wrap: anywhere; }
+
+/* Bypass on the node (2026-12-09): reads "On" (lit) or "Off" (bypassed); text, not a glyph. */
+.nw-bypass-btn { width: auto; padding: 0 6px; font-size: 11.5px; font-weight: 600; }
+.nw-bypass-btn:not(.on) { opacity: 1; color: var(--subtext0); }
+
+/* A node keeps its size (2026-12-09): the status line has a fixed height even when empty, and the
+   progress bar's 3px are always there, invisible when idle. */
+.nw-card-body .nw-status { min-height: 16px; line-height: 16px; white-space: nowrap; }
+.nw-progress.idle { background: transparent; }
+
+.nw-note.failed { color: var(--red); }
+/* The editor's decision cards, in this window's corner (2026-12-09). */
+.nw-cards .cards { position: absolute; right: 12px; bottom: 12px; }
+/* A long message takes the leftover room and wraps inside it; nothing else in the top bar
+   wraps or shrinks (2026-12-09). */
+.nw-top > * { flex: none; white-space: nowrap; }
+.nw-top > .nw-note, .nw-top > .nw-done-note { flex: 1 1 0; min-width: 120px; white-space: normal; overflow-wrap: anywhere; }
+.nw-top > .nw-note ~ .nw-flex, .nw-top > .nw-done-note ~ .nw-flex { flex: 0 0 0; }

@@ -80,9 +80,9 @@ export function JobsButton() {
 }
 
 /** Cards in the corner: results waiting for a decision, and failures. They stay until answered. */
-export function Cards(props: { onOpened: (buffer: api.BufferId) => void }) {
+export function Cards(props: { onOpened: (buffer: api.BufferId) => void; /** The node window: decisions only. */ decisionsOnly?: boolean }) {
   const [details, setDetails] = createSignal<number | null>(null);
-  const failures = () => jobs.jobs.filter((j) => j.failed);
+  const failures = () => (props.decisionsOnly ? [] : jobs.jobs.filter((j) => j.failed));
   const khz = (r: number) => `${+(r / 1000).toFixed(1)} kHz`;
   return (
     <div class="cards">

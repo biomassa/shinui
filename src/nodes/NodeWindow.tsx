@@ -21,6 +21,9 @@ import { TableGrid, type TableColumn } from "../TableEditor";
 import { invoke } from "@tauri-apps/api/core";
 import ChoiceField from "../ChoiceField";
 import PresetRow, { presetOptions } from "../PresetRow";
+import BuiltinParams from "../BuiltinParams";
+import * as jobStore from "../jobs";
+import { Cards } from "../Jobs";
 import MenuBar from "../MenuBar";
 import { matches, type Command, type MenuDef } from "../commands";
 import { baseName, folderOf, parseFile, PATCH_EXT, readPatchFile, resolveInputs, toFile, writePatchFile } from "./file";
@@ -67,12 +70,14 @@ const FOLDER_KEY = "shinui.patchFolder";
 const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
 const OVERLAPS = [1, 2, 3, 4];
 const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab387", audioSet: "#89dceb", envelope: "#f9e2af" };
-const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1" };
+const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1", builtin: "#f5c2e7" };
 
 /** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
 type CurveTarget = { module: number } | { own: [number, number] } | { bp: [number, number] } | { lane: [number, number] };
 type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope";
 type DragItem = { utility: Utility } | { key: string };
+
+const NODE_BUILTINS = new Set(["builtin_reverse", "builtin_normalize", "builtin_gain", "builtin_fade_in", "builtin_fade_out", "builtin_high_pass", "builtin_mix_to_mono", "builtin_mix_to_stereo"]);
 
 export default function NodeWindow() {
   const params = new URLSearchParams(location.search);
@@ -93,12 +98,24 @@ export default function NodeWindow() {
   const [selected, setSelected] = createSignal<Set<number>>(new Set());
   const [selectedEdge, setSelectedEdge] = createSignal<number | null>(null);
   const [check, setCheck] = createSignal<Check>({ nodes: [], problems: [], warnings: [] });
+  /** Nodes that finished rendering since the last check: "Cached" at once, not "Needs render"
+   * for the moment until the check catches up (user report 2026-12-09). */
+  const [justDone, setJustDone] = createSignal<Set<number>>(new Set());
   const [buffers, setBuffers] = createSignal<BufferInfo[]>([]);
   const [defs, setDefs] = createStore<Record<string, ProcessDef>>({});
   const [progress, setProgress] = createStore<Record<number, number | null>>({});
   const [failures, setFailures] = createStore<Record<number, string>>({});
   const [listening, setListening] = createSignal<number | null>(null);
   const [note, setNote] = createSignal<string | null>(null);
+  // Render feedback (decided 2026-12-09): overall progress on the Render button, "Rendering" and
+  // then "Done" on Output nodes, and "Rendered → <file>" in the top bar until the patch changes.
+  const [renderTotal, setRenderTotal] = createSignal(0);
+  const [renderDone, setRenderDone] = createSignal(0);
+  const [doneOutputs, setDoneOutputs] = createSignal<Set<number>>(new Set());
+  const [doneNote, setDoneNote] = createSignal<string | null>(null);
+  /** Nodes whose preview failed: not tried again until the patch changes (otherwise the check
+   * after the failure starts it again, and the error blinks; user report 2026-12-09). */
+  const [previewFailed, setPreviewFailed] = createSignal<Set<number>>(new Set());
   const [cache, setCache] = createSignal<[number, number]>([0, 0]);
   const [finder, setFinder] = createSignal<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const [hoverProblem, setHoverProblem] = createSignal<string | null>(null);
@@ -149,7 +166,13 @@ export default function NodeWindow() {
     checkTimer = window.setTimeout(async () => {
       const seq = ++checkSeq;
       const c = await graphCheck(toWire(unwrap(patch)));
-      if (seq === checkSeq) setCheck(c);
+      if (seq === checkSeq) {
+        batch(() => {
+          setCheck(c);
+          // Kept until a check says cached (an older check can arrive after the node finished).
+          setJustDone((d) => new Set([...d].filter((id) => !c.nodes.find((x) => x.id === id)?.cached)));
+        });
+      }
     }, delay);
   }
   createEffect(
@@ -239,7 +262,18 @@ export default function NodeWindow() {
     setCache(await cacheUsage());
   }
 
+  // A job's events can arrive before `renderPatch` returns its id (a render with nothing to
+  // compute finishes at once): they wait here and are replayed once the job is known.
+  const early = new Map<number, EngineEvent[]>();
   function onEvent(ev: EngineEvent) {
+    // This window's own job list: it asks the decisions its renders need (decided 2026-12-09).
+    jobStore.onEngineEvent(ev);
+    const job = (ev as { job?: number }).job;
+    if (job !== undefined && !jobs.has(job) && ev.kind !== "bufferOpened" && ev.kind !== "bufferChanged") {
+      early.set(job, [...(early.get(job) ?? []), ev]);
+      if (early.size > 64) early.delete(early.keys().next().value!);
+      return;
+    }
     switch (ev.kind) {
       case "bufferOpened":
       case "bufferChanged":
@@ -253,12 +287,39 @@ export default function NodeWindow() {
         if (jobs.has(ev.job)) setProgress(ev.node, ev.fraction);
         break;
       case "nodeDone":
-        if (jobs.has(ev.job)) setProgress(produce((p) => delete p[ev.node]));
+        if (jobs.has(ev.job)) {
+          batch(() => {
+            setJustDone((d) => new Set(d).add(ev.node));
+            setProgress(produce((p) => delete p[ev.node]));
+          });
+          recheck(0);
+          if (!jobs.get(ev.job)!.preview && node(ev.node)?.kind.type === "process") setRenderDone((n) => n + 1);
+        }
         break;
       case "jobFinished": {
         const j = jobs.get(ev.job);
         if (!j) break;
         finish(ev.job);
+        if (!j.preview) void (async () => {
+          // The new file's name: the list is fetched first (it isn't there yet otherwise).
+          await refreshBuffers();
+          const name = (b: number) => buffers().find((x) => x.buffer === b)?.name ?? "";
+          const said = ev.delivered.flatMap((d) =>
+            d.kind === "spliced"
+              ? [`replaced the selection in ${name(d.buffer)}`]
+              : d.kind === "newBuffers"
+                ? d.buffers.map((b) => `Rendered → ${name(b)}`)
+                : d.kind === "file"
+                  ? [`Rendered → ${baseName(d.path)}`]
+                  : d.kind === "files"
+                    ? d.paths.map((p) => `Rendered → ${baseName(p)}`)
+                    : [],
+          );
+          batch(() => {
+            setDoneOutputs(new Set(j.targets));
+            if (said.length) setDoneNote(said.join(" · "));
+          });
+        })();
         if (j.preview) {
           const d = ev.delivered.find((x) => x.kind === "preview") as { key: string | null } | undefined;
           const at = listening();
@@ -267,11 +328,18 @@ export default function NodeWindow() {
         }
         break;
       }
-      case "jobFailed":
-        if (!jobs.has(ev.job)) break;
+      case "jobFailed": {
+        const failedJob = jobs.get(ev.job);
+        if (!failedJob) break;
         finish(ev.job);
-        if (!ev.cancelled) setFailures(ev.node, ev.reason);
+        if (!ev.cancelled) {
+          if (failedJob.preview) setPreviewFailed((d) => new Set([...d, ...failedJob.targets]));
+          setFailures(ev.node, ev.reason);
+          // Shown here, not in the editor (decided 2026-12-09).
+          setNote(`Render failed: ${ev.reason}`);
+        }
         break;
+      }
       case "jobCancelled":
         if (jobs.has(ev.job)) finish(ev.job);
         break;
@@ -332,16 +400,55 @@ export default function NodeWindow() {
       return;
     }
     try {
+      if (!preview) {
+        // What this render has to compute: uncached process nodes feeding the targets.
+        const up = new Set<number>();
+        const walk = (id: number) => {
+          if (up.has(id)) return;
+          up.add(id);
+          for (const e of patch.edges) if (e.to === id) walk(e.from);
+        };
+        targets.forEach(walk);
+        const todo = [...up].filter((id) => {
+          const c = nodeCheck(id);
+          return node(id)?.kind.type === "process" && c?.ready && !c.cached;
+        }).length;
+        batch(() => {
+          setRenderTotal(Math.max(1, todo));
+          setRenderDone(0);
+          setDoneNote(null);
+          setDoneOutputs(new Set<number>());
+        });
+      }
       const job = await renderPatch({ patch: toWire(unwrap(patch)), targets, preview, jobLabel: label(), undoLabel: label(), resultName: `${inputName()} – patch` });
       jobs.set(job, { targets, preview });
       setRunning(jobs.size);
+      const waiting = early.get(job);
+      early.delete(job);
+      waiting?.forEach(onEvent);
       void emitTo("main", "patch-job", { job, label: label(), preview });
+      jobStore.track(job, label(), inputName(), preview);
     } catch (e) {
       const refused = e as { problems?: Problem[] };
       setNote(refused.problems?.length ? refused.problems.map(message).join(" ") : String(e));
     }
   }
   const outputs = () => patch.nodes.filter((n) => n.kind.type === "output");
+  /** A full render (not a preview) is running. */
+  const rendering = () => running() > 0 && [...jobs.values()].some((j) => !j.preview);
+  // "Done" and "Rendered → …" last until the patch changes.
+  createEffect(
+    on(
+      () => JSON.stringify(patch),
+      () => {
+        setPreviewFailed(new Set<number>());
+        setJustDone(new Set<number>());
+        setDoneOutputs(new Set<number>());
+        setDoneNote(null);
+      },
+      { defer: true },
+    ),
+  );
   function renderAll() {
     const t = outputs().map((n) => n.id);
     if (!t.length) return setNote(message({ code: "nothingToRender" } as Problem));
@@ -393,7 +500,7 @@ export default function NodeWindow() {
     const c = nodeCheck(id);
     if (!c) return;
     if (c.cached) void playKey(c.cached);
-    else if (c.ready && ![...jobs.values()].some((j) => j.preview && j.targets.includes(id))) void render([id], true);
+    else if (c.ready && !previewFailed().has(id) && ![...jobs.values()].some((j) => j.preview && j.targets.includes(id))) void render([id], true);
   });
   createEffect(() => {
     const id = listening();
@@ -593,6 +700,15 @@ export default function NodeWindow() {
     return key ? peaksFor[key] : undefined;
   }
 
+  /** Bypass on or off for process nodes (decided 2026-12-09: an icon on the node, key B). With
+   * several, they all follow the first one's new state. */
+  function toggleBypass(ids: number[]) {
+    const procs = ids.filter((id) => node(id)?.kind.type === "process");
+    if (!procs.length) return;
+    const on = !node(procs[0])!.bypass;
+    remember();
+    setPatch("nodes", (n) => procs.includes(n.id), "bypass", on);
+  }
   function setKind(id: number, update: (k: Kind) => void, coalesce = false) {
     remember(coalesce);
     setPatch(
@@ -1134,7 +1250,7 @@ export default function NodeWindow() {
       setSaved(JSON.stringify(patch));
     });
     rememberFolder(p);
-    for (const n of unsaved) await dialog(`Input ${n} uses a result that isn't saved as a file; it's saved without a source.`, { kind: "warning" });
+    for (const n of unsaved) await dialog(`Input ${n} uses a result that isn't saved as a file; it's saved without a source.`, { title: "Input without a file", kind: "warning" });
     return true;
   }
   async function saveAs(): Promise<boolean> {
@@ -1147,7 +1263,7 @@ export default function NodeWindow() {
   /** Before replacing the patch: false if the user cancels. */
   async function settleUnsaved(): Promise<boolean> {
     if (!dirty()) return true;
-    const r = await dialog(`Save changes to “${name()}”?`, { buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
+    const r = await dialog(`Save changes to “${name()}”?`, { title: "Unsaved patch", buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
     if (r === "Yes" || r === "Save") return save();
     return r === "No" || r === "Don't save";
   }
@@ -1198,7 +1314,7 @@ export default function NodeWindow() {
     // Files the Inputs name that aren't open: ask, then open them in the editor.
     const missing = parsed.paths.filter((p) => !buffers().some((b) => b.path === p));
     if (missing.length) {
-      const r = await dialog(`This patch uses files that aren't open:\n${missing.map((p) => `• ${p}`).join("\n")}`, { buttons: { ok: "Open files", cancel: "Leave unassigned" } });
+      const r = await dialog(`This patch uses files that aren't open:\n${missing.map((p) => `• ${p}`).join("\n")}`, { title: "Files not open", buttons: { ok: "Open files", cancel: "Leave unassigned" } });
       if (r === "Ok" || r === "Open files") {
         for (const p of missing) await api.openFile(p).catch(() => undefined);
         // The editor lists them too (opening a file doesn't announce itself the way a result does).
@@ -1380,7 +1496,7 @@ export default function NodeWindow() {
   async function savePatchPreset(name: string) {
     const n = name.trim();
     if (!n) return;
-    if (yourPatches().includes(n) && !(await ask(`Replace “${n}”?`, { kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
+    if (yourPatches().includes(n) && !(await ask(`Replace “${n}”?`, { title: "Replace preset?", kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
     const { text } = toFile(unwrap(patch), view(), buffers());
     try {
       await api.writePatchPreset(n, text);
@@ -1403,7 +1519,7 @@ export default function NodeWindow() {
     if (managing()?.renaming !== from) return;
     if (!n || n === from) return setManaging((m) => m && { ...m, renaming: null });
     if (yourPatches().includes(n)) {
-      if (!(await ask(`Replace “${n}”?`, { kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
+      if (!(await ask(`Replace “${n}”?`, { title: "Replace preset?", kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
       await api.deletePatchPreset(n);
     }
     try {
@@ -1437,6 +1553,12 @@ export default function NodeWindow() {
     closeWindow: { label: "Close window", keys: ["Ctrl+W"], run: () => void getCurrentWindow().close() },
     undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => step(true), enabled: () => undoStack.length > 0 },
     redo: { label: "Redo", keys: ["Ctrl+Shift+Z", "Ctrl+Y"], run: () => step(false), enabled: () => redoStack.length > 0 },
+    bypass: {
+      label: "Bypass",
+      keys: ["B"],
+      run: () => toggleBypass([...selected()]),
+      enabled: () => [...selected()].some((id) => node(id)?.kind.type === "process"),
+    },
     remove: { label: "Delete", keys: ["Del", "Backspace"], run: () => removeSelection(), enabled: () => selected().size > 0 || selectedEdge() !== null },
     selectAll: {
       label: "Select all",
@@ -1449,7 +1571,7 @@ export default function NodeWindow() {
   };
   const menus: MenuDef[] = [
     { label: "File", mnemonic: "f", items: [{ command: "newPatch" }, { command: "openPatch" }, { command: "importChain" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { separator: true }, { command: "closeWindow" }] },
-    { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "remove" }, { command: "selectAll" }] },
+    { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "bypass" }, { command: "remove" }, { command: "selectAll" }] },
     {
       label: "Presets",
       mnemonic: "p",
@@ -1602,12 +1724,20 @@ export default function NodeWindow() {
 
   const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
 
+  /** Nodes that can show a status (and a progress bar): they keep room for it at all times. */
+  const hasStatus = (n: PNode) => n.kind.type !== "input" && n.kind.type !== "envelope";
   function status(n: PNode): { text: string; color: string; fraction: number | null } | null {
     if (n.id in progress) {
       const f = progress[n.id];
       return { text: f === null ? "Rendering" : `Rendering ${Math.round(f * 100)}%`, color: tag(n)[1], fraction: f };
     }
-    if (n.kind.type === "input" || n.kind.type === "output" || n.kind.type === "envelope") return null;
+    if (n.kind.type === "output") {
+      const busy = [...jobs.values()].some((j) => !j.preview && j.targets.includes(n.id));
+      if (busy && running() > 0) return { text: "Rendering", color: tag(n)[1], fraction: null };
+      return doneOutputs().has(n.id) ? { text: "Done", color: "#a6e3a1", fraction: null } : null;
+    }
+    if (n.kind.type === "input" || n.kind.type === "envelope") return null;
+    if (justDone().has(n.id)) return { text: "Cached", color: "#a6e3a1", fraction: null };
     const c = nodeCheck(n.id);
     if (!c?.ready) return null;
     return c.cached ? { text: "Cached", color: "#a6e3a1", fraction: null } : { text: "Needs render", color: "#f9e2af", fraction: null };
@@ -1626,7 +1756,9 @@ export default function NodeWindow() {
     { label: "Envelope", item: { utility: "envelope" } },
   ];
   const utilityRows = () => [...UTILITY, ...natives().map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
-  const byBackend = (b: string) => allProcesses().filter((p) => p.backend === b).sort((a, c) => a.title.localeCompare(c.title));
+  /** Built-ins that are nodes: the range ones (decided 2026-12-09). */
+  const nodeable = (p: ProcessSummary) => p.backend !== "native" && (p.backend !== "builtin" || NODE_BUILTINS.has(p.key));
+  const byBackend = (b: string) => allProcesses().filter((p) => p.backend === b && nodeable(p)).sort((a, c) => a.title.localeCompare(c.title));
   const results = createMemo(() => {
     const q = query().trim();
     if (!q) return [];
@@ -1634,7 +1766,7 @@ export default function NodeWindow() {
     const util = utilityRows()
       .filter((u) => words.every((w) => u.label.toLowerCase().includes(w)))
       .map((u) => ({ label: u.label, item: u.item, badge: "Utility", spectral: false }));
-    const procs = search(q, 100, allProcesses().filter((p) => p.backend !== "native")).map((p: ProcessSummary) => ({
+    const procs = search(q, 100, allProcesses().filter(nodeable)).map((p: ProcessSummary) => ({
       label: p.title,
       item: { key: p.key } as DragItem,
       badge: `${BACKEND_LABEL[p.backend] ?? ""}${isSpectral(p) ? " · spectral" : ""}`,
@@ -1665,7 +1797,7 @@ export default function NodeWindow() {
       .map((u) => ({ label: u.label, item: u.item, badge: "Utility" }));
     return [
       ...util,
-      ...search(q, 30, allProcesses().filter((p) => p.backend !== "native")).map((p) => ({ label: p.title, item: { key: p.key } as DragItem, badge: BACKEND_LABEL[p.backend] ?? "" })),
+      ...search(q, 30, allProcesses().filter(nodeable)).map((p) => ({ label: p.title, item: { key: p.key } as DragItem, badge: BACKEND_LABEL[p.backend] ?? "" })),
     ].slice(0, 30);
   });
   function openFinder(e: MouseEvent) {
@@ -2031,8 +2163,9 @@ export default function NodeWindow() {
     const parts = [d?.category, d?.subcategory].filter((x): x is string => !!x && x.toLowerCase() !== backend.toLowerCase());
     return parts.length ? `${backend} · ${parts.join(" › ")}` : backend;
   };
+  const isBuiltin = (n: PNode) => n.kind.type === "process" && n.kind.key.startsWith("builtin_");
   const procDef = (n: PNode) => (n.kind.type === "process" ? defs[defKey(n.kind.key, n.kind.inlets)] : undefined);
-  const moreThanShown = (n: PNode) => !!procDef(n) && nodeParams(ctxFor(n), SHOWN).length < visibleParams(ctxFor(n)).length;
+  const moreThanShown = (n: PNode) => !isBuiltin(n) && !!procDef(n) && nodeParams(ctxFor(n), SHOWN).length < visibleParams(ctxFor(n)).length;
 
   // "Edit all": a floating panel beside the node with every setting (decided 2026-12-08).
   const [editAll, setEditAll] = createSignal<{ id: number; x: number; y: number } | null>(null);
@@ -2188,13 +2321,21 @@ export default function NodeWindow() {
           · {patch.nodes.length} nodes · {needsRender()} need render
         </span>
         <Show when={note()}>
-          <span class="nw-note">{note()}</span>
+          <span class="nw-note" classList={{ failed: !!note()?.startsWith("Render failed") }}>{note()}</span>
         </Show>
         <span class="nw-flex" />
-        <button class="nw-btn primary" onClick={renderAll}>
+        <button class="nw-btn primary nw-render" onClick={renderAll}>
           <Play size={16} />
-          Render
+          {rendering() ? "Rendering…" : "Render"}
+          <Show when={rendering()}>
+            <span class="nw-render-bar">
+              <span style={{ width: `${Math.min(100, (renderDone() / Math.max(1, renderTotal())) * 100)}%` }} />
+            </span>
+          </Show>
         </button>
+        <Show when={doneNote() && !note()}>
+          <span class="nw-done-note">{doneNote()}</span>
+        </Show>
         <button class="nw-btn" classList={{ on: previewing() }} onClick={togglePreview}>
           <Show when={previewing()} fallback={<Play size={16} />}>
             <Square size={16} />
@@ -2225,7 +2366,7 @@ export default function NodeWindow() {
         <aside class="nw-browser">
           <label class="nw-search">
             <Search size={14} />
-            <input aria-label="Search processes" placeholder={`Search ${allProcesses().length} processes`} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} />
+            <input aria-label="Search processes" placeholder={`Search ${allProcesses().filter((p) => p.backend !== "builtin" || NODE_BUILTINS.has(p.key)).length} processes`} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} />
           </label>
           <div class="nw-list">
             <Show
@@ -2241,7 +2382,7 @@ export default function NodeWindow() {
                 </For>
               }
             >
-              <For each={["cdp", "praat", "airwindows"]}>
+              <For each={["cdp", "praat", "airwindows", "builtin"]}>
                 {(b) => (
                   <>
                     <button class="nw-group" style={{ color: BACKEND_COLOR[b] }} onClick={() => toggleGroup(b)}>
@@ -2362,6 +2503,19 @@ export default function NodeWindow() {
                       </span>
                       <div class="nw-head-side">
                         <div class="nw-head-tags">
+                          <Show when={live().kind.type === "process"}>
+                            <button
+                              class="nw-listen-btn nw-bypass-btn"
+                              classList={{ on: !live().bypass }}
+                              aria-pressed={!live().bypass}
+                              aria-label={live().bypass ? "Off (bypassed)" : "On"}
+                              title={live().bypass ? "Off (bypassed)" : "On"}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={() => toggleBypass([n.id])}
+                            >
+                              {live().bypass ? "Off" : "On"}
+                            </button>
+                          </Show>
                           <Show when={live().kind.type !== "envelope"}>
                             <button
                               class="nw-listen-btn"
@@ -2390,9 +2544,11 @@ export default function NodeWindow() {
                         </Show>
                       </div>
                     </div>
-                    <Show when={st()?.fraction !== null && st()?.fraction !== undefined}>
-                      <div class="nw-progress">
-                        <div style={{ width: `${(st()!.fraction ?? 0) * 100}%`, background: st()!.color }} />
+                    {/* The progress bar's and status line's places are kept from the start, so a node never
+                        changes size as its status comes and goes (user report 2026-12-09). */}
+                    <Show when={hasStatus(live())}>
+                      <div class="nw-progress" classList={{ idle: st()?.fraction === null || st()?.fraction === undefined }}>
+                        <div style={{ width: `${(st()?.fraction ?? 0) * 100}%`, background: st()?.color }} />
                       </div>
                     </Show>
                     <div class="nw-card-body">
@@ -2427,7 +2583,10 @@ export default function NodeWindow() {
                             onChange={(pts) => setCurve({ module: n.id }, pts)}
                           />
                         </Show>
-                        <Show when={procDef(live())} keyed>
+                        <Show when={procDef(live()) && isBuiltin(live())}>
+                          <BuiltinParams processKey={(live().kind as { key: string }).key} values={(live().kind as { values: ParamValue[] }).values} setValue={ctxFor(live()).setValue} buffer={null} selection={null} />
+                        </Show>
+                        <Show when={procDef(live()) && !isBuiltin(live())} keyed>
                           <ChoiceField
                             class="nw-preset"
                             label="Preset"
@@ -2438,12 +2597,12 @@ export default function NodeWindow() {
                           <ParamList ctx={ctxFor(live())} limit={SHOWN} />
                         </Show>
                       </div>
-                      <Show when={st()}>
-                        <div class="nw-status" style={{ color: st()!.color }}>
-                          <Show when={st()!.fraction === null && !st()!.text.startsWith("Rendering")}>
+                      <Show when={hasStatus(live())}>
+                        <div class="nw-status" style={{ color: st()?.color }}>
+                          <Show when={st() && st()!.fraction === null && !st()!.text.startsWith("Rendering")}>
                             <span class="nw-dot" style={{ background: st()!.color }} />
                           </Show>
-                          {st()!.text}
+                          {st()?.text ?? ""}
                         </div>
                       </Show>
                     </div>
@@ -2788,6 +2947,10 @@ export default function NodeWindow() {
             }}
           </Show>
 
+          <div class="nw-cards">
+            <Cards decisionsOnly onOpened={() => void emitTo("main", "buffers-changed").then(() => refreshBuffers())} />
+          </div>
+
           <Show when={importList()}>
             {(l) => (
               <div class="nw-editall nw-import" style={{ left: `${l().x}px`, top: `${l().y}px`, "--top": `${l().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
@@ -2840,7 +3003,7 @@ export default function NodeWindow() {
                   <input
                     ref={(el) => setTimeout(() => el.focus())}
                     aria-label="Search processes"
-                    placeholder={`Search ${allProcesses().length} processes`}
+                    placeholder={`Search ${allProcesses().filter((p) => p.backend !== "builtin" || NODE_BUILTINS.has(p.key)).length} processes`}
                     value={finderQuery()}
                     onInput={(e) => setFinderQuery(e.currentTarget.value)}
                     onKeyDown={(e) => {

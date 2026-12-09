@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import * as api from "./api";
 import type { ProcessSummary } from "./api";
 
-export const BACKEND_LABEL: Record<string, string> = { cdp: "CDP", praat: "Praat", airwindows: "Airwindows", native: "Native" };
+export const BACKEND_LABEL: Record<string, string> = { cdp: "CDP", praat: "Praat", airwindows: "Airwindows", native: "Native", builtin: "Built-in" };
 
 const [all, setAll] = createSignal<ProcessSummary[]>([]);
 /** Every process, combiners included (the node window's browser). */

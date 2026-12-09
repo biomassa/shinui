@@ -75,7 +75,7 @@ html, body, #root {
 .file-row:hover, .file-row:focus-visible { background: var(--base); }
 .file-row.active { background: var(--surface0); border-left-color: var(--peach); }
 .file-name { display: flex; align-items: center; gap: 6px; }
-.file-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-title { flex: 1; min-width: 0; overflow-wrap: anywhere; } /* long names wrap, never cut (2026-12-09) */
 .file-row.active .file-title { font-weight: 600; }
 .dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--peach); flex: none; }
 .file-close {
@@ -90,7 +90,7 @@ html, body, #root {
 }
 .file-row:hover .file-close, .file-row:focus-within .file-close { visibility: visible; }
 .file-close:hover { background: var(--surface1); color: var(--text); }
-.file-meta { margin-top: 2px; font-size: 11px; color: var(--subtext0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-meta { margin-top: 2px; font-size: 11px; color: var(--subtext0); overflow-wrap: anywhere; }
 
 .toolbar {
   display: flex;
@@ -570,3 +570,16 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 
 /* The Paste panel's channel routing (M1′ C): scrolls for many channels. */
 .paste-routes { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
+
+/* Built-in processes (M1′ D): rows per channel, notes. */
+.builtin-rows { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.builtin-row { display: flex; align-items: center; gap: 6px; }
+.builtin-row > .bar-field, .builtin-row > .builtin-db { flex: 1; min-width: 0; }
+.builtin-row .seg { flex: 0 0 auto; }
+.builtin-db { flex: 0 0 96px !important; }
+.builtin-ch { flex: 0 0 40px; font-size: 12px; color: var(--subtext0); }
+.builtin-muted { flex: 1; font-size: 12px; color: var(--overlay1); padding-left: 8px; }
+.builtin-note, .builtin-header { font-size: 12px; color: var(--subtext0); }
+.builtin-row .seg { flex: 1 1 auto; min-width: 0; }
+.builtin-row .seg button { white-space: nowrap; padding: 0 6px; }
+.builtin-row .builtin-db { flex: 0 0 104px !important; }

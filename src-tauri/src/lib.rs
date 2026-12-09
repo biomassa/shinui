@@ -237,6 +237,7 @@ fn backend_name(b: Backend) -> &'static str {
         Backend::Praat => "praat",
         Backend::Airwindows => "airwindows",
         Backend::Native => "native",
+        Backend::Builtin => "builtin",
     }
 }
 
@@ -578,6 +579,116 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
         BitDepth::Float32 => 32,
     };
     Ok(info(buf, available))
+}
+
+// ---- Built-in processes (M1′ D, decided 2026-12-09) ---------------------------------------------
+
+/// What Apply of a built-in did: the buffer as it is now (with its cursor and selection), or the
+/// new file it opened.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BuiltinApplied {
+    info: BufferInfo,
+    cursor: usize,
+    selection: Option<(usize, usize)>,
+    opened: Option<BufferInfo>,
+}
+
+/// Applies a built-in to the selection (or the whole file): an undoable edit of the buffer, or
+/// with `new_buffer` (and always for the mixes) a new file holding the result.
+#[tauri::command]
+fn apply_builtin(buffer: BufferId, key: String, values: Vec<ParamValue>, new_buffer: bool, state: tauri::State<'_, AppState>) -> Result<BuiltinApplied, String> {
+    use shinui_core::model::cdp::builtin::{self, Outcome};
+    use shinui_core::model::document::{Document, Marker};
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
+    let whole = (0, doc.len_samples());
+    let range = if builtin::is_whole_file(&key) { whole } else { selected_range(doc).map_or(whole, |r| (r.start, r.end)) };
+    let title = state.engine.catalog().process(&key).map_or_else(|| key.clone(), |d| d.title.clone());
+    let stem = buf.stem();
+    let (rate0, ch0) = (doc.sample_rate, doc.channel_count());
+    // A new file: the range on its own (with its markers), processed whole.
+    let opened_doc = match builtin::run(&key, &values, doc, range)? {
+        Outcome::NewDoc(d) => Some(d),
+        Outcome::Edit(cmd) if !new_buffer => {
+            drop(cmd);
+            None
+        }
+        Outcome::Edit(_) => {
+            let markers = doc.markers.iter().filter(|m| m.position >= range.0 && m.position < range.1).map(|m| Marker { position: m.position - range.0, label: m.label.clone() }).collect();
+            let mut d = Document { channels: doc.slice(range.0..range.1).into(), sample_rate: doc.sample_rate, bits_per_sample: doc.bits_per_sample, dirty: true, markers, ..Document::default() };
+            let len = d.len_samples();
+            if let Outcome::Edit(mut c) = builtin::run(&key, &values, &d, (0, len))? {
+                c.execute(&mut d);
+            }
+            Some(d)
+        }
+    };
+    if let Some(d) = opened_doc {
+        let id = store.insert_with_history(d, history_for(&state.config));
+        let nb = store.get_mut(id).ok_or("buffer vanished")?;
+        nb.set_name(format!("{stem} \u{2013} {title}"));
+        let opened = info(nb, true);
+        let src = store.get(buffer).ok_or("buffer vanished")?;
+        let d = src.doc();
+        return Ok(BuiltinApplied { info: info(src, available), cursor: d.cursor, selection: d.selection.map(|s| s.normalized()), opened: Some(opened) });
+    }
+    let buf = store.get_mut(buffer).ok_or("buffer vanished")?;
+    let Outcome::Edit(cmd) = builtin::run(&key, &values, buf.doc(), range)? else { unreachable!("handled above") };
+    buf.apply(cmd);
+    let d = buf.doc();
+    let changed_shape = d.sample_rate != rate0 || d.channel_count() != ch0;
+    let out = BuiltinApplied { info: info(buf, available), cursor: d.cursor, selection: d.selection.map(|s| s.normalized()), opened: None };
+    drop(store);
+    // The player reads the rate and width once: a new one is made on the next Play.
+    if changed_shape {
+        state.players.lock().unwrap().remove(&buffer);
+    }
+    Ok(out)
+}
+
+/// What the panel shows about a built-in on this buffer: the file's channels and their original
+/// numbers, Auto-trim's measured threshold and summary, Remove Empty Channels' count.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BuiltinInfo {
+    channels: usize,
+    original_channels: Vec<usize>,
+    sample_rate: u32,
+    bits: u16,
+    measured_threshold: Option<f32>,
+    /// Auto-trim: seconds of silence it would remove, of how many, in how many inner gaps.
+    trim: Option<(f64, f64, usize)>,
+    /// Remove Empty Channels: how many would go.
+    empty: Option<usize>,
+}
+
+#[tauri::command]
+fn builtin_info(buffer: BufferId, key: String, values: Vec<ParamValue>, method: Option<usize>, state: tauri::State<'_, AppState>) -> Result<BuiltinInfo, String> {
+    use shinui_core::model::cdp::builtin;
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    let whole = (0, doc.len_samples());
+    let range = selected_range(doc).map_or(whole, |r| (r.start, r.end));
+    let rate = f64::from(doc.sample_rate.max(1));
+    Ok(BuiltinInfo {
+        channels: doc.channel_count(),
+        original_channels: (0..doc.channel_count()).map(|c| doc.original_channel_number(c)).collect(),
+        sample_rate: doc.sample_rate,
+        bits: doc.bits_per_sample,
+        measured_threshold: (key == builtin::AUTO_TRIM).then(|| builtin::measured_threshold(doc, range, method.unwrap_or(0))).flatten(),
+        trim: (key == builtin::AUTO_TRIM)
+            .then(|| builtin::auto_trim_plan(&values, doc, range).map_or((0.0, (range.1 - range.0) as f64 / rate, 0), |p| (p.silence_frames as f64 / rate, (range.1 - range.0) as f64 / rate, p.gaps))),
+        empty: (key == builtin::REMOVE_EMPTY).then(|| {
+            let thr = match values.first() {
+                Some(ParamValue::Number(x)) => *x as f32,
+                _ => -48.0,
+            };
+            shinui_core::model::dsp::channels_below(&doc.channels, thr).len()
+        }),
+    })
 }
 
 // ---- Edit (M1′ C, decided 2026-12-09) ------------------------------------------------------------
@@ -1005,7 +1116,9 @@ pub fn run() {
             edit_copy,
             edit_remove,
             edit_paste,
-            new_file_from
+            new_file_from,
+            apply_builtin,
+            builtin_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

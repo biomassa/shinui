@@ -37,10 +37,10 @@ export default function PresetRow(props: {
     const what = naming();
     if (!n || !what) return;
     if (what.mode === "save") {
-      if (props.choices.yours.includes(n) && !(await ask(`Replace “${n}”?`, { kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
+      if (props.choices.yours.includes(n) && !(await ask(`Replace “${n}”?`, { title: "Replace preset?", kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
       await props.onSave(n);
     } else if (n !== what.from) {
-      if (props.choices.yours.includes(n) && !(await ask(`Replace “${n}”?`, { kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
+      if (props.choices.yours.includes(n) && !(await ask(`Replace “${n}”?`, { title: "Replace preset?", kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" }))) return;
       if (props.choices.yours.includes(n)) await props.onDelete(n);
       await props.onRename(what.from, n);
     }

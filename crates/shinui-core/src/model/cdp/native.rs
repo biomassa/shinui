@@ -228,7 +228,7 @@ pub fn leg_invert_param(leg: usize) -> usize {
     3 + leg * 2
 }
 
-fn number(name: &str, description: &str, min: f64, max: f64, step: f64, default: f64, automatable: bool) -> ParamDef {
+pub(crate) fn number(name: &str, description: &str, min: f64, max: f64, step: f64, default: f64, automatable: bool) -> ParamDef {
     ParamDef {
         name: name.into(),
         description: description.into(),
@@ -259,7 +259,7 @@ fn number(name: &str, description: &str, min: f64, max: f64, step: f64, default:
     }
 }
 
-fn toggle(name: &str, description: &str, default: bool) -> ParamDef {
+pub(crate) fn toggle(name: &str, description: &str, default: bool) -> ParamDef {
     ParamDef {
         name: name.into(),
         description: description.into(),
@@ -282,7 +282,7 @@ fn toggle(name: &str, description: &str, default: bool) -> ParamDef {
     }
 }
 
-fn native_def(key: &str, bin: &str, title: &str, short: &str, description: &str, params: Vec<ParamDef>) -> ProcessDef {
+pub(crate) fn native_def(key: &str, bin: &str, title: &str, short: &str, description: &str, params: Vec<ParamDef>) -> ProcessDef {
     ProcessDef {
         key: key.into(),
         bin: bin.into(),

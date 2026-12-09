@@ -225,6 +225,7 @@ impl CdpCatalog {
         // Built in code rather than parsed from a TOML — see `native::process_defs` for why.
         // Appended before the user directory so a user definition can still override one.
         by_key.extend(super::native::process_defs());
+        by_key.extend(super::builtin::process_defs());
         // After every `[[process]]` source, so a title override can name a Praat entry too.
         if let Some(w) = apply_title_overrides(&mut by_key, &inflate(TITLE_OVERRIDES_TOML)) {
             warnings.push(w);

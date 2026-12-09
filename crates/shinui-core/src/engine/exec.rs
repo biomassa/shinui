@@ -255,6 +255,7 @@ impl RealExecutor {
             Backend::Praat => self.run_praat_process(task, p, def, &values, ctx),
             Backend::Airwindows => run_airwindows_process(task, def, &values, ctx),
             Backend::Native => run_native(task, def, &values),
+            Backend::Builtin => run_builtin(task, def, &values),
         }
     }
 
@@ -440,6 +441,13 @@ fn run_airwindows_process(task: &NodeTask, def: &ProcessDef, values: &[ParamValu
 }
 
 /// The Mixer and the Crossfade (tui-wave's `submit_native_chain_step`).
+/// A built-in process (`model::cdp::builtin`): the edit Apply makes, over the whole input.
+fn run_builtin(task: &NodeTask, def: &ProcessDef, values: &[ParamValue]) -> Result<NodeOutput, NodeError> {
+    let a = audio_input(task, 0)?;
+    let (channels, rate) = crate::model::cdp::builtin::render(&def.key, values, a.channels.as_ref().clone(), a.sample_rate).map_err(NodeError::Unsupported)?;
+    Ok(plain(Value::Audio(AudioValue::new(channels, rate))))
+}
+
 fn run_native(task: &NodeTask, def: &ProcessDef, values: &[ParamValue]) -> Result<NodeOutput, NodeError> {
     let legs: Vec<&AudioValue> = (0..task.inputs.len()).map(|i| audio_input(task, i)).collect::<Result<_, _>>()?;
     if legs.len() < 2 {

@@ -1,6 +1,7 @@
 //! CDP (Composer's Desktop Project) process catalog and pipeline planning — pure data and
 //! logic, no process spawning (see `src/cdp/runner.rs`) and no UI.
 
+pub mod builtin;
 pub mod catalog;
 pub mod chain;
 pub mod chain_last;

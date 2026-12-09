@@ -33,6 +33,9 @@ pub enum Category {
     /// "how do I mix two branches" should find a domain that says so rather than go hunting
     /// inside 500 effects.
     Native,
+    /// The editor's built-in processes (`model::cdp::builtin`): tui-wave's own edits (Reverse,
+    /// Normalize, Gain, fades, Resample, mixes…), run in this crate.
+    Builtin,
 }
 
 /// Which external program actually runs a `ProcessDef` — derived from `Category`, never
@@ -55,6 +58,8 @@ pub enum Backend {
     /// Distinct from `Airwindows` in two ways: its processes take every input from a branch
     /// rather than transforming one signal, and it renders inline rather than on a worker.
     Native,
+    /// The editor's built-in processes (`model::cdp::builtin`), run in this crate.
+    Builtin,
 }
 
 /// What kind of file a process reads/writes on one side. `Dual*` processes take two input
@@ -1611,6 +1616,7 @@ impl ProcessDef {
             Category::Praat => Backend::Praat,
             Category::Airwindows => Backend::Airwindows,
             Category::Native => Backend::Native,
+            Category::Builtin => Backend::Builtin,
             Category::Time | Category::Pvoc => Backend::Cdp,
         }
     }

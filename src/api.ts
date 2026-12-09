@@ -58,7 +58,7 @@ export type EngineEvent =
 export interface ProcessSummary {
   key: string;
   title: string;
-  backend: "cdp" | "praat" | "airwindows" | "native";
+  backend: "cdp" | "praat" | "airwindows" | "native" | "builtin";
   group: string | null;
   shortDescription: string;
   input: string;
@@ -96,6 +96,22 @@ export const listBuffers = () => invoke<BufferInfo[]>("list_buffers");
 export const bufferInfo = (buffer: BufferId) => invoke<BufferInfo>("buffer_info", { buffer });
 export const closeBuffer = (buffer: BufferId) => invoke<void>("close_buffer", { buffer });
 /** Saves to `path` (Save As) or the file's own path; `bits` 16, 24 or 32 (float), null = keep. */
+// ---- Built-in processes (M1′ D) ----
+export interface BuiltinApplied { info: BufferInfo; cursor: number; selection: [number, number] | null; opened: BufferInfo | null }
+export const applyBuiltin = (buffer: BufferId, key: string, values: ParamValue[], newBuffer: boolean) =>
+  invoke<BuiltinApplied>("apply_builtin", { buffer, key, values, newBuffer });
+export interface BuiltinInfo {
+  channels: number;
+  originalChannels: number[];
+  sampleRate: number;
+  bits: number;
+  measuredThreshold: number | null;
+  /** Auto-trim: [silence seconds, of seconds, inner gaps]. */
+  trim: [number, number, number] | null;
+  empty: number | null;
+}
+export const builtinInfo = (buffer: BufferId, key: string, values: ParamValue[], method: number | null) =>
+  invoke<BuiltinInfo>("builtin_info", { buffer, key, values, method });
 // ---- Edit (M1′ C) ----
 export interface ClipboardInfo { sampleRate: number; channels: number; frames: number }
 /** A routed paste: per channel of the file, a clipboard channel, the sum of all, or silence. */

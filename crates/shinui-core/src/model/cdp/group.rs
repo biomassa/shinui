@@ -107,6 +107,8 @@ pub const PRAAT_GROUPS: &[&str] = &[
 /// driven by this list, and a domain with no groups renders as an empty column that focus
 /// deliberately skips — fine for `All`/`Recent`, wrong for a domain holding real processes.
 pub const NATIVE_GROUPS: &[&str] = &["Combine"];
+/// The editor's built-in processes: one group.
+pub const BUILTIN_GROUPS: &[&str] = &["Built-in"];
 
 pub const AIRWINDOWS_GROUPS: &[&str] = &[
     "Ambience",
@@ -331,6 +333,9 @@ pub fn cdp_group(def: &ProcessDef) -> Option<CdpGroup> {
         return Some(CdpGroup { category: def.category, name });
     }
     // The native combiners follow the same `<Group>/<Name>` convention, with one group.
+    if def.category == Category::Builtin {
+        return Some(CdpGroup { category: def.category, name: BUILTIN_GROUPS[0] });
+    }
     if def.category == Category::Native {
         let cat = def.bin.split('/').next()?;
         let name = NATIVE_GROUPS.iter().find(|g| **g == cat).copied()?;
@@ -340,7 +345,7 @@ pub fn cdp_group(def: &ProcessDef) -> Option<CdpGroup> {
         match def.category {
             Category::Time => "DISTORT",
             Category::Pvoc => "SPECNU",
-            Category::Praat | Category::Airwindows | Category::Native => {
+            Category::Praat | Category::Airwindows | Category::Native | Category::Builtin => {
                 unreachable!("handled above")
             }
         }
@@ -348,7 +353,7 @@ pub fn cdp_group(def: &ProcessDef) -> Option<CdpGroup> {
         let table = match def.category {
             Category::Time => TIME_BINS,
             Category::Pvoc => PVOC_BINS,
-            Category::Praat | Category::Airwindows | Category::Native => {
+            Category::Praat | Category::Airwindows | Category::Native | Category::Builtin => {
                 unreachable!("handled above")
             }
         };
@@ -365,6 +370,7 @@ pub fn groups_for(category: Category) -> &'static [&'static str] {
         Category::Praat => PRAAT_GROUPS,
         Category::Airwindows => AIRWINDOWS_GROUPS,
         Category::Native => NATIVE_GROUPS,
+        Category::Builtin => BUILTIN_GROUPS,
     }
 }
 
@@ -431,7 +437,7 @@ mod tests {
             let expected = match p.category {
                 Category::Time => "DISTORT",
                 Category::Pvoc => "SPECNU",
-                Category::Praat | Category::Airwindows | Category::Native => {
+                Category::Praat | Category::Airwindows | Category::Native | Category::Builtin => {
                     unreachable!("only a CDP entry has bin `fractal`")
                 }
             };

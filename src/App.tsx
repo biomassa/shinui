@@ -43,6 +43,25 @@ interface Sel { start: number; end: number }
 /** What the editor remembers per buffer while another one is shown. */
 interface ViewState { viewStart: number; fpp: number; cursor: number; selection: Sel | null; laneScroll: number }
 
+/** The Process menu's built-ins and their groups ("|" is a separator line). */
+const BUILTIN_MENU = [
+  "builtin_reverse", "builtin_trim", "|",
+  "builtin_normalize", "builtin_gain", "builtin_fade_in", "builtin_fade_out", "builtin_technical_fades", "|",
+  "builtin_resample", "builtin_mix_to_mono", "builtin_mix_to_stereo", "builtin_remove_empty_channels", "|",
+  "builtin_remove_dc", "builtin_high_pass", "builtin_auto_trim",
+];
+const BUILTIN_TITLE: Record<string, string> = {
+  builtin_reverse: "Reverse", builtin_trim: "Trim", builtin_normalize: "Normalize", builtin_gain: "Gain",
+  builtin_fade_in: "Fade In", builtin_fade_out: "Fade Out", builtin_technical_fades: "Technical Fades",
+  builtin_resample: "Resample", builtin_mix_to_mono: "Mix to Mono", builtin_mix_to_stereo: "Mix Multichannel to Stereo",
+  builtin_remove_empty_channels: "Remove Empty Channels", builtin_remove_dc: "Remove DC Offset",
+  builtin_high_pass: "High-Pass Filter", builtin_auto_trim: "Auto-trim Silence",
+};
+/** tui-wave's keys where they're free here (decided 2026-12-09). */
+const BUILTIN_KEYS: Record<string, string> = {
+  builtin_reverse: "Ctrl+R", builtin_normalize: "Ctrl+N", builtin_gain: "Ctrl+G", builtin_trim: "Ctrl+T", builtin_mix_to_mono: "Ctrl+M",
+};
+
 export default function App() {
   const [buffers, setBuffers] = createSignal<BufferInfo[]>([]);
   const [active, setActive] = createSignal<BufferId | null>(null);
@@ -236,7 +255,7 @@ export default function App() {
     const info = buffers().find((b) => b.buffer === id);
     if (!info) return;
     if (info.dirty) {
-      const r = await message(`Save changes to “${info.name}”?`, { kind: "warning", buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
+      const r = await message(`Save changes to “${info.name}”?`, { title: `Close “${info.name}”?`, kind: "warning", buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
       if (r === "Yes" || r === "Save") {
         if (!(await saveFile(id))) return;
       } else if (!(r === "No" || r === "Don't save")) return;
@@ -409,7 +428,7 @@ export default function App() {
     onCleanup(() => unlistenEngine?.());
     // Jobs the node window starts show in this window's jobs list too.
     let unlistenPatch: (() => void) | undefined;
-    void listen<{ job: number; label: string; preview: boolean }>("patch-job", (e) => jobStore.track(e.payload.job, e.payload.label, "", e.payload.preview)).then(
+    void listen<{ job: number; label: string; preview: boolean }>("patch-job", (e) => jobStore.track(e.payload.job, e.payload.label, "", e.payload.preview, true)).then(
       (u) => (unlistenPatch = u),
     );
     onCleanup(() => unlistenPatch?.());
@@ -912,6 +931,53 @@ export default function App() {
     }
   }
 
+  // ---- built-in processes (M1′ D, decided 2026-12-09) ----------------------------------------------
+
+  const INSTANT = new Set(["builtin_reverse", "builtin_trim", "builtin_technical_fades"]);
+  /** After a built-in's Apply: the edited file with its cursor and selection, or the new file. */
+  async function builtinApplied(r: api.BuiltinApplied) {
+    if (r.opened) {
+      updateInfo(r.info);
+      setBuffers((list) => [...list, r.opened!]);
+      await switchTo(r.opened.buffer);
+      return;
+    }
+    updateInfo(r.info);
+    setCursor(r.cursor);
+    setSelection(r.selection ? { start: r.selection[0], end: r.selection[1] } : null);
+  }
+  /** Opens a process in the panel; Reverse, Trim and Technical Fades apply at once instead. */
+  async function pickProcess(key: string) {
+    if (!INSTANT.has(key)) return setSelectedProcess(key);
+    const id = active();
+    if (id === null) return;
+    await stop();
+    await syncSelection(id);
+    try {
+      await builtinApplied(await api.applyBuiltin(id, key, [], false));
+    } catch (e) {
+      await message(String(e), { title: "Can't apply", kind: "error" });
+    }
+  }
+
+  function builtinCommands(): Record<string, Command> {
+    const out: Record<string, Command> = {};
+    for (const k of BUILTIN_MENU) {
+      if (k === "|") continue;
+      out[`b:${k}`] = {
+        label: BUILTIN_TITLE[k],
+        keys: BUILTIN_KEYS[k] ? [BUILTIN_KEYS[k]] : undefined,
+        run: () => void pickProcess(k),
+        enabled: () =>
+          hasFile() &&
+          (k !== "builtin_trim" || selection() !== null) &&
+          (k !== "builtin_mix_to_mono" || (file()?.channels ?? 0) >= 2) &&
+          (k !== "builtin_mix_to_stereo" || (file()?.channels ?? 0) >= 3),
+      };
+    }
+    return out;
+  }
+
   // ---- saving (M1′ A, decided 2026-12-09) ---------------------------------------------------------
 
   /** Dither as last chosen per file (plain Save reuses it). */
@@ -964,6 +1030,7 @@ export default function App() {
     const dirty = buffers().filter((b) => b.dirty).length;
     if (dirty > 0) {
       const r = await message(dirty === 1 ? "1 file has unsaved changes." : `${dirty} files have unsaved changes.`, {
+        title: "Quit shinui?",
         kind: "warning",
         buttons: { yes: "Save all", no: "Don't save", cancel: "Cancel" },
       });
@@ -1013,6 +1080,7 @@ export default function App() {
     nextFile: { label: "Next file", keys: ["Ctrl+Tab"], run: () => cycleFile(1), enabled: () => buffers().length > 1 },
     prevFile: { label: "Previous file", keys: ["Ctrl+Shift+Tab"], run: () => cycleFile(-1), enabled: () => buffers().length > 1 },
     shortcuts: { label: "Keyboard shortcuts", keys: ["Ctrl+/"], run: () => setShortcutsOpen(true) },
+    ...builtinCommands(),
     browse: { label: "Browse processes…", keys: ["Ctrl+K"], run: () => setPaletteOpen(true) },
     nodeWindow: { label: "Node window", keys: ["Ctrl+Shift+N"], run: () => void openNodeWindow() },
     about: { label: "About shinui", run: () => void about() },
@@ -1043,7 +1111,16 @@ export default function App() {
     },
     { label: "View", mnemonic: "v", items: [{ command: "zoomIn" }, { command: "zoomOut" }, { command: "zoomSel" }, { command: "fit" }, { separator: true }, { command: "sidebar" }] },
     { label: "Play", mnemonic: "p", items: [{ command: "playStop" }, { command: "pause" }, { separator: true }, { command: "goStart" }, { command: "goEnd" }] },
-    { label: "Process", mnemonic: "r", items: [{ command: "browse" }] },
+    {
+      label: "Process",
+      mnemonic: "r",
+      items: [
+        // The built-ins first, in tui-wave's groups (decided 2026-12-09).
+        ...BUILTIN_MENU.map((k) => (k === "|" ? { separator: true as const } : { command: `b:${k}` })),
+        { separator: true },
+        { command: "browse" },
+      ],
+    },
     {
       label: "Window",
       mnemonic: "w",
@@ -1291,7 +1368,7 @@ export default function App() {
           </div>
           <Show
             when={sidebarTab() === "files"}
-            fallback={<Browser selected={selectedProcess()} onPick={setSelectedProcess} />}
+            fallback={<Browser selected={selectedProcess()} onPick={(k) => void pickProcess(k)} />}
           >
             <Files buffers={buffers()} active={active()} onSelect={(id) => void switchTo(id)} onClose={(id) => void closeBuffer(id)} />
           </Show>
@@ -1401,6 +1478,7 @@ export default function App() {
             }}
             duration={(processRange()[1] - processRange()[0]) / (file()?.sampleRate ?? 48000)}
             onClose={() => setSelectedProcess(null)}
+            onBuiltinApplied={(r) => void builtinApplied(r)}
           />
         )}
       </Show>
@@ -1431,7 +1509,7 @@ export default function App() {
       </footer>
       <Cards onOpened={(b) => void api.listBuffers().then((l) => { setBuffers(l); void switchTo(b); })} />
       <Show when={paletteOpen()}>
-        <Palette onPick={setSelectedProcess} onClose={() => setPaletteOpen(false)} />
+        <Palette onPick={(k) => void pickProcess(k)} onClose={() => setPaletteOpen(false)} />
       </Show>
       <Show when={shortcutsOpen()}>
         <div class="overlay-backdrop" onMouseDown={() => setShortcutsOpen(false)}>

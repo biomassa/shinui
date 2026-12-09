@@ -16,6 +16,8 @@ export interface Job {
   started: number;
   overdueSeconds: number | null;
   failed: { reason: string; details: string[] } | null;
+  /** Started in the node window: its failures show there, not as cards here (decided 2026-12-09). */
+  quiet?: boolean;
 }
 
 export interface Decision {
@@ -30,7 +32,7 @@ const [state, setState] = createStore<{ jobs: Job[]; decisions: Decision[] }>({ 
 export const jobs = state;
 
 /** Called when the UI starts a job, so the list and cards can name it. */
-export function track(job: number, title: string, fileName: string, preview: boolean) {
+export function track(job: number, title: string, fileName: string, preview: boolean, quiet = false) {
   const ended = early.get(job);
   early.delete(job);
   setState(
@@ -47,6 +49,7 @@ export function track(job: number, title: string, fileName: string, preview: boo
         started: Date.now(),
         overdueSeconds: null,
         failed: null,
+        quiet,
       });
     }),
   );
@@ -101,17 +104,19 @@ function deliver(ev: EngineEvent) {
         case "jobFailed": {
           const j = find(s, ev.job);
           if (!j) break;
-          if (ev.cancelled) s.jobs = s.jobs.filter((x) => x.job !== ev.job);
+          if (ev.cancelled || j.quiet) s.jobs = s.jobs.filter((x) => x.job !== ev.job);
           else j.failed = { reason: ev.reason, details: ev.details };
           break;
         }
         case "jobRefused": {
           const j = find(s, ev.job);
-          if (j) j.failed = { reason: ev.reason, details: [ev.reason] };
+          if (j?.quiet) s.jobs = s.jobs.filter((x) => x.job !== ev.job);
+          else if (j) j.failed = { reason: ev.reason, details: [ev.reason] };
           break;
         }
         case "needsDecision": {
           const j = find(s, ev.job);
+          if (j?.quiet) break; // asked in the node window instead
           s.decisions.push({ pending: ev.pending, title: j?.title ?? "", fileName: j?.fileName ?? "", buffer: ev.buffer, reason: ev.reason });
           break;
         }

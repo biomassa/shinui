@@ -210,6 +210,22 @@ to-two-day test, before the UI-heavy milestones:
 - Decided 2026-12-09 (user): no browser right-click menu anywhere (text fields keep theirs);
   shinui menus come per place, each asked first; dev builds open the inspector with Ctrl+Shift+I.
 
+### Node window feedback (user, 2026-12-09)
+- [x] Render: the Render button reads "Rendering…" with a progress bar (uncached nodes done of
+      to do); Output nodes show "Rendering" then "Done" (green) until the patch changes; the top
+      bar says "Rendered → <file>" / "replaced the selection in <file>" (also when all was
+      cached); failures show as before. Fixed: a fast job's events arriving before its id was
+      known were dropped; a node that just finished no longer flashes "Needs render".
+- [x] Nodes keep their size once placed: the status line and progress bar always have their room
+      (process, Output, Analyse, Resynthesise nodes).
+- [x] Node-window failures show only there: on the node and as "Render failed: <reason>" (red,
+      13 px) in the top bar; decisions (file edited, rate/channels differ) as the editor's card in
+      the node window's corner; the editor shows no cards for node-window jobs. A failed preview
+      isn't retried until the patch changes (it blinked). Long messages wrap in the top bar.
+- [x] Bypass on process nodes: a text toggle left of the headphones reading "On" (lit) or
+      "Off" when bypassed (user: the glyph was too small), key B on the selected nodes, Edit ▸
+      Bypass.
+
 ### Presets in the node window (user, 2026-12-09, "rather urgently"; Edit paused for it)
 - [x] Per-node presets (built and checked on Xvfb 2026-12-09), shared with the editor's process panel (same store per process): the
       preset row ("Preset: Default", Factory / Yours, Save, Rename, Delete) in the inspector and
@@ -275,7 +291,36 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       New File from Right Channel | Select all, Select none.
       tui-wave's spec: Cut, Copy, Paste (clipboard across files), Delete, Copy to new buffer,
       New from left / right channel; markers move with the audio; per-file undo already exists
-- [ ] D. Built-in processes (§8): Reverse, Normalize, Gain, Fade In, Fade Out, Trim, Technical
+- [x] D. Built-in processes (§8) — built 2026-12-09 (`model::cdp::builtin`, Backend::Builtin; checked on Xvfb:
+      Auto-trim, Remove Empty Channels, Mix to Stereo, Reverse, Gain, the node sidebar). Decided 2026-12-09 (user): in the docked process panel (settings,
+      auto-preview, Play preview, A/B, Apply), also listed in the Processes tab and Ctrl+K as
+      "Built-in"; Reverse, Trim and Technical Fades apply at once (undo); keys only where
+      tui-wave's are free here: Reverse Ctrl+R, Normalize Ctrl+N, Gain Ctrl+G, Trim Ctrl+T, Mix
+      to Mono Ctrl+M; Process menu starts with them in groups: Reverse, Trim | Normalize, Gain,
+      Fade In, Fade Out, Technical Fades | Resample, Mix to Mono, Mix Multichannel to Stereo,
+      Remove Empty Channels | Remove DC Offset, High-Pass Filter, Auto-trim Silence.
+      Round 2 (2026-12-09): range ones (Reverse, Normalize, Gain, Fade In/Out, High-Pass, Mix to
+      Mono, Mix Multichannel to Stereo) are also nodes, the rest editor-only; Resample, Remove DC
+      and Remove Empty Channels have no preview (Apply only, note "Acts on the whole file.");
+      Apply to Selection / New buffer kept for range ones; tui-wave's defaults (Normalize 0.0
+      dBFS, Gain 0 dB, Exp fades, High-Pass default cutoff, Remove Empty −48 dBFS, Resample
+      48000, Technical Fades 5 ms whole file, Auto-trim threshold measured). Panels as in the
+      mockup `builtin_process_panels_mockup` (Gain Mode Both / Per channel, Left / Right, "Soft
+      clip (tanh)"; Mix to Mono rows "Ch n" dB + mute = −inf; Mix to Stereo header, rows L / R /
+      Both / Skip + dB, "Limiter, ceiling", "L: n · R: n · Both: n · dropped: n"; Auto-trim
+      "Threshold by" Noise floor / Peak, Threshold, Min. silence, Keep before, Keep after, Fade,
+      "Remove gaps inside", "Snap to zero crossings", "<x>s of <y>s is silence · <n> gaps");
+      simple rows: Normalize Target (dBFS); fades Curve Exp / Log / Linear; High-Pass Cutoff (Hz);
+      Remove DC "Measure by" Median / Mean; Remove Empty Channels Threshold (dBFS) + "Removes <n>
+      of <m> channels."; Resample Rate (Hz) list 22050…192000 plus typed; crumb "Built-in".
+      After the build (2026-12-09): Mix to Stereo's ceiling defaults to −0.1 dB (as the mockup);
+      "1 gap" singular; built-ins are pink #f5c2e7 in the node window; the
+      Files list wraps long names instead of cutting them; every prompt has its own title (Close
+      “<file>”?, Quit shinui?, Replace preset?, Unsaved patch, Files not open, Input without a
+      file) so the niri rule (title ^(shinui|Nodes — .*)$) leaves dialogs unmaximized.
+      Engine plan: preview through the engine (a built-in backend running the core Command on
+      the input), Apply through the core Commands (undo, markers, rate/channel changes).
+      tui-wave's spec: Reverse, Normalize, Gain, Fade In, Fade Out, Trim, Technical
       Fades, Resample, Mix to Mono, Mix Multichannel to Stereo (per-channel routing, dB, limiter
       and ceiling, summary counts), Remove Empty Channels (threshold), Remove DC Offset,
       High-Pass Filter, Auto-trim silence; selection or whole file; with undo

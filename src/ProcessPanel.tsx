@@ -4,11 +4,12 @@
 // looped, with A/B against the dry selection), Apply to Selection / New buffer, Apply.
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { message, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Play, Square, X } from "lucide-solid";
 import * as api from "./api";
 import type { BufferInfo, ParamDef, ParamValue, ProcessDef, UserPreset } from "./api";
 import PresetRow from "./PresetRow";
+import BuiltinParams, { WHOLE_FILE } from "./BuiltinParams";
 import { listen } from "@tauri-apps/api/event";
 import { subscribe, track } from "./jobs";
 import type { AutomationSpec } from "./AutomationEditor";
@@ -54,6 +55,8 @@ export default function ProcessPanel(props: {
   /** Length of what will be processed (the selection, or the whole file), in seconds. */
   duration: number;
   onClose: () => void;
+  /** A built-in's Apply (an edit of the file, or a new file): the editor takes it from here. */
+  onBuiltinApplied: (r: api.BuiltinApplied) => void;
 }) {
   const [def, setDef] = createSignal<ProcessDef | null>(null);
   const [defaults, setDefaults] = createSignal<ParamValue[]>([]);
@@ -481,9 +484,27 @@ export default function ProcessPanel(props: {
 
   /** A process this panel can't run yet (formant data comes with the node window). */
   const unavailable = () => !!def()?.params.some((p) => p.kind === "formant_buffer_ref");
+  const builtin = () => summary()?.backend === "builtin";
+  const wholeFile = () => WHOLE_FILE.has(props.processKey);
   async function run(preview: boolean) {
     const d = def();
     if (!d || unavailable()) return;
+    // Built-ins: Apply is an undoable edit in the core (or a new file); whole-file ones have no
+    // preview (decided 2026-12-09).
+    if (builtin()) {
+      if (preview && wholeFile()) return;
+      if (!preview) {
+        if (!props.buffer) return;
+        await props.stopEditorPlayback();
+        try {
+          props.onBuiltinApplied(await api.applyBuiltin(props.buffer.buffer, props.processKey, JSON.parse(JSON.stringify(values)) as ParamValue[], !wholeFile() && (newBuffer() || forcedNew())));
+          void markUsed(props.processKey);
+        } catch (e) {
+          await message(String(e), { title: "Can't apply", kind: "error" });
+        }
+        return;
+      }
+    }
     if (readsAudio() && !props.buffer) return;
     if (preview && detecting() > 0) return; // waits for the pitch track
     try {
@@ -615,7 +636,7 @@ export default function ProcessPanel(props: {
             <div class="panel-sec">
               <div class="panel-crumb">
                 {BACKEND_LABEL[summary()?.backend ?? ""]}
-                {summary()?.group ? ` · ${summary()!.group}` : ""}
+                {summary()?.group && summary()!.group !== BACKEND_LABEL[summary()!.backend] ? ` · ${summary()!.group}` : ""}
               </div>
               <div class="panel-title">
                 <h2 title={d().description}>{d().title}</h2>
@@ -634,6 +655,10 @@ export default function ProcessPanel(props: {
             </div>
 
             <div class="panel-sec panel-params">
+              <Show when={builtin()}>
+                <BuiltinParams processKey={props.processKey} values={values} setValue={setValue} buffer={props.buffer} selection={props.selection} />
+              </Show>
+              <Show when={!builtin()}>
               <ParamList
                 ctx={{
                   def: () => d(),
@@ -658,6 +683,7 @@ export default function ProcessPanel(props: {
                   },
                 }}
               />
+              </Show>
               <Show when={drawing()}>
                 <label class="prm prm-check">
                   <input type="checkbox" checked={playAfter()} onChange={(e) => setPlayAfter(e.currentTarget.checked)} />
@@ -725,6 +751,7 @@ export default function ProcessPanel(props: {
               </div>
             </Show>
 
+            <Show when={!(builtin() && wholeFile())}>
             <div class="panel-sec">
               <div class="preview-status" classList={{ failed: status().kind === "failed", ready: status().kind === "ready" }}>
                 {detecting() > 0
@@ -756,8 +783,10 @@ export default function ProcessPanel(props: {
                 </button>
               </div>
             </div>
+            </Show>
 
             <div class="panel-sec panel-apply">
+              <Show when={!(builtin() && wholeFile())}>
               <div class="prm-label">
                 <span>Apply to</span>
               </div>
@@ -769,6 +798,7 @@ export default function ProcessPanel(props: {
                   New buffer
                 </button>
               </div>
+              </Show>
               <button class="btn primary" disabled={unavailable() || (readsAudio() && !props.buffer)} onClick={() => void run(false)}>
                 Apply
               </button>
