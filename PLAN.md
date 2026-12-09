@@ -348,7 +348,8 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       flag: Rename…, Delete; double-click in the waveform selects between the surrounding
       markers (file start/end when none). tui-wave's keys: M insert ("Marker N"), Shift+M delete
       nearest, [ ] jump, { } extend the selection, (M with a marker already at the cursor inserts
-      where the mouse is over the waveform; user, 2026-12-09) T markers at transients (whole file, one undo
+      where the mouse is over the waveform; user, 2026-12-09); marker-aware like tui-wave: { } extend to the
+      file's start / end with no marker that way; double-click between markers snaps with Snap on T markers at transients (whole file, one undo
       step), + / − threshold (13 dB default, 1–24, remembered), / and \ next/previous rising
       edge. A "Markers" menu right before Process (moved by the user from between Edit and View) (Insert Marker, Delete Marker, Rename Marker…,
       Previous / Next Marker, Extend Selection to Previous / Next Marker, Select Between Markers,

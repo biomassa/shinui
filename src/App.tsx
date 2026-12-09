@@ -1058,7 +1058,11 @@ export default function App() {
     if (!f) return;
     const a = [...markersAt()].reverse().find((p) => p <= frame) ?? 0;
     const b = markersAt().find((p) => p > frame) ?? f.frames;
-    if (b > a) applyRange(a, b);
+    if (b > a) {
+      applyRange(a, b);
+      selHead = null;
+      void snapSelection(); // with Snap on, the edges go to zero crossings, as in tui-wave
+    }
   }
   async function transients() {
     const id = active();
@@ -1351,8 +1355,9 @@ export default function App() {
     mRename: { label: "Rename Marker…", run: () => setRenaming(nearestMarker(cursor())), enabled: () => markerList().length > 0 },
     mPrev: { label: "Previous Marker", keys: ["["], run: () => { const p = prevMarker(cursor()); if (p !== null) moveCursor(p); }, enabled: () => markerList().length > 0 },
     mNext: { label: "Next Marker", keys: ["]"], run: () => { const p = nextMarker(cursor()); if (p !== null) moveCursor(p); }, enabled: () => markerList().length > 0 },
-    mExtPrev: { label: "Extend Selection to Previous Marker", keys: ["Shift+{"], run: () => { const p = prevMarker(headNow()); if (p !== null) extendTo(p); }, enabled: () => markerList().length > 0 },
-    mExtNext: { label: "Extend Selection to Next Marker", keys: ["Shift+}"], run: () => { const p = nextMarker(headNow()); if (p !== null) extendTo(p); }, enabled: () => markerList().length > 0 },
+    // With no marker that way, to the file's start / end, as tui-wave does.
+    mExtPrev: { label: "Extend Selection to Previous Marker", keys: ["Shift+{"], run: () => extendTo(prevMarker(headNow()) ?? 0), enabled: hasFile },
+    mExtNext: { label: "Extend Selection to Next Marker", keys: ["Shift+}"], run: () => extendTo(nextMarker(headNow()) ?? file()?.frames ?? 0), enabled: hasFile },
     mBetween: { label: "Select Between Markers", run: () => selectBetween(cursor()), enabled: hasFile },
     mTransients: { label: `Markers at Transients (${threshold()} dB)`, keys: ["T"], run: () => void transients(), enabled: hasFile },
     mThrUp: { label: "Transient Threshold Up", keys: ["="], run: () => { setThreshold(threshold() + 1); flashThreshold(); }, enabled: hasFile },
