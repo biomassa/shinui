@@ -777,7 +777,7 @@ Sub-steps:
       Found on the way (all processes): the panel reloaded its form after every splice, undo
       or redo, resetting every setting; it now reloads only when the buffer id changes (checked
       in the app: Range dB kept through an Apply and two undos).
-- [ ] UPIC_Draw_Synthesis (next, decided 2026-12-08, mockup `shinui_upic_draw_synthesis_options`):
+- [x] UPIC_Draw_Synthesis (decided 2026-12-08, mockup `shinui_upic_draw_synthesis_options`):
       one overlay with the pitch canvas (all arcs, the current one bold with its mass fan),
       the current arc's envelope below ("Envelope (dB), arc N", bottom band "off") and its
       waveform cycle beside ("Waveform, one cycle, arc N"); bar "Arcs" with chips "1 · Mass"
@@ -808,7 +808,11 @@ Sub-steps:
       lines. Slice 3 done 2026-12-10: "Play arc" in the arcs editor's bar renders the panel's
       settings with every other arc emptied (the arc keeps its number, so its voices) and plays
       it; the panel's own preview is untouched; greyed while it renders. Checked on Xvfb (not
-      heard: null sink). Next: slice 4 (keep arcs as files).
+      heard: null sink). Slice 4 done 2026-12-10: "Keep individual arcs" (shinui's own
+      checkbox under "Play after Apply"; the script's switch stays locked) opens each drawn arc
+      as its own new file after Apply, "UPIC Draw Synthesis – arc N" (apply requests can now
+      carry a result name). Checked on Xvfb: three files from two arcs; the last arc ends up
+      as the active file. UPIC done.
 - [ ] Spatial_Trajectory_Painter
 - [ ] Draw_Intensity_Envelope
 - [ ] Pitch_Contour_Graphic_Score

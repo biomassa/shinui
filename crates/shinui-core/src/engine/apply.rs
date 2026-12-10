@@ -51,6 +51,9 @@ pub struct ApplyRequest {
     /// Sources for the process's parameter inlets (`graph::param_inlets`), in that order;
     /// `None` leaves an optional one empty (M1′ L: formant data for Formants / Oneform Put).
     pub param_inputs: Vec<Option<InputSource>>,
+    /// A name for a result opened as a new file, instead of "<source> – <process>" (UPIC's kept
+    /// arcs: "<result name> – arc N").
+    pub result_name: Option<String>,
 }
 
 #[derive(Debug)]
@@ -102,6 +105,9 @@ fn declares_a_channel_count(title: &str) -> bool {
 /// The name of a result opened as a new buffer: "<source> – <process>", or the process title
 /// for a process that reads no buffer (decided 2026-12-07).
 pub fn result_name(lookup: &dyn ProcessLookup, source_stem: &str, req: &ApplyRequest) -> String {
+    if let Some(name) = &req.result_name {
+        return name.clone();
+    }
     let title = lookup.process(&req.key).map_or_else(|| req.key.clone(), |d| d.title.clone());
     let reads_audio = lookup.process(&req.key).is_some_and(|d| !matches!(d.input, IoKind::None | IoKind::Photo));
     if reads_audio && !source_stem.is_empty() { format!("{source_stem} \u{2013} {title}") } else { title }
@@ -263,6 +269,7 @@ mod tests {
             dest: ApplyDest::Selection,
             extra_inputs: vec![],
             param_inputs: vec![],
+            result_name: None,
             photo: None,
             pvoc: PvocSettings { points: 2048, overlap: 4 },
             snap_to_zero: false,
@@ -303,6 +310,7 @@ mod tests {
             dest: ApplyDest::Selection,
             extra_inputs: vec![],
             param_inputs: vec![],
+            result_name: None,
             photo: None,
             pvoc: PvocSettings::default(),
             snap_to_zero: false,

@@ -87,6 +87,8 @@ export interface ApplyArgs {
   undoLabel: string;
   /** Formant data for Formants / Oneform Put (a row in OPEN). */
   formantData?: number | null;
+  /** The name of a result opened as a new file, when not the usual one. */
+  resultName?: string | null;
 }
 
 export const listProcesses = () => invoke<ProcessSummary[]>("list_processes");

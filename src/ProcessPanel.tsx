@@ -481,10 +481,8 @@ export default function ProcessPanel(props: {
       realization: slots[k]?.realization !== undefined ? ((values[slots[k].realization] as { Choice?: number })?.Choice ?? 0) : 0,
     }));
   };
-  /** Play arc: the panel's settings with every other arc emptied, rendered and played. */
-  async function playArcAlone(arcs: Arc[], k: number) {
-    const d = def();
-    if (!d) return;
+  /** The panel's settings with every arc but `k` emptied (`k` keeps its number, so its voices). */
+  function arcAlone(arcs: Arc[], k: number): ParamValue[] {
     const slots = arcSlots();
     const vals = JSON.parse(JSON.stringify(values)) as ParamValue[];
     arcs.forEach((a, j) => {
@@ -495,6 +493,15 @@ export default function ProcessPanel(props: {
       if (sl.envelope !== undefined) vals[sl.envelope] = { Breakpoints: a.envelope } as ParamValue;
       if (sl.realization !== undefined) vals[sl.realization] = { Choice: a.realization } as ParamValue;
     });
+    return vals;
+  }
+  /** Keep individual arcs (decided 2026-12-08): after Apply, each arc opens as its own file. */
+  const [keepArcs, setKeepArcs] = createSignal(false);
+  /** Play arc: the panel's settings with every other arc emptied, rendered and played. */
+  async function playArcAlone(arcs: Arc[], k: number) {
+    const d = def();
+    if (!d) return;
+    const vals = arcAlone(arcs, k);
     await props.stopEditorPlayback();
     await stopPreview();
     // Listening before the job starts: a cached render can end before its id comes back.
@@ -616,6 +623,16 @@ export default function ProcessPanel(props: {
         setStatus({ kind: "rendering" });
       } else applyJobs.add(job);
       track(job, d.title, readsAudio() ? props.buffer?.name ?? "" : "", preview);
+      // Each drawn arc as its own new file, "<result name> – arc N" (decided 2026-12-08).
+      if (!preview && arcsKind() && keepArcs()) {
+        const arcs = currentArcs();
+        for (let k = 0; k < arcs.length; k++) {
+          if (!arcs[k].pitch.length) continue;
+          const name = `${d.title} \u2013 arc ${k + 1}`;
+          const kj = await api.applyProcess({ ...args(false), values: arcAlone(arcs, k), newBuffer: true, resultName: name });
+          track(kj, name, "", false);
+        }
+      }
     } catch (reason) {
       if (preview) setStatus({ kind: "failed", reason: String(reason) });
     }
@@ -800,6 +817,12 @@ export default function ProcessPanel(props: {
                 <label class="prm prm-check">
                   <input type="checkbox" checked={playAfter()} onChange={(e) => setPlayAfter(e.currentTarget.checked)} />
                   Play after Apply
+                </label>
+              </Show>
+              <Show when={arcsKind()}>
+                <label class="prm prm-check">
+                  <input type="checkbox" checked={keepArcs()} onChange={(e) => setKeepArcs(e.currentTarget.checked)} />
+                  Keep individual arcs
                 </label>
               </Show>
             </div>

@@ -98,6 +98,7 @@ fn apply(buffer: Option<BufferId>, key: &str, values: Vec<ParamValue>, preview: 
         dest: ApplyDest::Selection,
         extra_inputs: vec![],
         param_inputs: vec![],
+        result_name: None,
         photo: None,
         pvoc: PvocSettings::default(),
         snap_to_zero: false,

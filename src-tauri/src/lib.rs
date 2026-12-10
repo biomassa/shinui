@@ -434,6 +434,9 @@ struct ApplyArgs {
     /// Formant data picked for Formants Put / Oneform Put (a row in OPEN, M1′ L).
     #[serde(default)]
     formant_data: Option<u64>,
+    /// The name of a result opened as a new file, when not the usual one (UPIC's kept arcs).
+    #[serde(default)]
+    result_name: Option<String>,
 }
 
 /// Applies or previews a process. Returns the job, or why it can't start.
@@ -463,6 +466,7 @@ fn apply_process(args: ApplyArgs, state: tauri::State<'_, AppState>) -> Result<u
         dest: if args.new_buffer { ApplyDest::NewBuffer } else { ApplyDest::Selection },
         extra_inputs: args.extra_buffers.into_iter().map(InputSource::WholeBuffer).collect(),
         param_inputs: param_inputs,
+        result_name: args.result_name,
         photo: args.photo.map(PathBuf::from),
         pvoc: PvocSettings { points: args.pvoc_points.unwrap_or(defaults.points), overlap: args.pvoc_overlap.unwrap_or(defaults.overlap) },
         snap_to_zero: args.snap_to_zero,
