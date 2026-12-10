@@ -1432,6 +1432,7 @@ mod tests {
     /// Pitch Contour Graphic Score runs headless with its page browser off and its PNG export
     /// into the run's folder; the runner collects the pages (decided 2026-12-10).
     #[test]
+    #[ignore = "score-related scripts are excluded for now by decision (2026-12-10)"]
     fn pitch_contour_graphic_score_yields_png_pages() {
         require_praat!();
         let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
@@ -1491,6 +1492,7 @@ mod tests {
     /// Formant to MusicXML: the save dialog is answered with a file in the run's folder, which
     /// comes back as the side file, beside the chord audio (decided 2026-12-10).
     #[test]
+    #[ignore = "score-related scripts are excluded for now by decision (2026-12-10)"]
     fn formant_chords_return_their_musicxml() {
         require_praat!();
         let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");

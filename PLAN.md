@@ -831,7 +831,7 @@ Sub-steps:
       on preview playback (`play_result` mix). Real-Praat test: 8-ch line 1 → 8, 1st-order
       ambiX. Checked on Xvfb: both representations, fields switching, map, wrap, preview.
 - [ ] Draw_Intensity_Envelope
-- [x] Pitch_Contour_Graphic_Score (decided 2026-12-10, user): not a drawing script; a paginated
+- [x] Pitch_Contour_Graphic_Score (decided 2026-12-10, user; excluded for now later the same day, score-related): not a drawing script; a paginated
       score picture. Shown in shinui's picture viewer over the waveform with its own page
       browser (Previous / Next, "Page n of N", Export all…, Close): the script runs once with
       its PNG export into a temporary folder and Praat's page browser off. Preview renders and
@@ -881,10 +881,11 @@ Sub-steps:
         catalog `praat_side_file`, the runner keeps the file as the result's sidecar,
         `save_result_side_file`. Real-Praat test: score-partwise MusicXML. Checked on Xvfb:
         the button and New buffer only (the save dialog itself not driven on Xvfb).
-  - [x] `Analysis/OM_Score_Transformer.praat`: left out, "exclude score-related stuff" (user,
-        2026-12-10); in NEVER_PLANNED. Score-related scripts in the rest of the review are
-        treated the same; the two built before (Formant to MusicXML's score, Pitch Contour
-        Graphic Score) are kept unless the user says otherwise.
+  - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
+        stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
+        and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
+        machinery they added (pages, side files, save-file dialogs) and their real-Praat tests
+        (marked ignored) stay for when they come back.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 
