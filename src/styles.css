@@ -614,3 +614,42 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .export-ch-row { display: flex; align-items: center; gap: 8px; }
 .export-ch-row .seg button { white-space: nowrap; padding: 0 8px; }
 .export-ch-name { flex: 1; min-width: 0; font-size: 12px; color: var(--subtext0); overflow-wrap: anywhere; }
+
+/* Record panel, stacked above the Process panel (decided 2026-12-10) */
+.right-col { width: 340px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--mantle); border-left: 1px solid var(--surface0); }
+.right-col > .panel { flex: 1; min-height: 0; width: auto; border-left: 0; }
+.rec-panel { flex: none; border-bottom: 1px solid var(--surface0); }
+.rec-head { display: flex; align-items: center; gap: 4px; padding: 10px 14px 6px; }
+.rec-head h2 { margin: 0; font-size: 16px; font-weight: 600; flex: 1; }
+.rec-body { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 12px; }
+.rec-row { display: flex; align-items: center; gap: 6px; }
+.rec-row .grow { flex: 1; min-width: 0; }
+.rec-k { width: 64px; flex: none; font-size: 12px; color: var(--subtext0); }
+.rec-k2 { font-size: 12px; color: var(--subtext0); }
+.rec-row .seg { flex: 1; }
+.rec-num { width: 52px; }
+.rec-meters { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 0; }
+.rec-meter { display: flex; align-items: center; gap: 6px; }
+.rec-ch { width: 10px; font-size: 11px; color: var(--subtext0); text-align: center; }
+.rec-bar { position: relative; flex: 1; height: 9px; border-radius: 2px; background: var(--surface0); overflow: hidden; }
+.rec-fill { position: absolute; inset: 0; background: linear-gradient(90deg, var(--green) 0 70%, var(--yellow) 70% 90%, var(--red) 90%); }
+.rec-meters.off .rec-fill { opacity: 0; }
+.rec-hold { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+.rec-clip { width: 10px; height: 10px; padding: 0; border: 0; border-radius: 50%; background: var(--surface1); cursor: pointer; flex: none; }
+.rec-clip.lit { background: var(--red); }
+.rec-scale { position: relative; height: 13px; margin: 0 16px 0 16px; font-size: 10.5px; color: var(--subtext0); }
+.rec-scale span { position: absolute; transform: translateX(-50%); }
+.rec-scale span:first-child { transform: none; }
+.rec-scale span:last-child { transform: translateX(-100%); }
+.rec-transport .btn { flex: 1; padding: 0 6px; }
+.btn.rec-go { color: var(--red); }
+.btn.rec-go:disabled { color: var(--overlay0); }
+.btn.rec-go.on { border-color: var(--red); background: rgba(243, 139, 168, 0.15); }
+.rec-time { font: 16px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.rec-status { font-size: 12px; color: var(--subtext0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar button.recording { border-color: var(--red); color: var(--red); }
+.rec-dot { color: var(--red); }
+.panel-title h2 { flex: 1; }
+.panel.collapsed .panel-sec ~ .panel-sec, .panel.collapsed .panel-sec > :not(.panel-crumb):not(.panel-title) { display: none; }
+.right-col > .panel.collapsed { flex: none; }
+.prm-select:disabled { color: var(--overlay0); cursor: default; }

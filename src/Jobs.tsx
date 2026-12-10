@@ -1,6 +1,7 @@
 // The jobs list (status bar) and the cards for results and failures. Wording agreed
 // 2026-12-07 (from the editor mockup).
 import { createSignal, For, onCleanup, Show } from "solid-js";
+import type { JSX } from "solid-js";
 import { TriangleAlert, X } from "lucide-solid";
 import * as api from "./api";
 import { dismissFailure, jobs, resolveDecision, running } from "./jobs";
@@ -80,12 +81,13 @@ export function JobsButton() {
 }
 
 /** Cards in the corner: results waiting for a decision, and failures. They stay until answered. */
-export function Cards(props: { onOpened: (buffer: api.BufferId) => void; /** The node window: decisions only. */ decisionsOnly?: boolean }) {
+export function Cards(props: { onOpened: (buffer: api.BufferId) => void; /** The node window: decisions only. */ decisionsOnly?: boolean; /** More cards (the recorder's), first. */ extra?: JSX.Element }) {
   const [details, setDetails] = createSignal<number | null>(null);
   const failures = () => (props.decisionsOnly ? [] : jobs.jobs.filter((j) => j.failed));
   const khz = (r: number) => `${+(r / 1000).toFixed(1)} kHz`;
   return (
     <div class="cards">
+      {props.extra}
       <For each={jobs.decisions}>
         {(d) => (
           <div class="card decision" role="alert">

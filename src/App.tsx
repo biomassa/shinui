@@ -6,6 +6,8 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { message, open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Pause, Play, Redo2, Repeat, Save, Square, Undo2, Workflow } from "lucide-solid";
+import RecordPanel from "./RecordPanel";
+import * as rec from "./recorder";
 import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
@@ -351,7 +353,8 @@ export default function App() {
 
   async function start() {
     const f = file();
-    if (!f || !f.playbackAvailable) return;
+    // No playback while a take runs (decided 2026-12-10).
+    if (!f || !f.playbackAvailable || rec.taking()) return;
     await api.stopResult(); // the editor's playback replaces a preview's
     const sel = selection();
     const from = sel ? sel.start : cursor();
@@ -1322,7 +1325,153 @@ export default function App() {
     for (const b of buffers().filter((x) => x.dirty)) await saveFile(b.buffer);
   }
 
+  // ---- recorder (PLAN.md M1′ N, decided 2026-12-10) ------------------------------------------
+
+  type RecCardBody =
+    | { kind: "decision"; bufferName: string; closed: boolean }
+    | { kind: "lost"; seconds: number }
+    | { kind: "failed"; message: string }
+    | { kind: "leftover"; path: string; seconds: number };
+  type RecCard = RecCardBody & { id: number };
+  const [recCardList, setRecCardList] = createSignal<RecCard[]>([]);
+  let recCardId = 0;
+  const addRecCard = (c: RecCardBody) => setRecCardList((l) => [...l, { ...c, id: ++recCardId }]);
+  const dropRecCard = (id: number) => setRecCardList((l) => l.filter((c) => c.id !== id));
+
+  function toggleRecordPanel() {
+    if (!rec.panelOpen()) void rec.loadInputs();
+    rec.setPanelOpen(!rec.panelOpen());
+  }
+  const armRecorder = () => rec.arm(file() ?? null);
+
+  // Closing the panel releases the input, unless a take runs; then it is released after the take.
+  createEffect(() => {
+    if (!rec.panelOpen() && rec.armed() && !rec.taking()) void rec.disarm();
+  });
+
+  async function recStartStop() {
+    if (rec.taking()) {
+      await api.recorderControl("stop");
+      return;
+    }
+    if (!rec.armed()) return;
+    const t = rec.target();
+    const id = active();
+    if (t !== "new" && id === null) return;
+    if (t === "replace" && !hasSelection()) return;
+    await stop();
+    if (id !== null) await syncSelection(id);
+    try {
+      const name = await api.recorderStart(t === "new" ? { kind: "new" } : { kind: t, buffer: id! }, rec.countIn(), rec.stopAfterOn() ? rec.stopAfter() : null);
+      rec.setTakeLabel({ name, into: t !== "new" });
+    } catch (e) {
+      await message(String(e), { title: "Recording failed", kind: "error" });
+    }
+  }
+
+  async function recPause() {
+    const p = rec.status()?.phase.kind;
+    if (p === "recording") await api.recorderControl("pause");
+    else if (p === "paused") await api.recorderControl("resume");
+  }
+
+  async function onRecEvent(e: api.RecEvent) {
+    if (e.kind === "inputLost") {
+      await rec.disarm().catch(() => undefined);
+      rec.setArmError(rec.inputName(rec.device()));
+      return;
+    }
+    rec.takeEventArrived();
+    if (e.kind === "failed") return addRecCard({ kind: "failed", message: e.message });
+    if (e.kind === "decision") {
+      addRecCard({ kind: "decision", bufferName: e.bufferName, closed: e.closed });
+    } else {
+      setBuffers(await api.listBuffers());
+      if (e.newBuffer) {
+        await switchTo(e.buffer);
+      } else {
+        await refresh(e.buffer);
+        await switchTo(e.buffer);
+        setSelection({ start: e.start, end: e.end });
+        setCursor(e.start);
+      }
+    }
+    if (e.reason === "inputLost") {
+      addRecCard({ kind: "lost", seconds: e.seconds });
+      rec.setArmError(rec.inputName(rec.device()));
+    }
+    if (!rec.panelOpen()) void rec.disarm();
+  }
+
+  onMount(() => {
+    const un = api.onRecorder((e) => void onRecEvent(e));
+    onCleanup(() => void un.then((f) => f()));
+    void api.recorderLeftovers().then((list) => list.forEach((t) => addRecCard({ kind: "leftover", path: t.path, seconds: t.seconds })));
+  });
+
+  async function openedTake(info: BufferInfo | null) {
+    if (!info) return;
+    setBuffers(await api.listBuffers());
+    await switchTo(info.buffer);
+  }
+
+  const recCards = () => (
+    <For each={recCardList()}>
+      {(c) => (
+        <div class="card" classList={{ failure: c.kind === "failed" || c.kind === "lost" }} role="alert">
+          <div class="card-text">
+            {c.kind === "decision" ? (
+              <>
+                Recording finished, but <b>{c.bufferName}</b> {c.closed ? "was closed." : "was edited while it ran."}
+              </>
+            ) : c.kind === "lost" ? (
+              <>Input lost; the take was kept ({rec.elapsed(c.seconds, 1, false)})</>
+            ) : c.kind === "failed" ? (
+              <>Recording failed: {c.message}</>
+            ) : (
+              <>Unfinished take found ({rec.elapsed(c.seconds, 1, false)})</>
+            )}
+          </div>
+          <div class="card-buttons">
+            {c.kind === "decision" ? (
+              <>
+                <button class="primary" onClick={async () => { dropRecCard(c.id); await openedTake(await api.recorderDecide(true)); }}>
+                  Open as new buffer
+                </button>
+                <button onClick={() => { dropRecCard(c.id); void api.recorderDecide(false); }}>Discard</button>
+              </>
+            ) : c.kind === "leftover" ? (
+              <>
+                <button class="primary" onClick={async () => { dropRecCard(c.id); await openedTake(await api.recorderRecover(c.path, true)); }}>
+                  Open
+                </button>
+                <button onClick={() => { dropRecCard(c.id); void api.recorderRecover(c.path, false); }}>Delete</button>
+              </>
+            ) : (
+              <button onClick={() => dropRecCard(c.id)}>Dismiss</button>
+            )}
+          </div>
+        </div>
+      )}
+    </For>
+  );
+
   async function requestQuit() {
+    if (rec.taking()) {
+      const r = await message("A take is recording", {
+        title: "Quit shinui?",
+        kind: "warning",
+        buttons: { yes: "Stop and keep", no: "Discard and quit", cancel: "Cancel" },
+      });
+      if (r === "Yes" || r === "Stop and keep") {
+        const delivered = rec.nextTakeEvent();
+        await api.recorderControl("stop");
+        await Promise.race([delivered, new Promise((d) => setTimeout(d, 3000))]);
+        setBuffers(await api.listBuffers());
+      } else if (r === "No" || r === "Discard and quit") {
+        await api.recorderControl("discard");
+      } else return;
+    }
     const dirty = buffers().filter((b) => b.dirty).length;
     if (dirty > 0) {
       const r = await message(dirty === 1 ? "1 file has unsaved changes." : `${dirty} files have unsaved changes.`, {
@@ -1348,6 +1497,9 @@ export default function App() {
 
   const commands: Record<string, Command> = {
     open: { label: "Open…", keys: ["Ctrl+O"], run: () => void openDialog() },
+    record: { label: "Record…", listLabel: "Record panel", keys: ["Ctrl+R"], run: () => toggleRecordPanel(), checked: rec.panelOpen },
+    recArm: { label: "Arm input", keys: ["Shift+R"], run: () => void (rec.armed() ? rec.disarm() : armRecorder()), enabled: () => !rec.taking(), checked: rec.armed },
+    recStartStop: { label: "Start or stop recording", keys: ["R"], run: () => void recStartStop(), enabled: () => rec.taking() || rec.armed() },
     save: { label: "Save", keys: ["Ctrl+S"], run: () => { const id = active(); if (id !== null) void saveFile(id); }, enabled: hasFile },
     saveAs: { label: "Save As…", keys: ["Ctrl+Shift+S"], run: () => { const id = active(); if (id !== null) void saveFileAs(id); }, enabled: hasFile },
     saveAll: { label: "Save All", keys: ["Ctrl+Alt+S"], run: () => void saveAll(), enabled: () => buffers().some((b) => b.dirty) },
@@ -1383,10 +1535,12 @@ export default function App() {
       keys: ["M"],
       // At the cursor; when a marker is already there, where the mouse is (user, 2026-12-09).
       run: () => {
+        // While a take runs, into the take at the recording position (decided 2026-12-10).
+        if (rec.taking()) return void api.recorderControl("marker");
         const at = markersAt().includes(cursor()) ? hoverFrame : cursor();
         if (at !== null) void markerOp("insert", at);
       },
-      enabled: hasFile,
+      enabled: () => hasFile() || rec.taking(),
     },
     mDelete: { label: "Delete Marker", keys: ["Shift+M"], run: () => { const p = nearestMarker(cursor()); if (p !== null) void markerOp("delete", p); }, enabled: () => markerList().length > 0 },
     mRename: { label: "Rename Marker…", run: () => setRenaming(nearestMarker(cursor())), enabled: () => markerList().length > 0 },
@@ -1418,8 +1572,14 @@ export default function App() {
     zoomSel: { label: "Zoom to selection", keys: ["Ctrl+E"], run: () => { const sel = selection(); if (sel) clampView(sel.start, (sel.end - sel.start) / waveW()); }, enabled: () => selection() !== null },
     fit: { label: "Fit whole file", keys: ["Ctrl+F"], run: () => { const f = file(); if (f) clampView(0, f.frames / waveW()); }, enabled: hasFile },
     sidebar: { label: "Files sidebar", keys: ["Ctrl+B"], run: () => setSidebar((v) => !v), checked: sidebar },
-    playStop: { label: "Play / stop", keys: ["Space"], run: () => void playOrStop(), enabled: () => !!file()?.playbackAvailable },
-    pause: { label: "Pause / resume", keys: ["P"], run: () => void togglePause(), enabled: () => playState() !== "stopped" },
+    playStop: { label: "Play / stop", keys: ["Space"], run: () => void playOrStop(), enabled: () => !!file()?.playbackAvailable && !rec.taking() },
+    // While a take runs, P pauses the take (decided 2026-12-10).
+    pause: {
+      label: "Pause or resume (playback or take)",
+      keys: ["P"],
+      run: () => void (rec.taking() ? recPause() : togglePause()),
+      enabled: () => rec.taking() || playState() !== "stopped",
+    },
     goStart: { label: "Go to start", keys: ["Home"], run: () => goTo(0), enabled: hasFile },
     goEnd: { label: "Go to end", keys: ["End"], run: () => goTo(file()?.frames ?? 0), enabled: hasFile },
     nextFile: { label: "Next file", keys: ["Ctrl+Tab"], run: () => cycleFile(1), enabled: () => buffers().length > 1 },
@@ -1433,7 +1593,7 @@ export default function App() {
 
   // Menus as in the mockup (2026-12-07). Items appear only once they work; Process comes with M2.
   const menus: MenuDef[] = [
-    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "close" }, { command: "quit" }] },
+    { label: "File", mnemonic: "f", items: [{ command: "open" }, { command: "record" }, { command: "recArm" }, { command: "recStartStop" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "close" }, { command: "quit" }] },
     {
       label: "Edit",
       mnemonic: "e",
@@ -1749,7 +1909,7 @@ export default function App() {
           <Redo2 size={16} /> <span>Redo</span>
         </button>
         <div class="sep" />
-        <button title="Play (Space)" disabled={!canPlay() || isPlaying()}
+        <button title="Play (Space)" disabled={!canPlay() || isPlaying() || rec.taking()}
           onClick={() => void (playState() === "paused" ? togglePause() : start())}>
           <Play size={16} /> <span>Play</span>
         </button>
@@ -1762,6 +1922,12 @@ export default function App() {
         </button>
         <button title="Loop (L)" class="toggle" classList={{ on: loop() }} aria-pressed={loop()} onClick={() => setLoop(!loop())}>
           <Repeat size={16} /> <span>Loop</span>
+        </button>
+        <button title="Record panel (Ctrl+R)" classList={{ recording: rec.taking(), active: rec.panelOpen() && !rec.taking() }} onClick={() => toggleRecordPanel()}>
+          <span class="rec-dot">●</span> <span>Record</span>
+          <Show when={rec.taking()}>
+            <span>{rec.elapsed(rec.status()?.frames ?? 0, rec.status()?.rate ?? 1, false)}</span>
+          </Show>
         </button>
         <div class="sep" />
         <button title="Node window (Ctrl+Shift+N)" onClick={() => void openNodeWindow()}>
@@ -1950,6 +2116,11 @@ export default function App() {
         </Show>
       </div>
       </div>
+      <Show when={rec.panelOpen() || selectedProcess()}>
+      <div class="right-col">
+      <Show when={rec.panelOpen()}>
+        <RecordPanel buffer={file() ?? null} hasSelection={hasSelection()} onStartStop={() => void recStartStop()} onPause={() => void recPause()} />
+      </Show>
       <Show when={selectedProcess()}>
         {(key) => (
           <ProcessPanel
@@ -1977,6 +2148,8 @@ export default function App() {
             onBuiltinApplied={(r) => void builtinApplied(r)}
           />
         )}
+      </Show>
+      </div>
       </Show>
       </div>
 
@@ -2012,7 +2185,7 @@ export default function App() {
           )}
         </Show>
       </footer>
-      <Cards onOpened={(b) => void api.listBuffers().then((l) => { setBuffers(l); void switchTo(b); })} />
+      <Cards onOpened={(b) => void api.listBuffers().then((l) => { setBuffers(l); void switchTo(b); })} extra={recCards()} />
       <Show when={paletteOpen()}>
         <Palette onPick={(k) => void pickProcess(k)} onClose={() => setPaletteOpen(false)} />
       </Show>
@@ -2028,7 +2201,7 @@ export default function App() {
                     <For each={m.items.flatMap((it) => ("command" in it && commands[it.command]?.keys ? [commands[it.command]] : []))}>
                       {(c) => (
                         <div class="shortcut-row">
-                          <span>{c.label}</span>
+                          <span>{c.listLabel ?? c.label}</span>
                           <span class="menu-keys">{c.keys!.map(showKey).join(", ")}</span>
                         </div>
                       )}

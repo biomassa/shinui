@@ -5,7 +5,8 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { message, open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Play, Square, X } from "lucide-solid";
+import { ChevronDown, ChevronRight, Play, Square, X } from "lucide-solid";
+import * as rec from "./recorder";
 import * as api from "./api";
 import type { BufferInfo, ParamDef, ParamValue, ProcessDef, UserPreset } from "./api";
 import PresetRow from "./PresetRow";
@@ -586,6 +587,7 @@ export default function ProcessPanel(props: {
 
   async function togglePreview() {
     if (playing()) await stopPreview();
+    else if (rec.taking()) return;
     else await playWet();
   }
 
@@ -613,6 +615,8 @@ export default function ProcessPanel(props: {
 
   // ---- rendering
 
+  const [collapsed, setCollapsed] = createSignal(false);
+
   const others = () => props.buffers.filter((b) => b.buffer !== props.buffer?.buffer);
   // Script playback is silenced (decided 2026-12-07): Praat's "Play…" toggles aren't shown,
   // and the engine runs them off.
@@ -621,6 +625,7 @@ export default function ProcessPanel(props: {
   return (
     <aside
       class="panel"
+      classList={{ collapsed: collapsed() }}
       onKeyDown={(e) => {
         const t = e.target as HTMLElement;
         if (e.key === " " && !["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(t.tagName)) {
@@ -640,6 +645,9 @@ export default function ProcessPanel(props: {
               </div>
               <div class="panel-title">
                 <h2 title={d().description}>{d().title}</h2>
+                <button class="icon" aria-label={collapsed() ? "Expand" : "Collapse"} onClick={() => setCollapsed(!collapsed())}>
+                  {collapsed() ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                </button>
                 <button class="icon" aria-label="Close process panel" onClick={props.onClose}>
                   <X size={16} />
                 </button>
@@ -774,7 +782,7 @@ export default function ProcessPanel(props: {
                 )}
               </Show>
               <div class="panel-row">
-                <button class="btn grow" disabled={status().kind !== "ready" && !playing()} onClick={() => void togglePreview()}>
+                <button class="btn grow" disabled={(status().kind !== "ready" && !playing()) || rec.taking()} onClick={() => void togglePreview()}>
                   {playing() ? <Square size={14} /> : <Play size={14} />}
                   {playing() ? " Stop preview" : " Play preview"}
                 </button>

@@ -244,3 +244,29 @@ export const readPatchPreset = (name: string) => invoke<string>("read_patch_pres
 export const writePatchPreset = (name: string, contents: string) => invoke<void>("write_patch_preset", { name, contents });
 export const renamePatchPreset = (from: string, to: string) => invoke<void>("rename_patch_preset", { from, to });
 export const deletePatchPreset = (name: string) => invoke<void>("delete_patch_preset", { name });
+
+// ---- Recorder (M1′ N, decided 2026-12-10) ----
+/** An input; `id` "" is the system default. */
+export interface InputDevice { id: string; name: string; rate: number; channels: number }
+export type MonoSource = "left" | "right" | "mix";
+export type RecPhase = { kind: "armed" } | { kind: "countIn"; secondsLeft: number } | { kind: "recording" } | { kind: "paused" };
+export interface RecStatus { phase: RecPhase; frames: number; rate: number; peaks: number[]; clipped: boolean[]; alive: boolean }
+export type StopReason = "user" | "stopAfter" | "inputLost";
+export type RecTarget = { kind: "new" } | { kind: "insert"; buffer: BufferId } | { kind: "replace"; buffer: BufferId };
+export type RecEvent =
+  | { kind: "delivered"; buffer: BufferId; newBuffer: boolean; start: number; end: number; reason: StopReason; seconds: number }
+  | { kind: "decision"; bufferName: string; closed: boolean; reason: StopReason; seconds: number }
+  | { kind: "failed"; message: string }
+  | { kind: "inputLost" };
+export const recorderInputs = () => invoke<InputDevice[]>("recorder_inputs");
+export const recorderArm = (device: string, rate: number, channels: number, monoSource: MonoSource, monitor: boolean) =>
+  invoke<{ rate: number; inputChannels: number }>("recorder_arm", { device, rate, channels, monoSource, monitor });
+export const recorderDisarm = () => invoke<void>("recorder_disarm");
+/** Starts a take; returns the take's name or the target buffer's. `stopAfter` in seconds. */
+export const recorderStart = (target: RecTarget, countIn: number, stopAfter: number | null) => invoke<string>("recorder_start", { target, countIn, stopAfter });
+export const recorderControl = (action: "pause" | "resume" | "stop" | "discard" | "marker" | "monitor", on?: boolean) => invoke<void>("recorder_control", { action, on: on ?? null });
+export const recorderStatus = () => invoke<RecStatus | null>("recorder_status");
+export const recorderDecide = (keep: boolean) => invoke<BufferInfo | null>("recorder_decide", { keep });
+export const recorderLeftovers = () => invoke<{ path: string; seconds: number }[]>("recorder_leftovers");
+export const recorderRecover = (path: string, open: boolean) => invoke<BufferInfo | null>("recorder_recover", { path, open });
+export const onRecorder = (f: (e: RecEvent) => void): Promise<UnlistenFn> => listen<RecEvent>("recorder", (e) => f(e.payload));

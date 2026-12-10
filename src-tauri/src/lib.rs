@@ -40,6 +40,7 @@ use tauri::ipc::Response;
 use tauri::Emitter;
 
 mod patch;
+mod recording;
 
 struct AppState {
     engine: Arc<Engine>,
@@ -51,6 +52,8 @@ struct AppState {
     config: Config,
     /// Cut/Copy audio, shared by every open file (M1′ C).
     clipboard: Mutex<shinui_core::model::clipboard::Clipboard>,
+    /// The armed input and the take in progress (PLAN.md M1′ N).
+    recorder: Mutex<recording::RecState>,
 }
 
 /// What the frontend shows about a buffer.
@@ -1291,7 +1294,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()) })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), recorder: Mutex::new(Default::default()) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -1368,7 +1371,16 @@ pub fn run() {
             export_regions,
             export_channels_start,
             export_channels_plan,
-            export_channels
+            export_channels,
+            recording::recorder_inputs,
+            recording::recorder_arm,
+            recording::recorder_disarm,
+            recording::recorder_start,
+            recording::recorder_control,
+            recording::recorder_status,
+            recording::recorder_decide,
+            recording::recorder_leftovers,
+            recording::recorder_recover
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

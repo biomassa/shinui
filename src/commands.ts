@@ -9,6 +9,8 @@ export interface Command {
   enabled?: () => boolean;
   /** For toggles: whether the item shows a check mark. */
   checked?: () => boolean;
+  /** The shortcuts list's name, where it differs from the menu label. */
+  listLabel?: string;
 }
 
 export type MenuItem =
