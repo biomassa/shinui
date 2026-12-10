@@ -557,6 +557,8 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       - **Meter:** horizontal bar per channel, green/yellow/red zones, peak-hold tick (1.5 s, then
         falls), a clip light per channel that stays lit until clicked, scale −60 −24 −12 −6 0.
       - **Monitor:** a checkbox, off by default, remembered once changed.
+      - Greyed on a streamed file and while a curve editor or formant picture is open (panel,
+        Arm, Record; user 2026-12-10 after the merge).
       - **Keys:** Ctrl+Shift+R panel (was Ctrl+R; Reverse keeps Ctrl+R, user 2026-12-10 at the merge), Shift+R arm, R start/stop, P pause/resume the take while recording,
         M adds a marker into the take at the recording position. Playback stops when recording
         starts and Play is disabled while recording.
