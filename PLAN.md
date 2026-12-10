@@ -144,8 +144,8 @@ rules), never the design for the UI or the API.
       (CDP, Praat and Airwindows job bodies on the pool). CDP and Airwindows tested in parallel;
       the Praat adapter has no test of its own yet (needs a planned job: step 7). Found: reverb
       plugins like Galactic aren't repeatable between renders (airwindows/CLAUDE.md)
-- [ ] Single-process apply: plan → submit → result → splice (one undo step) or new buffer
-- [ ] Stale-result check and its prompt
+- [x] Single-process apply: plan → submit → result → splice (one undo step) or new buffer
+- [x] Stale-result check and its prompt
 - [x] Step 8 (2026-12-07): Mixer with any number of inputs (`native::mixer_def(n)`, legs named
       A…Z, AA…; the catalog's two-leg entry is unchanged) and `graph::node_def` giving a Mixer
       node its matching definition; automated leg gains applied per sample
@@ -428,8 +428,8 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       Confirmed afterwards (user): lane steps ×1.25 / ×0.8 within 24–2000 px; gutter 60 px;
       Save As onto the streamed source says "Can't save over the file being read. Pick another
       name."; Remove Empty Channels stays greyed (no note) while the summary is read.
-- [ ] I. Many channels (§11): channel-window scrolling for 30-56 channels, per-channel view
-- [ ] J. Large files (§12): streamed read-only mode over `max_resident_mb` (progress while the
+- [x] I. Many channels (§11): channel-window scrolling for 30-56 channels, per-channel view
+- [x] J. Large files (§12): streamed read-only mode over `max_resident_mb` (progress while the
       summary builds; only the allowed commands), RF64/BW64 read and write
 - [x] K decided 2026-12-10 (user): sidebar tabs OPEN · BROWSE · PROCESSES (FILES renamed OPEN).
       BROWSE: "↑" parent + path + "Choose…" folder button; "Filter" field + audition toggle
@@ -454,7 +454,7 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       switch, Home/End, Enter back to the waveform, F2 rename, Delete Trash; Reload from Disk
       after Save All; Reload and Trash greyed for a never-saved file. Built and checked on Xvfb
       2026-12-10 (a press outside the sidebar takes focus off its lists).
-- [ ] K. Files and buffers (§17, §18): a directory browser (filter, rename, delete on disk,
+- [x] K. Files and buffers (§17, §18): a directory browser (filter, rename, delete on disk,
       audition while moving), buffer rename, reload from disk, search; pitch-curve and formant
       buffers ([p], [f], [s]) — the latter overlap M3's data types
 - [x] L decided 2026-12-10 (user): editor and node window together.
@@ -531,7 +531,7 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       Snapshot) → data store beside BufferStore (parent buffer, start) → editor pitch →
       formants → node window. Keep CDP's binary template on extraction; real-CDP tests for
       extract → transform and formants get → put.
-- [ ] L. Pitch curves and formants (§14): Extract Pitch Curve, curve table/graph editor with CDP
+- [x] L. Pitch curves and formants (§14): Extract Pitch Curve, curve table/graph editor with CDP
       transforms (quantise, smooth, vibrato, shift) and its own undo, Load/Save curve; Extract
       Formants (pitch-wise, frequency-wise), Freeze Formant Snapshot at Cursor; Formants Put /
       Oneform Put then become available (they are deferred now)
@@ -743,15 +743,16 @@ Sub-steps:
       fits, wheel-zooms, drags, Esc closes. Titles drop a leading "<script name> [vX.Y] - "
       (decided 2026-12-07; `trimPageTitle`: the prefix shares a 4+ letter word with the
       process title, or is a short abbreviation like "DCE").
-- [ ] Process browser for all processes (catalogs: 422 CDP, 510 Praat, 514 Airwindows =
+- [x] Process browser for all processes (catalogs: 422 CDP, 510 Praat, 514 Airwindows =
       1446). Search, groups, recents
-- [ ] Non-modal process panel: every parameter kind from the core (number, choice, toggle,
+- [x] Non-modal process panel: every parameter kind from the core (number, choice, toggle,
       text, file/folder, envelope, list/table editors)
-- [ ] Auto-render preview + loop + A/B; Apply to Selection / New buffer
-- [ ] Presets (load/save), "recall last process"
-- [ ] Praat terminal-only limits removed: full picture output panel, drawing toggles enabled,
+- [x] Auto-render preview + loop + A/B; Apply to Selection / New buffer
+- [x] Presets (load/save)
+- [ ] "Recall last process" (tui-wave's Ctrl+R in the browser; Ctrl+R is Reverse here: key to be asked)
+- [x] Praat terminal-only limits removed: full picture output panel, drawing toggles enabled,
       multi-page pause dialogs shown as pages
-- [ ] Second-input / variadic / photo inputs chosen from open buffers or files
+- [x] Second-input / variadic / photo inputs chosen from open buffers or files
 
 ### M2′. Praat drawing scripts (parallel with M2)
 - [ ] ~~Pilot: Spectral Painter~~ (2026-12-07: not a drawing script; the excluded
@@ -1001,7 +1002,7 @@ its name when both don't fit; segmented buttons wrap their text.
       active file's selection; inputs of branches that used a picked file start unassigned.
       Layout: left to right, each branch on its own row below its step. The imported patch is
       named after the chain until saved (Save suggests "<chain>.shinui-patch").
-- [ ] Node window UI (second Tauri window): canvas, browser, inspector, listen-at-node,
+- [x] Node window UI (second Tauri window): canvas, browser, inspector, listen-at-node,
       bypass, re-roll, cache status
 - [ ] Hands-on review with the user → iterate on the interface (the user may want tidier
       cable routing later)
