@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use shinui_core::audio::engine::AudioEngine;
 use shinui_core::config::Config;
-use shinui_core::engine::cache::{DEFAULT_DISK_LIMIT, DEFAULT_MEMORY_LIMIT};
+use shinui_core::engine::cache::DEFAULT_MEMORY_LIMIT;
 use shinui_core::engine::exec::{program_identities, ExecConfig, RealExecutor};
 use shinui_core::engine::pool::default_slots;
 use shinui_core::engine::apply::{forces_new_buffer, ApplyDest, ApplyRequest};
@@ -526,10 +526,12 @@ fn playback_available(state: &AppState, buffer: BufferId) -> bool {
 fn open_file(path: String, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
     let p = std::path::Path::new(&path);
     if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
-        let budget = state.config.max_resident_mb.saturating_mul(MIB);
+        // Read fresh: Settings can change it while running (2026-12-10).
+        let limit_mb = Config::load().max_resident_mb;
+        let budget = limit_mb.saturating_mul(MIB);
         if let Ok(probe) = shinui_core::model::wavread::probe(p) {
             if probe.resident_bytes() > budget {
-                return Err(format!("files over {} aren't supported yet", format_budget(state.config.max_resident_mb)));
+                return Err(format!("files over {} aren't supported yet", format_budget(limit_mb)));
             }
         }
     }
@@ -580,6 +582,93 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
         BitDepth::Float32 => 32,
     };
     Ok(info(buf, available))
+}
+
+// ---- Settings (M1′ M, decided 2026-12-10) --------------------------------------------------------
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct UiSettings {
+    cdp_dir: String,
+    praat_bin: String,
+    praat_audiotools_dir: String,
+    max_resident_mb: u64,
+    result_cache_gb: u32,
+    keybindings: HashMap<String, Vec<String>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgramCheck {
+    cdp: Option<String>,
+    praat: Option<String>,
+    audiotools: Option<String>,
+}
+
+#[tauri::command]
+fn settings_get() -> (UiSettings, String) {
+    let c = Config::load();
+    (
+        UiSettings {
+            cdp_dir: c.cdp_dir.clone(),
+            praat_bin: c.praat_bin.clone(),
+            praat_audiotools_dir: c.praat_audiotools_dir.clone(),
+            max_resident_mb: c.max_resident_mb,
+            result_cache_gb: c.result_cache_gb,
+            keybindings: c.keybindings.clone(),
+        },
+        CdpCatalog::user_dir().display().to_string(),
+    )
+}
+
+/// Whether each program path is usable (None) or why not.
+#[tauri::command]
+fn settings_check(cdp_dir: String, praat_bin: String, praat_audiotools_dir: String) -> ProgramCheck {
+    let cdp = shinui_core::cdp::validate_cdp_dir(std::path::Path::new(&cdp_dir)).err();
+    let bin = shinui_core::praat::runner::praat_bin_for(&praat_bin);
+    let praat_found = if bin.components().count() > 1 {
+        bin.is_file()
+    } else {
+        std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(&bin).is_file()))
+    };
+    let praat = (!praat_found).then(|| format!("{} was not found", bin.display()));
+    let probe = Config { praat_audiotools_dir: praat_audiotools_dir.clone(), ..Config::default() };
+    let audiotools = shinui_core::praat::runner::validate_audiotools_dir(&probe.praat_audiotools_path()).err();
+    ProgramCheck { cdp, praat, audiotools }
+}
+
+/// Saves the settings; true when a program path changed (they apply after a restart).
+#[tauri::command]
+fn settings_save(settings: UiSettings) -> bool {
+    let mut c = Config::load();
+    let paths_changed = c.cdp_dir != settings.cdp_dir || c.praat_bin != settings.praat_bin || c.praat_audiotools_dir != settings.praat_audiotools_dir || c.result_cache_gb != settings.result_cache_gb;
+    c.cdp_dir = settings.cdp_dir;
+    c.praat_bin = settings.praat_bin;
+    c.praat_audiotools_dir = settings.praat_audiotools_dir;
+    c.max_resident_mb = settings.max_resident_mb.max(64);
+    c.result_cache_gb = settings.result_cache_gb.max(1);
+    c.keybindings = settings.keybindings;
+    c.save();
+    paths_changed
+}
+
+/// Reset to defaults, keeping the old file as config.toml.bak.
+#[tauri::command]
+fn settings_reset() {
+    let _ = Config::backup_existing();
+    Config::default().save();
+}
+
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    app.restart();
+}
+
+/// Opens a folder in the file manager (created first if missing).
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    std::process::Command::new("xdg-open").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 // ---- Export (M1′ B, decided 2026-12-10) ----------------------------------------------------------
@@ -1260,7 +1349,7 @@ fn build_engine(config: &Config) -> Engine {
     let (cdp_identity, praat_identity) = program_identities(&exec);
     let engine_config = EngineConfig {
         cache_root: Some(cache_root()),
-        disk_limit: DEFAULT_DISK_LIMIT,
+        disk_limit: u64::from(config.result_cache_gb.max(1)) * 1024 * 1024 * 1024,
         memory_limit: DEFAULT_MEMORY_LIMIT,
         slots: default_slots(),
         cdp_identity,
@@ -1368,7 +1457,13 @@ pub fn run() {
             export_regions,
             export_channels_start,
             export_channels_plan,
-            export_channels
+            export_channels,
+            settings_get,
+            settings_check,
+            settings_save,
+            settings_reset,
+            restart_app,
+            open_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

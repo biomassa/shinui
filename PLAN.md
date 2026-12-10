@@ -405,10 +405,24 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       transforms (quantise, smooth, vibrato, shift) and its own undo, Load/Save curve; Extract
       Formants (pitch-wise, frequency-wise), Freeze Formant Snapshot at Cursor; Formants Put /
       Oneform Put then become available (they are deferred now)
-- [ ] M. Settings (§21): configuration UI (CDP folder, Praat binary, praatAudioTools folder,
+- [x] M + N built and checked on Xvfb 2026-12-10 (panel, key change saved, shortcuts list). Decided 2026-12-10 (user): File ▸ Settings… (Ctrl+,), a centered panel, one scrolling
+      list of sections (mockup in the question): Programs (CDP folder, Praat program "(from
+      PATH)", praatAudioTools "(bundled)", each Choose… + "Found" / the reason), Limits (Memory
+      limit for opening files MB, Result cache on disk GB), Your own processes (path + Open
+      folder, "TOML files here add or replace processes; restart to load them."), View and
+      playback (every remembered toggle + Transient threshold), Keys (search; per command
+      Change / Reset; "Press a key…", Esc cancels, Backspace removes; taken key: "<key> is used
+      by <command>. Move it here?" Move / Cancel; saved as [keybindings] in config.toml).
+      Reset to defaults: confirm "Reset all settings? Your current settings are kept in
+      config.toml.bak." Reset / Cancel, also the toggles. New program paths: "Restart shinui to
+      use the new paths?" Restart / Later (unsaved files asked first). Help ▸ Keyboard
+      shortcuts gains a Mouse section and the panel keys, grouped by menu. Recording: a live
+      recorder (meter, start/stop, monitoring) later as its own project; Praat's timed Record
+      stays in the catalog.
+- [x] M. Settings (§21): configuration UI (CDP folder, Praat binary, praatAudioTools folder,
       max_resident_mb, toggles remembered), Reset to defaults, your own processes (§14), key
       reference (exists as Keyboard shortcuts; check it lists every key)
-- [ ] N. Recording (the built-in Record process) and the Keys/help reference
+- [x] N. Recording (live recorder later, own project) and the Keys/help reference
 
 ### M2. Process browser + parameter forms (editor side)
 Decided 2026-12-07:

@@ -614,3 +614,25 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .export-ch-row { display: flex; align-items: center; gap: 8px; }
 .export-ch-row .seg button { white-space: nowrap; padding: 0 8px; }
 .export-ch-name { flex: 1; min-width: 0; font-size: 12px; color: var(--subtext0); overflow-wrap: anywhere; }
+
+/* Settings panel (M1′ M, 2026-12-10). */
+.settings-card { width: 640px; max-height: calc(100vh - 60px); }
+.set-body { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding-right: 4px; }
+.set-body h3 { margin: 8px 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--subtext0); }
+.set-row { display: flex; align-items: center; gap: 8px; }
+.set-label { flex: 0 0 130px; font-size: 13px; }
+.set-label.wide { flex: 1; }
+.set-path { flex: 1; min-width: 0; }
+.set-path-text { flex: 1; min-width: 0; font-size: 12.5px; color: var(--subtext0); overflow-wrap: anywhere; }
+.set-num { width: 90px; }
+.set-status { flex: 0 0 120px; font-size: 12px; color: var(--green); overflow-wrap: anywhere; }
+.set-status.bad { color: var(--red); }
+.set-note { font-size: 12px; color: var(--subtext0); }
+.set-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.set-keys { display: flex; flex-direction: column; gap: 3px; }
+.set-key-row { display: flex; align-items: center; gap: 8px; }
+.set-key-label { flex: 1; min-width: 0; font-size: 13px; }
+.set-key-now { flex: 0 0 150px; text-align: right; }
+.set-reset { margin-right: auto; }
+.settings-card { display: flex; flex-direction: column; }
+.shortcuts-grid + .shortcuts-grid { margin-top: 14px; }

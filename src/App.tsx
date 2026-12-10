@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -20,6 +21,7 @@ import LanesEditor, { type LanesSpec } from "./LanesEditor";
 import ArcsEditor, { type Arc, type ArcsSpec } from "./ArcsEditor";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
+import SettingsPanel from "./SettingsPanel";
 import { ChannelsPanel, ExportPanel, RegionsPanel } from "./ExportPanels";
 import ChoiceField from "./ChoiceField";
 import { Cards, JobsButton } from "./Jobs";
@@ -1322,6 +1324,33 @@ export default function App() {
     for (const b of buffers().filter((x) => x.dirty)) await saveFile(b.buffer);
   }
 
+  // ---- settings (M1′ M, decided 2026-12-10) ----
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [keyOverrides, setKeyOverrides] = createSignal<Record<string, string[]>>({});
+  void invoke<[{ keybindings: Record<string, string[]> }, string]>("settings_get").then(([v]) => setKeyOverrides(v.keybindings ?? {}));
+  /** Unsaved files are asked about first, as on quit; false when cancelled. */
+  async function settleAll(title: string): Promise<boolean> {
+    const dirty = buffers().filter((b) => b.dirty).length;
+    if (dirty === 0) return true;
+    const r = await message(dirty === 1 ? "1 file has unsaved changes." : `${dirty} files have unsaved changes.`, {
+      title,
+      kind: "warning",
+      buttons: { yes: "Save all", no: "Don't save", cancel: "Cancel" },
+    });
+    if (r === "Yes" || r === "Save all") {
+      await saveAll();
+      return !buffers().some((b) => b.dirty);
+    }
+    return r === "No" || r === "Don't save";
+  }
+  async function offerRestart() {
+    const r = await message("Restart shinui to use the new paths?", { title: "Settings", kind: "info", buttons: { ok: "Restart", cancel: "Later" } });
+    if (r !== "Ok" && r !== "Restart") return;
+    if (!(await settleAll("Restart shinui?"))) return;
+    await (await WebviewWindow.getByLabel("nodes"))?.destroy();
+    await invoke("restart_app");
+  }
+
   async function requestQuit() {
     const dirty = buffers().filter((b) => b.dirty).length;
     if (dirty > 0) {
@@ -1354,6 +1383,7 @@ export default function App() {
     exportFile: { label: "Export…", run: () => void startExport(), enabled: hasFile },
     exportRegions: { label: "Export Regions…", keys: ["Ctrl+Shift+E"], run: () => void exportFolder().then(setRegionsOpen), enabled: () => hasFile() && markerList().length > 0 },
     exportChannels: { label: "Export Channels…", run: () => void exportFolder().then(setChannelsOpen), enabled: hasFile },
+    settings: { label: "Settings…", keys: ["Ctrl+,"], run: () => setSettingsOpen(true) },
     close: { label: "Close", keys: ["Ctrl+W"], run: () => { const id = active(); if (id !== null) void closeBuffer(id); }, enabled: hasFile },
     quit: { label: "Quit", keys: ["Ctrl+Q"], run: () => void requestQuit() },
     undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => void stepHistory(false), enabled: () => !!file()?.canUndo },
@@ -1432,8 +1462,15 @@ export default function App() {
   };
 
   // Menus as in the mockup (2026-12-07). Items appear only once they work; Process comes with M2.
+  // Your own key assignments (Settings ▸ Keys) override the defaults.
+  const defaultKeys: Record<string, string[]> = {};
+  for (const [id, c] of Object.entries(commands)) {
+    defaultKeys[id] = c.keys ?? [];
+    Object.defineProperty(c, "keys", { get: () => keyOverrides()[id] ?? defaultKeys[id], configurable: true });
+  }
+
   const menus: MenuDef[] = [
-    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "close" }, { command: "quit" }] },
+    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "settings" }, { separator: true }, { command: "close" }, { command: "quit" }] },
     {
       label: "Edit",
       mnemonic: "e",
@@ -1590,6 +1627,39 @@ export default function App() {
   return (
     <div class="app">
       <MenuBar menus={menus} commands={commands} />
+      <Show when={settingsOpen()}>
+        <SettingsPanel
+          commands={Object.entries(commands).map(([id, c]) => ({ id, label: c.label, defaults: defaultKeys[id] }))}
+          overrides={keyOverrides()}
+          toggles={[
+            { label: "Gradient", get: gradient, set: setGradient },
+            { label: "Time ruler", get: showRuler, set: setShowRuler },
+            { label: "Snap to zero crossings", get: snap, set: setSnap },
+            { label: "Loop", get: loop, set: setLoop },
+            { label: "Cursor follows playback", get: cursorFollows, set: setCursorFollows },
+            { label: "View follows playback", get: viewFollows, set: setViewFollows },
+          ]}
+          threshold={{ get: threshold, set: setThreshold }}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={(keys, changed) => {
+            setKeyOverrides(keys);
+            setSettingsOpen(false);
+            if (changed) void offerRestart();
+          }}
+          onReset={() => {
+            setGradient(true);
+            setShowRuler(true);
+            setSnap(false);
+            setLoop(false);
+            setCursorFollows(false);
+            setViewFollows(true);
+            setThreshold(13);
+            setKeyOverrides({});
+            setSettingsOpen(false);
+            void offerRestart();
+          }}
+        />
+      </Show>
       <Show when={exportPath() && file()}>
         <ExportPanel file={file()!} path={exportPath()!} onClose={() => setExportPath(null)} onDone={(t) => { setExportPath(null); note(t); }} />
       </Show>
@@ -2025,7 +2095,7 @@ export default function App() {
                 {(m) => (
                   <section>
                     <h3>{m.label}</h3>
-                    <For each={m.items.flatMap((it) => ("command" in it && commands[it.command]?.keys ? [commands[it.command]] : []))}>
+                    <For each={m.items.flatMap((it) => ("command" in it && (commands[it.command]?.keys?.length ?? 0) > 0 ? [commands[it.command]] : []))}>
                       {(c) => (
                         <div class="shortcut-row">
                           <span>{c.label}</span>
@@ -2036,6 +2106,60 @@ export default function App() {
                   </section>
                 )}
               </For>
+            </div>
+            <div class="shortcuts-grid">
+              <section>
+                <h3>Other keys</h3>
+                <For each={Object.values(commands).filter((c) => (c.keys?.length ?? 0) > 0 && !menus.some((m) => m.items.some((it) => "command" in it && commands[it.command] === c)))}>
+                  {(c) => (
+                    <div class="shortcut-row">
+                      <span>{c.label}</span>
+                      <span class="menu-keys">{c.keys!.map(showKey).join(", ")}</span>
+                    </div>
+                  )}
+                </For>
+              </section>
+              <section>
+                <h3>Mouse</h3>
+                <For
+                  each={[
+                    ["Select", "Drag"],
+                    ["Extend the selection", "Shift+click"],
+                    ["Select between markers", "Double-click"],
+                    ["Move a marker", "Drag its flag or line"],
+                    ["Rename a marker", "Double-click its flag"],
+                    ["Marker menu", "Right-click its flag"],
+                    ["Zoom", "Wheel"],
+                    ["Scroll in time", "Shift+wheel"],
+                    ["Scroll the channels", "Ctrl+wheel"],
+                    ["Amplitude zoom", "Alt+wheel"],
+                  ]}
+                >
+                  {([what, how]) => (
+                    <div class="shortcut-row">
+                      <span>{what}</span>
+                      <span class="menu-keys">{how}</span>
+                    </div>
+                  )}
+                </For>
+              </section>
+              <section>
+                <h3>In panels</h3>
+                <For
+                  each={[
+                    ["Confirm", "Enter"],
+                    ["Close / cancel", "Esc"],
+                    ["Reset a number to its default", "Ctrl+click"],
+                  ]}
+                >
+                  {([what, how]) => (
+                    <div class="shortcut-row">
+                      <span>{what}</span>
+                      <span class="menu-keys">{how}</span>
+                    </div>
+                  )}
+                </For>
+              </section>
             </div>
             <button class="shortcuts-close" onClick={() => setShortcutsOpen(false)}>Close</button>
           </div>

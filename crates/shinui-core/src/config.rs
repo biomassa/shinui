@@ -96,6 +96,8 @@ pub struct Config {
     /// or uppercase characters like `"L"` (equivalent to `"shift+l"`).
     #[serde(default)]
     pub keybindings: HashMap<String, Vec<String>>,
+    /// shinui: how much disk the node/preview result cache may use, in GB (Settings, 2026-12-10).
+    pub result_cache_gb: u32,
 }
 
 impl Default for Config {
@@ -118,6 +120,7 @@ impl Default for Config {
             praat_audiotools_dir: default_praat_audiotools_dir(),
             max_resident_mb: 4096,
             keybindings: HashMap::new(),
+            result_cache_gb: 10,
         }
     }
 }
@@ -375,6 +378,7 @@ mod tests {
             praat_audiotools_dir: "/opt/audiotools".into(),
             max_resident_mb: 4096,
             keybindings: HashMap::new(),
+            result_cache_gb: 10,
         };
         let toml_string = toml::to_string_pretty(&config).unwrap();
         let parsed: Config = toml::from_str(&toml_string).unwrap();
@@ -479,6 +483,7 @@ mod tests {
             praat_audiotools_dir: String::new(),
             max_resident_mb: 4096,
             keybindings: HashMap::new(),
+            result_cache_gb: 10,
         };
         config.save();
         assert_eq!(Config::load(), config);
