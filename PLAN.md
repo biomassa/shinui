@@ -925,6 +925,14 @@ Sub-steps:
   - [x] `Analysis/Universal_Audio_IO.praat`: left out, shinui's own Open, Save As and Export
         cover it (user, 2026-12-10); in NEVER_PLANNED. Batch folder conversion could come later
         as a shinui feature of its own.
+  - [x] `Generative & Synthesis/Audiovisual_Sonification.praat` and `Ikeda_audiovisual.praat`
+        (decided 2026-12-10): as Chladni, one "Open in Praat" button, no file needed. The first
+        has no form, so its setup page opens in Praat; the second's form fields are in shinui's
+        panel (user OK'd). Converter: an `open_in_praat` script may read no Sound. Checked on
+        Xvfb: both open in Praat; Ikeda gets the panel's values. Found and fixed: Open in Praat
+        never reaped Praat, so after Praat quit its pid.txt named a zombie and the next open
+        failed with "Cannot send message"; the child is now waited for on a thread.
+        Not checked: a full animation run with sound.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

@@ -168,6 +168,12 @@ in the gui_blocking review and planned to refine while testing.
   Manual worked). **(P)**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
+- Audiovisual Sonification: "Open in Praat" → its setup page in Praat; Run → animation with
+  sound. Ikeda audiovisual: settings in the panel, "Open in Praat" runs the study in Praat's
+  window. **Watch and listen.** Quit Praat, then Open in Praat again → must still work (this
+  failed before a fix). The panel shows an empty "Preset: Default / Save" bar for Audiovisual
+  Sonification, which has no settings. **(P)**
+- Universal Audio I/O is left out: it should not appear in PROCESSES.
 - Score-related scripts (OM Score Transformer, Pitch Contour Graphic Score, Formant to MusicXML)
   are excluded for now: they should not appear in PROCESSES.
 

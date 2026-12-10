@@ -31445,6 +31445,20 @@ kind = "toggle"
 default = false
 
 [[process]]
+key = "praat_generative_synthesis_audiovisual_sonification"
+bin = "Generative & Synthesis/Audiovisual_Sonification.praat"
+title = "Audiovisual Sonification"
+category = "praat"
+subcategory = "Generative"
+short_description = "Unified Audiovisual Engine — two modes in one script"
+description = "Unified Audiovisual Engine — two modes in one script.\n\nMODE 1 — AV PRESETS  (generated signal/control → measured real-time visuals) 1. TRUE ANALYSIS: RMS -> Size         (amplitude-driven circle) 2. TRUE ANALYSIS: Pitch -> Y-Pos      (pitch-tracker dot) 3. FM Index -> Star Sharpness          (The Morphing Star) 4. Instantaneous Voice Freq -> Swarm   (The Particle System) 5. Phase Modulation -> Rotation        (The Hypnotic Spiral) 6. FM Index -> Geometry               (The Trochoid Spirograph) 7. Stereo Waveform -> Path             (measured L/R Lissajous)\n\nMODE 2 — POLY COMPOSITION  (multi-voice generative engine) Shapes:     Circle, Triangle, Square, Pentagon, Hexagon, Star, Plane, Points, Lines Colours:    Rainbow, Fire, Ice, Cyan, Magenta, Gold, White Movement:   Orbit, Spiral, Bounce, Pendulum, Expand/Contract Synthesis:  Pure Sine, FM, AM, Additive, Pulse Voices:     1 – 8"
+input = "none"
+praat_open_in_praat = true
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+
+[[process]]
 key = "praat_generative_synthesis_babbitt_s_combinatorial_arrays"
 bin = "Generative & Synthesis/Babbitt_s_Combinatorial_Arrays.praat"
 title = "Babbitt s Combinatorial Arrays"
@@ -36817,6 +36831,116 @@ description = ""
 automatable = false
 kind = "toggle"
 default = true
+
+[[process]]
+key = "praat_generative_synthesis_ikeda_audiovisual"
+bin = "Generative & Synthesis/Ikeda_audiovisual.praat"
+title = "Ikeda audiovisual"
+category = "praat"
+subcategory = "Generative"
+short_description = "This script does NOT claim to reconstruct, emulate, or model Ryoji Ikeda's works at sample level"
+description = "This script does NOT claim to reconstruct, emulate, or model Ryoji Ikeda's works at sample level. It creates four small Praat studies that investigate selected principles associated with those projects:"
+input = "none"
+praat_open_in_praat = true
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+
+[[process.params]]
+name = "Study"
+description = ""
+automatable = false
+kind = "choice"
+options = ["test pattern-inspired Binary Transduction", "datamatics-inspired Data Scan", "spectra-inspired White-Light Field", "supercodex-inspired Data Pulse Field"]
+default = 0
+
+[[process.params]]
+name = "Duration_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 16.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Audio_sample_rate_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 44100.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Visual_frame_rate_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 8.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Sync_block_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random_seed"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Master_volume"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.75
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Enable_color_accents"
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "High_flicker_mode"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
 
 [[process]]
 key = "praat_generative_synthesis_karplus_strong_texture_generator"

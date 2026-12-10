@@ -1983,7 +1983,13 @@ fn open_in_praat(key: String, values: Vec<ParamValue>, buffer: Option<BufferId>,
     if let Some(p) = &sound {
         cmd.arg(p);
     }
-    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+    // Waited for on a thread of its own: an unreaped Praat stays a zombie, its pid.txt then
+    // names a "running" Praat, and the next --new-send fails with "Cannot send message".
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 fn cache_root() -> PathBuf {

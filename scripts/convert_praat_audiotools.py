@@ -263,6 +263,17 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
         "open_in_praat": True,
         "why": "interactive Demo-window lab; opened in Praat's own window",
     },
+    # Audiovisual pieces that animate the Demo window while their sound plays (decided
+    # 2026-12-10): opened in Praat's own window like the Chladni lab. The first has no form, so
+    # its setup page shows in Praat; the second's form fields are in the app's panel.
+    "Generative & Synthesis/Audiovisual_Sonification.praat": {
+        "open_in_praat": True,
+        "why": "real-time Demo-window animation; opened in Praat's own window",
+    },
+    "Generative & Synthesis/Ikeda_audiovisual.praat": {
+        "open_in_praat": True,
+        "why": "real-time Demo-window animation; opened in Praat's own window",
+    },
     # Its folder chooser is reached only with Png_folder blank, which is locked to "." (the
     # run's folder; see its PAUSE_HOISTS entry).
     "Analysis/Pitch_Contour_Graphic_Score.praat": {
@@ -4539,7 +4550,10 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
 
         # A script that never mentions the selected Sound is not a process on our input --
         # unless it is a listed generator, which builds one from material of its own.
-        if rel_key not in GENERATORS and ("selected" not in source or '"Sound"' not in source):
+        # A script opened in Praat's own window returns nothing to the app, so reading no Sound
+        # is fine for it (`open_in_praat`, Audiovisual Sonification).
+        opens_in_praat = GUI_BLOCKING_OVERRIDES.get(rel_key, {}).get("open_in_praat")
+        if rel_key not in GENERATORS and not opens_in_praat and ("selected" not in source or '"Sound"' not in source):
             excluded.append((str(rel), "not_a_sound_process",
                              "never reads the selected Sound object"))
             continue
