@@ -174,6 +174,8 @@ pub struct PauseRewrite {
     /// Demo-window input loop — the drawn points, then the drawing's `lines_after`. See
     /// `rewrite::rewrite_input_loop`.
     pub input_loop: Option<Vec<String>>,
+    /// Where that loop is when the script has no markers (`PraatDrawing::anchors`).
+    pub input_anchors: Option<(String, String)>,
 }
 
 /// The assignment standing in for one hoisted param, or `None` for a param that travels as an
@@ -530,6 +532,7 @@ pub fn plan_praat_job_with(
             directories,
             button_override: def.praat_pause_button,
             input_loop,
+            input_anchors: def.praat_drawing.as_ref().and_then(|d| d.anchors.clone()),
         });
     let input_count = praat_input_count(def, picked_inputs);
     let save_picture = draws_picture(def, values);
@@ -789,6 +792,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

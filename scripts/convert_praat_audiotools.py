@@ -512,6 +512,29 @@ DRAWING_HOISTS: dict[str, dict] = {
              "default": 0.0, "optional": True, "snap_zero": 2.0},
         ],
     },
+    # Spatial Dramaturgy (decided 2026-12-10): its "Draw" dramaturgy opens Praat's RealTier
+    # editor on an arch and waits on a pause. No INPUT LOOP markers, so the region is given by
+    # anchor lines: from the arch's comment through `nUp = Get number of points` (the pause
+    # rewrite runs first and has already deleted the "Draw the dramaturgy" page). The drawn
+    # curve (0 calm .. 1 maximal, over the selection) becomes the RealTier's points; shown only
+    # in Draw mode; it starts as the script's arch.
+    "Spatial & Surround/Spatial_Dramaturgy_Composer.praat": {
+        "title": "Dramaturgy",
+        "anchors": ["# starting shape: an arch; edit it, then press Continue", "nUp = Get number of points"],
+        "lines_after": [
+            "        selectObject: dTier",
+            "        for i to nP[1]",
+            "            Add point: max(0, min(dur, pT[1, i])), max(0, min(1, pV[1, i]))",
+            "        endfor",
+            "        nUp = Get number of points",
+        ],
+        "curves": [
+            {"name": "Dramaturgy curve", "count": "nP[1]", "times": "pT[1, {i}]", "values": "pV[1, {i}]",
+             "base": 0, "lane": "Dramaturgy (0 calm … 1 maximal)", "min": 0.0, "max": 1.0, "step": 0.01,
+             "default": 0.5, "seed": [(0.0, 0.1), (0.3, 0.4), (0.6, 0.95), (0.85, 0.6), (1.0, 0.1)],
+             "seed_relative": True, "shown_when": ["Dramaturgy", 1]},
+        ],
+    },
     "Dynamics & Envelope/Draw_Intensity_Envelope.praat": {
         "title": "Gain and pan",
         # Upstream bug: the pan's last segment is `Formula (part): <last point>, tEnd, ...`, and
@@ -547,15 +570,104 @@ def without_pause_blocks(source: str) -> str:
     return source
 
 
-def drawing_leftovers(source: str) -> str:
+def linked_rows_for(hoist: dict, source: str, params: list) -> dict | None:
+    """`praat_linked_rows` for a hoist that asks for it, read from the script so it follows
+    upstream. Spatial Dramaturgy (decided 2026-12-10): the Mapping rows show the chosen
+    strategy's seven lines (`procedure strategy`), Auto picks the strategy from the archetype
+    in Archetype mode (`procedure autoStrategy`, else strategy 2), Custom keeps the rows, and
+    editing a row switches to Custom. Sets the rows' defaults from the default settings."""
+    spec = hoist.get("linked_rows")
+    if not spec:
+        return None
+
+    def body(name: str) -> str:
+        m = re.search(r"^procedure " + name + r":.*?^endproc", source, re.M | re.S)
+        if not m:
+            raise SystemExit(f"linked_rows: no procedure {name!r} (upstream changed it?)")
+        return m.group(0)
+
+    maps: dict[int, dict[int, str]] = {}
+    cur = None
+    for line in body(spec["strategy_proc"]).splitlines():
+        m = re.match(r"\s*(?:if|elsif) \.s = (\d+)\s*$", line)
+        if m:
+            cur = int(m.group(1))
+            maps[cur] = {}
+            continue
+        m = re.match(r'\s*map(\d)\$ = "([^"]*)"', line)
+        if m and cur is not None:
+            maps[cur][int(m.group(1))] = m.group(2)
+    n = len(spec["targets"])
+    if not maps or any(sorted(v) != list(range(1, n + 1)) for v in maps.values()):
+        raise SystemExit("linked_rows: could not read every strategy's mapping (upstream changed it?)")
+    auto: dict[int, int] = {}
+    default_s = None
+    for line in body(spec["auto_proc"]).splitlines():
+        m = re.match(r"\s*\.s = (\d+)\s*$", line)
+        if m:
+            if default_s is None:
+                default_s = int(m.group(1))
+            else:
+                for a in pending:
+                    auto[a] = int(m.group(1))
+            continue
+        m = re.match(r"\s*(?:if|elsif) (.*)$", line)
+        if m:
+            pending = [int(x) for x in re.findall(r"\.a = (\d+)", m.group(1))]
+    sel, dram, arch = spec["selector"], spec["mode"], spec["archetype"]
+    names = {p.name: p for p in params}
+    for name in [sel, dram[0], arch] + spec["targets"]:
+        if name not in names:
+            raise SystemExit(f"linked_rows: no parameter {name!r}")
+    rules = []
+    for a in range(1, len(names[arch].options) + 1):
+        rules.append({"when": [[sel, 1], [dram[0], dram[1]], [arch, a]],
+                      "values": [maps[auto.get(a, default_s)][k] for k in range(1, n + 1)]})
+    rules.append({"when": [[sel, 1]], "values": [maps[default_s][k] for k in range(1, n + 1)]})
+    for s in range(2, spec["custom"]):
+        rules.append({"when": [[sel, s]], "values": [maps[s][k] for k in range(1, n + 1)]})
+    # Defaults: the rule the default settings match.
+    # Choice defaults are 0-based here; rules are 1-based like the script.
+    defaults = {k: int(names[k].default) + 1 for k in (sel, dram[0], arch)}
+    for rule in rules:
+        if all(defaults.get(k) == v for k, v in rule["when"]):
+            for t, v in zip(spec["targets"], rule["values"]):
+                names[t].text_default = v
+            break
+    return {"targets": spec["targets"], "custom": [sel, spec["custom"]], "rules": rules}
+
+
+def anchored_region(source: str, anchors) -> tuple[int, int] | None:
+    """(start, end) offsets of the region between anchor lines (`DRAWING_HOISTS` `anchors`):
+    the line whose trimmed text is the first anchor through the first later line whose trimmed
+    text is the second, both included. Mirrors `rewrite::rewrite_input_loop_at`."""
+    first, last = anchors
+    offset, start = 0, None
+    for line in source.splitlines(keepends=True):
+        t = line.strip()
+        if start is None and t == first:
+            start = offset
+        elif start is not None and t == last:
+            return start, offset + len(line)
+        offset += len(line)
+    return None
+
+
+def drawing_leftovers(source: str, anchors=None) -> str:
     """The script as the run copy will have it, for re-checking `gui_blocking`: the marked loop
     emptied, `demo` calls (with their `...` continuations) and bare `Play` lines dropped.
     Mirrors `rewrite::rewrite_input_loop`."""
-    a = source.find("# >>> INPUT LOOP")
-    b = source.find("# <<< INPUT LOOP", a if a >= 0 else 0)
-    if a < 0 or b < 0:
-        return source
-    text = source[:a] + source[b:]
+    if anchors:
+        region = anchored_region(source, anchors)
+        if region is None:
+            return source
+        text = source[:region[0]] + source[region[1]:]
+    else:
+        a = source.find("# >>> INPUT LOOP")
+        b = source.find("# <<< INPUT LOOP", a if a >= 0 else 0)
+        if a < 0 or b < 0:
+            return source
+        text = source[:a] + source[b:]
     out, in_demo = [], False
     for line in text.split("\n"):
         t = line.lstrip()
@@ -853,6 +965,21 @@ PAUSE_HOISTS: dict[str, dict] = {
         "lock_values": {"Output_name": "movement_output"},
         "titles": {0: "Distance and rendering details"},
         "why": "distance and rendering details page",
+    },
+    # Both detail pages in the panel, always (decided 2026-12-10); the Draw page is replaced by
+    # the drawing (DRAWING_HOISTS). Show_details only gates the pages, so it is locked on. The
+    # result has its own channel count, so it always opens as a new file.
+    "Spatial & Surround/Spatial_Dramaturgy_Composer.praat": {
+        "lock_on": ["Show details"],
+        "blocks": [0, 1],
+        "new_buffer": True,
+        "titles": {0: "Dramaturgy and behaviour", 1: "Mapping (min max dir curve influence)"},
+        "linked_rows": {"strategy_proc": "strategy", "auto_proc": "autoStrategy",
+                        "selector": "Spatial strategy", "mode": ["Dramaturgy", 3],
+                        "archetype": "Archetype", "custom": 14,
+                        "targets": ["Spread", "Distance", "Movement rate", "Irregularity",
+                                    "Elevation", "Peripheral", "Fragmentation"]},
+        "why": "behaviour and mapping pages; the Draw page is the app's drawing",
     },
     "Generative & Synthesis/UPIC_Draw_Synthesis.praat": {
         "lock_on": ["Edit_mass_and_GENDYN_details"],
@@ -1909,7 +2036,8 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                         # zero-input.
                         input_kind=zero_or_photo_input_kind(str(rel).replace("\\", "/")),
                         form_locks=form_locks,
-                        output_new_buffer=bool(hoist.get("new_buffer")))]
+                        output_new_buffer=bool(hoist.get("new_buffer")),
+                        linked_rows=linked_rows_for(hoist, source, params))]
 
     # --- split: one entry per option of a hoisted optionmenu ------------------------------
     variants = hoist.get("variants", {})
@@ -2879,6 +3007,8 @@ class Process:
     # The result always opens a new buffer, whatever Ctrl+B says. Emits `output_new_buffer`,
     # the flag CDP's MULTICHANNEL family uses. Set by a PAUSE_HOISTS entry's `new_buffer`.
     output_new_buffer: bool = False
+    # Rows the app fills from other settings (`praat_linked_rows`, Spatial Dramaturgy).
+    linked_rows: dict | None = None
     # Read out of the script's own `# Description:` header block -- see `extract_description`.
     # Empty for the handful of scripts that carry no such header; the emitter falls back to the
     # title, which is what every entry used to get.
@@ -4510,9 +4640,11 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
         if drawing:
             gui = next(pat for slug, pat, _, _ in EXCLUSIONS if slug == "gui_blocking")
             checked = without_pause_blocks(source) if hoist else source
-            left = gui.search(code_only(drawing_leftovers(checked)))
-            if "# >>> INPUT LOOP" not in source or left:
-                why = f"left after the drawing hoist: {left.group(0)!r}" if left else "no INPUT LOOP markers"
+            anchors = drawing.get("anchors")
+            left = gui.search(code_only(drawing_leftovers(checked, anchors)))
+            found = anchored_region(checked, anchors) is not None if anchors else "# >>> INPUT LOOP" in source
+            if not found or left:
+                why = f"left after the drawing hoist: {left.group(0)!r}" if left else "no INPUT LOOP markers / anchors"
                 excluded.append((str(rel), "gui_blocking", f"drawing hoist failed: {why}"))
                 continue
         hit = next(
@@ -4685,7 +4817,8 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                                          f"is not a field of the form (upstream renamed it?)")
                     proc.params.append(Param(name=c["name"], kind="number", default=c["default"],
                                              minimum=c["min"], maximum=c["max"], step=c["step"],
-                                             drawn_curve=c))
+                                             drawn_curve=c,
+                                             shown_when=tuple(c["shown_when"]) if c.get("shown_when") else None))
                 for ch in drawing.get("choices", []):
                     base = next((p for p in proc.params if p.name == ch["default_from"]), None)
                     if base is None or base.kind != "choice":
@@ -4699,7 +4832,7 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                 for role, field_name in drawing.get("fields", {}).items():
                     if field_name not in names:
                         raise SystemExit(f"{rel_key}: DRAWING_HOISTS field {field_name!r} is not a field of the form")
-                proc.drawing = {k: drawing[k] for k in ("title", "lines_after", "kind", "count_param", "fields") if k in drawing}
+                proc.drawing = {k: drawing[k] for k in ("title", "lines_after", "kind", "count_param", "fields", "anchors") if k in drawing}
                 if drawing.get("description"):
                     if drawing["description"] not in source:
                         raise SystemExit(f"{rel_key}: DRAWING_HOISTS description is no longer in the script")
@@ -4909,6 +5042,13 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             toggle, filt, label = ph["extra_sounds"]
             out.append(f"praat_extra_sounds = [{toml_string(toggle)}, {toml_string(filt)}]")
             out.append(f"praat_apply_label_extra = {toml_string(label)}")
+        if proc.linked_rows:
+            lr = proc.linked_rows
+            rules = ", ".join(
+                "{ when = [" + ", ".join(f"[{toml_string(k)}, {v}]" for k, v in r["when"]) + "], values = ["
+                + ", ".join(toml_string(v) for v in r["values"]) + "] }" for r in lr["rules"])
+            out.append(f"praat_linked_rows = {{ targets = [{', '.join(toml_string(t) for t in lr['targets'])}], "
+                       f"custom = [{toml_string(lr['custom'][0])}, {lr['custom'][1]}], rules = [{rules}] }}")
         if proc.drawing:
             d = proc.drawing
             parts = [f"title = {toml_string(d['title'])}",
@@ -4920,6 +5060,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             if d.get("fields"):
                 fields = ", ".join(f"{k} = {toml_string(v)}" for k, v in sorted(d["fields"].items()))
                 parts.append(f"fields = {{ {fields} }}")
+            if d.get("anchors"):
+                parts.append(f"anchors = [{toml_string(d['anchors'][0])}, {toml_string(d['anchors'][1])}]")
             out.append(f"praat_drawing = {{ {', '.join(parts)} }}")
         if proc.pause_titles and any(p.pause_block is not None for p in proc.params):
             out.append(f"praat_pause_titles = [{', '.join(toml_string(t) for t in proc.pause_titles)}]")
@@ -4979,6 +5121,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 if c.get("seed"):
                     seed = ", ".join(f"[{toml_number(t)}, {toml_number(v)}]" for t, v in c["seed"])
                     fields.append(f"seed = [{seed}]")
+                if c.get("seed_relative"):
+                    fields.append("seed_relative = true")
                 if c.get("arc"):
                     fields.append(f"arc = {c['arc']}")
                 if c.get("role"):

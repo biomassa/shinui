@@ -69606,6 +69606,350 @@ kind = "toggle"
 default = false
 
 [[process]]
+key = "praat_spatial_surround_spatial_dramaturgy_composer"
+bin = "Spatial & Surround/Spatial_Dramaturgy_Composer.praat"
+title = "Spatial Dramaturgy Composer"
+category = "praat"
+subcategory = "Spatial"
+short_description = "Spatial Dramaturgy Composer — space as a carrier of musical form"
+description = "Spatial Dramaturgy Composer — space as a carrier of musical form. Category: Spatial & Surround. Pure Praat.\n\nform composition  ->  spatial state  ->  trajectory realisation\n\n1. A dramaturgical curve D(t) in 0..1 is DRAWN (an editable RealTier), ANALYSED from the source (weighted, normalised descriptors), or taken from one of 14 ARCHETYPES. 2. D(t) drives seven spatial dimensions — spread, distance, movement rate, irregularity, elevation, peripheralisation, fragmentation — each through its own mapping: min, max, direction (+ positive, - inverted, = fixed), response curve (lin exp log sig thr step rnd) and influence. Character (Subtle..Radical) scales how far every dimension moves away from its state at D = 0. A climax can therefore expand the field or collapse it (see the Frozen Climax strategy). 3. Trajectories are DERIVED from that state, never drawn: agents keep a common azimuth when spread is low and separate as it grows; rotation speed follows the movement rate; irregularity adds seeded smooth random deviation; fragmentation lets agents rotate independently; peripheralisation pushes occupancy from the front to the sides and rear; elevation and distance shape the image as described below.\n\nSpatial agents (fragmentation): the signal is PARTITIONED, never duplicated at full level. Agent 1 carries the whole sound; as fragmentation rises, agent j (j >= 2) is released and takes over its share — a frequency band (default), a cyclic time slice, or a short delayed copy (gain-normalised under a decorrelated-copy assumption) — which agent 1 gives up. Bands and slices sum back to the original exactly.\n\nRendering — what is and is not simulated: - Stereo / Quad / 8-ring / N-ring: speaker-based AMPLITUDE panning (equal-power between neighbouring speakers; stereo uses the left- right projection, so front and rear fold together). - Ambisonic: first-order ENCODING, AmbiX convention (ACN W Y Z X, SN3D). No decoder is included. - Distance: amplitude attenuation (1/(1+2d): up to -9.5 dB) and a direct/diffuse blend (diffuse = equal energy to all speakers; in Ambisonics, reduced directional components). NO propagation delay, air absorption or room model. - Elevation: encoded in the Ambisonic output; on horizontal speaker rings it cannot be reproduced and is rendered only as added diffuseness (stated in the report).\n\nEvery curve in the figure is the data used for rendering. The final channel panel is a routing-gain map by default; measured output energy is available as an optional, slower diagnostic."
+praat_form_locks = [["Show details", 1]]
+output_new_buffer = true
+input = "wav"
+praat_linked_rows = { targets = ["Spread", "Distance", "Movement rate", "Irregularity", "Elevation", "Peripheral", "Fragmentation"], custom = ["Spatial strategy", 14], rules = [{ when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 1]], values = ["0.05 0.95 + sig 1", "0.05 0.5 + lin 1", "0 0.7 + exp 1", "0 0.6 + exp 1", "0 0.3 + lin 0.5", "0 0.9 + sig 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 2]], values = ["0.05 0.95 + sig 1", "0.05 0.5 + lin 1", "0 0.7 + exp 1", "0 0.6 + exp 1", "0 0.3 + lin 0.5", "0 0.9 + sig 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 3]], values = ["0.05 0.95 + sig 1", "0.05 0.5 + lin 1", "0 0.7 + exp 1", "0 0.6 + exp 1", "0 0.3 + lin 0.5", "0 0.9 + sig 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 4]], values = ["0.05 0.95 + sig 1", "0.05 0.5 + lin 1", "0 0.7 + exp 1", "0 0.6 + exp 1", "0 0.3 + lin 0.5", "0 0.9 + sig 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 5]], values = ["0.1 0.3 + lin 1", "0.1 0.3 + lin 1", "0 0.2 + lin 1", "0 0.1 + lin 1", "0 1 + sig 1", "0 0.2 + lin 1", "0 0.2 + lin 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 6]], values = ["0.1 0.3 + lin 1", "0.1 0.3 + lin 1", "0 0.2 + lin 1", "0 0.1 + lin 1", "0 1 + sig 1", "0 0.2 + lin 1", "0 0.2 + lin 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 7]], values = ["0.1 1 + step 1", "0.1 0.3 + lin 1", "0.05 0.3 + lin 1", "0 0.15 + lin 1", "0 0 = lin 1", "0 1 + step 1", "0 0.3 + lin 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 8]], values = ["0.1 0.9 + sig 1", "0.1 0.4 + lin 1", "0.05 0.5 + lin 1", "0 0.6 + exp 1", "0 0.2 + lin 1", "0 0.6 + lin 1", "0 1 + exp 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 9]], values = ["0.1 0.9 + sig 1", "0.1 0.4 + lin 1", "0.05 0.5 + lin 1", "0 0.6 + exp 1", "0 0.2 + lin 1", "0 0.6 + lin 1", "0 1 + exp 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 10]], values = ["0.1 1 + lin 1", "0.05 1 + lin 1", "0.05 0.3 - lin 1", "0 0.6 + exp 1", "0 0.3 + lin 1", "0 0.7 + lin 1", "0 0.6 + lin 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 11]], values = ["0.2 1 + lin 1", "0.2 0.4 + lin 1", "0.1 0.8 + lin 1", "0.1 0.9 + lin 1", "0 0.3 + rnd 1", "0.2 0.8 + lin 1", "0 1 + lin 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 12]], values = ["0.05 1 + thr 1", "0.1 0.6 + thr 1", "0 0.8 + thr 1", "0 0.7 + thr 1", "0 0.4 + thr 1", "0 0.9 + thr 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 13]], values = ["0.1 0.9 + sig 1", "0.2 0.5 + lin 1", "0.05 0.2 + lin 1", "0 0.1 = lin 1", "0 0.2 + lin 1", "0 0.5 + lin 1", "0 0.3 + lin 1"] }, { when = [["Spatial strategy", 1], ["Dramaturgy", 3], ["Archetype", 14]], values = ["0 1 + step 1", "0 0.9 + thr 1", "0 1 + exp 1", "0 1 + rnd 1", "0 0.8 + step 1", "0 1 + thr 1", "0 1 + step 1"] }, { when = [["Spatial strategy", 1]], values = ["0.05 0.95 + sig 1", "0.05 0.5 + lin 1", "0 0.7 + exp 1", "0 0.6 + exp 1", "0 0.3 + lin 0.5", "0 0.9 + sig 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 2]], values = ["0.05 0.95 + sig 1", "0.05 0.5 + lin 1", "0 0.7 + exp 1", "0 0.6 + exp 1", "0 0.3 + lin 0.5", "0 0.9 + sig 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 3]], values = ["0.05 0.95 - lin 1", "0.1 0.6 - lin 1", "0 0.3 - lin 0.5", "0 0.3 - lin 1", "0 0 = lin 1", "0 0.8 - lin 1", "0 0.6 - lin 1"] }, { when = [["Spatial strategy", 4]], values = ["0.05 1 + thr 1", "0.1 0.6 + thr 1", "0 0.8 + thr 1", "0 0.7 + thr 1", "0 0.4 + thr 1", "0 0.9 + thr 1", "0 1 + thr 1"] }, { when = [["Spatial strategy", 5]], values = ["0.1 0.9 + sig 1", "0.2 0.5 + lin 1", "0.05 0.2 + lin 1", "0 0.1 = lin 1", "0 0.2 + lin 1", "0 0.5 + lin 1", "0 0.3 + lin 1"] }, { when = [["Spatial strategy", 6]], values = ["0.2 0.4 + lin 1", "0.2 0.3 + lin 1", "0.05 1 + exp 1", "0 0.2 + lin 1", "0 0 = lin 1", "0.4 0.6 + lin 1", "0 0.4 + thr 1"] }, { when = [["Spatial strategy", 7]], values = ["0.1 0.9 + sig 1", "0.1 0.4 + lin 1", "0.05 0.5 + lin 1", "0 0.6 + exp 1", "0 0.2 + lin 1", "0 0.6 + lin 1", "0 1 + exp 1"] }, { when = [["Spatial strategy", 8]], values = ["0 0.8 - sig 1", "0 0.6 - lin 1", "0 0.6 - exp 1", "0 0.5 - lin 1", "0 0 = lin 1", "0 0.7 - lin 1", "0 0.7 - sig 1"] }, { when = [["Spatial strategy", 9]], values = ["0.1 0.3 + lin 1", "0.1 0.3 + lin 1", "0 0.2 + lin 1", "0 0.1 + lin 1", "0 1 + sig 1", "0 0.2 + lin 1", "0 0.2 + lin 1"] }, { when = [["Spatial strategy", 10]], values = ["0.1 0.6 + lin 1", "0.2 0.5 + lin 1", "0.05 0.6 + lin 1", "0 0.9 + exp 1", "0 0.1 + lin 1", "0 1 + exp 1", "0 0.5 + thr 1"] }, { when = [["Spatial strategy", 11]], values = ["0.1 1 + lin 1", "0.05 1 + lin 1", "0.05 0.3 - lin 1", "0 0.6 + exp 1", "0 0.3 + lin 1", "0 0.7 + lin 1", "0 0.6 + lin 1"] }, { when = [["Spatial strategy", 12]], values = ["0.2 1 + lin 1", "0.2 0.4 + lin 1", "0.1 0.8 + lin 1", "0.1 0.9 + lin 1", "0 0.3 + rnd 1", "0.2 0.8 + lin 1", "0 1 + lin 1"] }, { when = [["Spatial strategy", 13]], values = ["0 1 + step 1", "0 0.9 + thr 1", "0 1 + exp 1", "0 1 + rnd 1", "0 0.8 + step 1", "0 1 + thr 1", "0 1 + step 1"] }] }
+praat_drawing = { title = "Dramaturgy", lines_after = ["        selectObject: dTier", "        for i to nP[1]", "            Add point: max(0, min(dur, pT[1, i])), max(0, min(1, pV[1, i]))", "        endfor", "        nUp = Get number of points"], anchors = ["# starting shape: an arch; edit it, then press Continue", "nUp = Get number of points"] }
+praat_pause_titles = ["Dramaturgy and behaviour", "Mapping (min max dir curve influence)", "Draw the dramaturgy"]
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+param_notes = [
+  { before = 9, text = "Archetype" },
+  { before = 10, text = "Analysis weights (Analyze source)" },
+  { before = 18, text = "Behaviour and output" },
+  { before = 23, text = "dir: + positive, - inverted, = fixed at min;  curve: lin exp log sig thr step rnd" },
+]
+
+[[process.params]]
+name = "Dramaturgy"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Draw (edit a curve / use a selected RealTier)", "Analyze source", "Archetype"]
+default = 2
+
+[[process.params]]
+name = "Archetype"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Expansion", "Implosion", "Arch", "Inverted Arch", "Ascent", "Descent", "Encirclement", "Fragmentation", "Convergence", "Dissolution", "Accumulation", "Shock", "Waves", "Chaotic Escalation"]
+default = 2
+
+[[process.params]]
+name = "Spatial strategy"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Auto (from archetype)", "Intimate to Overwhelming", "Compression", "Explosion", "Breathing Space", "Orbiting Tension", "Fragmented Climax", "Frozen Climax", "Vertical Drama", "Peripheral Anxiety", "Dissolution", "Swarm", "Radical", "Custom mapping"]
+default = 0
+
+[[process.params]]
+name = "Character"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Subtle", "Moderate", "Dramatic", "Radical"]
+default = 2
+
+[[process.params]]
+name = "Output"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Stereo", "Quad (FL FR RL RR)", "8-channel ring", "Custom speaker ring", "Ambisonic FOA (AmbiX)"]
+default = 2
+
+[[process.params]]
+name = "Max agents (1-8)"
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = 8.0
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Random seed"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 30217.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Draw visualisation"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Play result"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Archetype strength (0-1)"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Intensity"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Brightness"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.7
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Spectral change"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.8
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Activity density"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.6
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Noisiness"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.4
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pitch instability"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Smoothing (s)"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 2.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Analysis sensitivity"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Fragmentation method"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "choice"
+options = ["Frequency bands", "Temporal slices", "Delayed copies"]
+default = 0
+
+[[process.params]]
+name = "Max rotation speed (deg per s)"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 120.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Speakers in custom ring"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 12.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Normalization"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "choice"
+options = ["Peak -1 dBFS", "None (protect against clipping only)"]
+default = 0
+
+[[process.params]]
+name = "Measure output energy panel"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Spread"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "text"
+default = "0.05 0.95 + sig 1"
+
+[[process.params]]
+name = "Distance"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "text"
+default = "0.05 0.5 + lin 1"
+
+[[process.params]]
+name = "Movement rate"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "text"
+default = "0 0.7 + exp 1"
+
+[[process.params]]
+name = "Irregularity"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "text"
+default = "0 0.6 + exp 1"
+
+[[process.params]]
+name = "Elevation"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "text"
+default = "0 0.3 + lin 0.5"
+
+[[process.params]]
+name = "Peripheral"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "text"
+default = "0 0.9 + sig 1"
+
+[[process.params]]
+name = "Fragmentation"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "text"
+default = "0 1 + thr 1"
+
+[[process.params]]
+name = "Dramaturgy curve"
+praat_drawn_curve = { count = "nP[1]", times = "pT[1, {i}]", values = "pV[1, {i}]", base = 0, lane = "Dramaturgy (0 calm … 1 maximal)", seed = [[0.0, 0.1], [0.3, 0.4], [0.6, 0.95], [0.85, 0.6], [1.0, 0.1]], seed_relative = true }
+shown_when = ["Dramaturgy", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process]]
 key = "praat_spatial_surround_spatial_trajectory_painter"
 bin = "Spatial & Surround/Spatial_Trajectory_Painter.praat"
 title = "Spatial Trajectory Painter"

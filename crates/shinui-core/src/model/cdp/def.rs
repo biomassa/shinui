@@ -1141,6 +1141,22 @@ pub struct PraatPauseKeep {
 /// window can't be used, so the run copy replaces the loop with the points drawn in this app
 /// (each [`PraatDrawnCurve`] param), then `lines_after` (what the loop would have set on Enter,
 /// e.g. `action$ = "apply"`). The Demo drawing calls and a bare `Play` are dropped from the copy.
+/// `ProcessDef::praat_linked_rows`: the first rule whose `when` all hold (param name, 1-based
+/// choice) sets `targets` to its `values`; while `custom` holds, nothing is set, and editing a
+/// target selects `custom`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LinkedRows {
+    pub targets: Vec<String>,
+    pub custom: (String, u32),
+    pub rules: Vec<LinkedRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LinkedRule {
+    pub when: Vec<(String, u32)>,
+    pub values: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PraatDrawing {
     /// The drawing editor's bar title ("Gain and pan", "Arcs").
@@ -1160,6 +1176,11 @@ pub struct PraatDrawing {
     /// "spread", "dispersion".
     #[serde(default)]
     pub fields: std::collections::BTreeMap<String, String>,
+    /// For a script with no `# >>> INPUT LOOP` markers: the first line (trimmed) of the region
+    /// the drawn points replace, and the first line after it that ends the region (both
+    /// replaced). Spatial Dramaturgy's RealTier editor (decided 2026-12-10).
+    #[serde(default)]
+    pub anchors: Option<(String, String)>,
 }
 
 /// Where one drawn curve lives in the script: `count = n`, then `times[base + i]` and
@@ -1193,6 +1214,9 @@ pub struct PraatDrawnCurve {
     /// The curve's starting points, when it starts drawn (UPIC's example arc and its waveform).
     #[serde(default)]
     pub seed: Vec<(f64, f64)>,
+    /// The seed's times are fractions of the selection's length (0..1), not seconds.
+    #[serde(default)]
+    pub seed_relative: bool,
     #[serde(default)]
     pub arc: Option<usize>,
     #[serde(default)]
@@ -1381,6 +1405,10 @@ pub struct ProcessDef {
     /// The Apply label while that toggle is on (Apply adds the markers and opens the Sounds).
     #[serde(default)]
     pub praat_apply_label_extra: Option<String>,
+    /// Rows the app fills from other settings (Spatial Dramaturgy's Mapping rows follow the
+    /// strategy, decided 2026-12-10). Used by the panel only.
+    #[serde(default)]
+    pub praat_linked_rows: Option<LinkedRows>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1935,6 +1963,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2034,6 +2063,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2147,6 +2177,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2231,6 +2262,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2323,6 +2355,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2400,6 +2433,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

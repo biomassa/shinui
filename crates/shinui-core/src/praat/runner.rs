@@ -465,7 +465,7 @@ fn run_job_body(
             // `rewrite::repair_branch_scoped_variables`.
             source = crate::model::praat::rewrite::repair_branch_scoped_variables(&source);
             if let Some(lines) = &rewrite.input_loop {
-                source = crate::model::praat::rewrite::rewrite_input_loop(&source, lines)
+                source = crate::model::praat::rewrite::rewrite_input_loop_at(&source, lines, rewrite.input_anchors.as_ref())
                     .map_err(|e| fail(e.to_string()))?;
             }
         }
@@ -1661,6 +1661,53 @@ mod tests {
         let phrases = out.marks.iter().filter(|(_, n)| n.starts_with("Phrase")).count();
         assert!(phrases >= 2, "{:?}\n{:?}", out.marks, out.report);
         assert_eq!(out.extras.len(), phrases, "one Sound per phrase");
+    }
+
+    /// Spatial Dramaturgy: Archetype mode renders quad (4 channels) with both detail pages
+    /// applied; Draw mode takes the curve drawn in the app in place of its RealTier editor
+    /// (decided 2026-12-10).
+    #[test]
+    fn spatial_dramaturgy_renders_archetype_and_drawn_curves() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Spatial & Surround/Spatial_Dramaturgy_Composer.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_spatial_surround_spatial_dramaturgy_composer").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut seed = 7u32;
+        let tone: Vec<f32> = (0..88_200)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let noise = (seed >> 8) as f32 / 16_777_216.0 - 0.5;
+                ((i as f32 * 0.0313).sin() * 0.3 + noise * 0.2) * (1.0 + (i as f32 / 20_000.0).sin()) * 0.5
+            })
+            .collect();
+        let render = |values: Vec<ParamValue>| {
+            let mut job = job_with("", Duration::from_secs(300));
+            job.inputs = vec![vec![tone.clone()]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        values[idx("Output")] = ParamValue::Choice(1); // Quad
+        values[idx("Dramaturgy curve")] = ParamValue::Breakpoints(vec![(0.0, 0.1), (2.0, 0.9)]);
+        let quad = render(values.clone());
+        assert_eq!(quad.result.len(), 4, "quad");
+        values[idx("Output")] = ParamValue::Choice(0); // Stereo
+        values[idx("Dramaturgy")] = ParamValue::Choice(0); // Draw
+        let drawn = render(values.clone());
+        assert_eq!(drawn.result.len(), 2, "stereo");
+        assert!(drawn.result[0].iter().any(|x| x.abs() > 0.01));
+        // The drawing reaches the script: a calm curve and a maximal one differ.
+        values[idx("Dramaturgy curve")] = ParamValue::Breakpoints(vec![(0.0, 0.0), (2.0, 0.0)]);
+        let calm = render(values.clone());
+        values[idx("Dramaturgy curve")] = ParamValue::Breakpoints(vec![(0.0, 1.0), (2.0, 1.0)]);
+        let wild = render(values);
+        assert!(calm.result != wild.result, "the drawn curve changes the result");
     }
 
     #[test]

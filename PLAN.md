@@ -935,6 +935,18 @@ Sub-steps:
         never reaped Praat, so after Praat quit its pid.txt named a zombie and the next open
         failed with "Cannot send message"; the child is now waited for on a thread.
         Not checked: a full animation run with sound.
+  - [x] `Spatial & Surround/Spatial_Dramaturgy_Composer.praat` (decided 2026-12-10): both detail
+        pages in the panel (Show details hidden, locked on); "Draw" dramaturgy is drawn in
+        shinui's curve editor over the waveform (0 calm … 1 maximal), starting as the script's
+        arch scaled to the selection, shown only in Draw mode; result always a new file. The
+        Mapping rows always show the current strategy's lines and follow Spatial strategy /
+        Archetype (Auto picks by archetype in Archetype mode); editing a row selects Custom
+        mapping. Built: drawing `anchors` (region without INPUT LOOP markers, through the line
+        after the deleted pause page), `seed_relative`, `shown_when` on drawn curves,
+        `praat_linked_rows` read from the script's `strategy` / `autoStrategy` procedures by the
+        converter. Real-Praat test: quad from Archetype; Draw mode stereo; a calm and a maximal
+        curve differ. Checked on Xvfb: pages, rows follow Archetype (Ascent → Vertical Drama),
+        editing → Custom mapping, the curve row and editor in Draw mode.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

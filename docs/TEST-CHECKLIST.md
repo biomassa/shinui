@@ -174,6 +174,11 @@ in the gui_blocking review and planned to refine while testing.
   failed before a fix). A process with no settings shows no preset bar (Audiovisual
   Sonification). **(P)**
 - Universal Audio I/O is left out: it should not appear in PROCESSES.
+- Spatial Dramaturgy Composer: "Dramaturgy and behaviour" and "Mapping" sections; Mapping rows
+  change with Spatial strategy and (on Auto, Archetype mode) with Archetype; editing a row sets
+  Spatial strategy to Custom mapping. Draw mode → "Dramaturgy curve" row, drawn over the waveform
+  (0 calm … 1 maximal), starts as an arch. Output Stereo / Quad / 8-ring / custom ring / ambiX →
+  new file with that many channels. **Listen** to the stereo result and the motion. **(P)**
 - Score-related scripts (OM Score Transformer, Pitch Contour Graphic Score, Formant to MusicXML)
   are excluded for now: they should not appear in PROCESSES.
 

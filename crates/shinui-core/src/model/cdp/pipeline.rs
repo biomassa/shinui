@@ -3017,6 +3017,7 @@ mod tests {
             praat_side_file: None,
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
+            praat_linked_rows: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,

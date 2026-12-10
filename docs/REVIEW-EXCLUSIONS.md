@@ -27,3 +27,4 @@ come back.
 | Scala Scale Auralizer | "Reuse last scale", "Choose from AudioTools library" (its search pages), the curated list and the A/B list of archive scales | replaced by the Scale / Compare with drop-downs (bundled scales and your own .scl files) |
 | Scala Scale Auralizer | the notes "Reuse last scale is the default…" and "Curated_scale is used only when…" | they described the removed options |
 | Chladni Resonance Lab, Audiovisual Sonification, Ikeda audiovisual | running inside shinui | they open in Praat's own window; nothing comes back into shinui |
+| Spatial Dramaturgy Composer | Praat's RealTier editor and its "Draw the dramaturgy" page; Show details | the curve is drawn in shinui; the detail pages are always in the panel |

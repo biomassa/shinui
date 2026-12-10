@@ -69,7 +69,8 @@ fn seeded(p: &ParamDef, duration: f64) -> ParamValue {
     // optional — the script treats an empty curve as not drawn (decided 2026-12-07).
     if let (Some(curve), ParamKind::Number { default, .. }) = (&p.praat_drawn_curve, &p.kind) {
         return ParamValue::Breakpoints(if !curve.seed.is_empty() {
-            curve.seed.clone()
+            let scale = if curve.seed_relative { duration } else { 1.0 };
+            curve.seed.iter().map(|&(t, v)| (t * scale, v)).collect()
         } else if curve.optional {
             Vec::new()
         } else {

@@ -115,6 +115,7 @@ export default function ProcessPanel(props: {
       setDef(form.def);
       setDefaults(form.values);
       setValues(reconcile(structuredClone(form.values)));
+      applyLinkedRows(form.def, null);
       formDuration = props.duration;
       void seedPitchTracks(key, buffer ?? null, form.def);
       setPresetName(null);
@@ -242,6 +243,29 @@ export default function ProcessPanel(props: {
     const d = def();
     const pp = presetParam();
     if (d && pp !== null && i !== pp) setValues(pp, { Choice: d.preset_custom_option });
+    if (d) applyLinkedRows(d, i);
+  }
+
+  /** Rows filled from other settings (Spatial Dramaturgy's Mapping rows follow the strategy,
+   * decided 2026-12-10): editing a row selects Custom; otherwise the first matching rule
+   * fills them. `changed` null: just refill (a form load). */
+  function applyLinkedRows(d: ProcessDef, changed: number | null) {
+    const lr = (d as unknown as { praat_linked_rows?: { targets: string[]; custom: [string, number]; rules: { when: [string, number][]; values: string[] }[] } | null }).praat_linked_rows;
+    if (!lr) return;
+    const idx = (name: string) => d.params.findIndex((p) => p.name === name);
+    const choice = (name: string) => ((values[idx(name)] as { Choice?: number } | undefined)?.Choice ?? -1) + 1;
+    const sel = idx(lr.custom[0]);
+    if (changed !== null && lr.targets.includes(d.params[changed]?.name ?? "")) {
+      if (choice(lr.custom[0]) !== lr.custom[1]) setValues(sel, reconcile({ Choice: lr.custom[1] - 1 }));
+      return;
+    }
+    if (choice(lr.custom[0]) === lr.custom[1]) return;
+    const rule = lr.rules.find((r) => r.when.every(([n, v]) => choice(n) === v));
+    if (!rule) return;
+    lr.targets.forEach((t, k) => {
+      const j = idx(t);
+      if (j >= 0) setValues(j, reconcile({ Text: rule.values[k] }));
+    });
   }
 
   function applyFactory(option: number) {

@@ -1729,8 +1729,38 @@ mod directory_tests {
 ///   can't be used under `--run`, and what it drew was the editor this app replaces;
 /// - a bare `Play` is dropped: Praat never plays sound here (playing is the app's own option).
 pub fn rewrite_input_loop(source: &str, lines: &[String]) -> Result<String, RewriteError> {
-    let start = source.find("# >>> INPUT LOOP").ok_or(RewriteError::MissingInputLoop)?;
-    let end = source[start..].find("# <<< INPUT LOOP").ok_or(RewriteError::MissingInputLoop)? + start;
+    rewrite_input_loop_at(source, lines, None)
+}
+
+/// [`rewrite_input_loop`], with the region given by anchor lines when the script has no
+/// markers: from the line whose trimmed text is `anchors.0` through the first later line whose
+/// trimmed text is `anchors.1`, both replaced.
+pub fn rewrite_input_loop_at(source: &str, lines: &[String], anchors: Option<&(String, String)>) -> Result<String, RewriteError> {
+    let (start, end) = match anchors {
+        None => {
+            let start = source.find("# >>> INPUT LOOP").ok_or(RewriteError::MissingInputLoop)?;
+            (start, source[start..].find("# <<< INPUT LOOP").ok_or(RewriteError::MissingInputLoop)? + start)
+        }
+        Some((first, last)) => {
+            let mut offset = 0usize;
+            let mut start = None;
+            let mut end = None;
+            for line in source.split_inclusive('\n') {
+                let t = line.trim();
+                if start.is_none() && t == first.as_str() {
+                    start = Some(offset);
+                } else if start.is_some() && t == last.as_str() {
+                    end = Some(offset + line.len());
+                    break;
+                }
+                offset += line.len();
+            }
+            match (start, end) {
+                (Some(s), Some(e)) => (s, e),
+                _ => return Err(RewriteError::MissingInputLoop),
+            }
+        }
+    };
     let mut replaced = String::with_capacity(source.len());
     replaced.push_str(&source[..start]);
     replaced.push_str("# >>> INPUT LOOP (replaced by the points drawn in shinui)\n");
@@ -1974,5 +2004,17 @@ mod form_lock_tests {
         assert!(!out.contains("demoWaitForInput") && !out.contains("demo Text") && !out.contains("+ \"b\""));
         assert!(!out.lines().any(|l| l.trim() == "Play") && out.contains("y = 2"));
         assert_eq!(rewrite_input_loop("no loop", &[]), Err(RewriteError::MissingInputLoop));
+    }
+
+    /// Anchors: from the first anchor line through the first later end line, both replaced;
+    /// an earlier line that matches the end anchor is not the end.
+    #[test]
+    fn anchors_mark_the_region_when_there_are_no_markers() {
+        let source = "a\n    n = 1\n    start here\n    View & Edit\n    n = 1\nafter\n";
+        let anchors = ("start here".to_string(), "n = 1".to_string());
+        let out = rewrite_input_loop_at(source, &["    drawn".into()], Some(&anchors)).unwrap();
+        assert_eq!(out, "a\n    n = 1\n# >>> INPUT LOOP (replaced by the points drawn in shinui)\n    drawn\nafter\n");
+        let missing = ("nope".to_string(), "n = 1".to_string());
+        assert_eq!(rewrite_input_loop_at(source, &[], Some(&missing)), Err(RewriteError::MissingInputLoop));
     }
 }
