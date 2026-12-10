@@ -3010,6 +3010,7 @@ mod tests {
             praat_textgrid_tier: None,
             praat_report: false,
             praat_apply_label: None,
+            praat_open_in_praat: false,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,

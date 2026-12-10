@@ -256,6 +256,13 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     # left blank". The field is now a `ParamKind::FolderPath`, which `cdp_validate_fields` blocks
     # Apply on until a folder is picked, so it can never arrive blank and the dialog can never be
     # reached. That is an enforced precondition, not an assumption about user behaviour.
+    # An interactive, real-time Demo-window lab with no audio result (decided 2026-12-10): the
+    # app opens it in Praat's own window ("Open in Praat", `praat_open_in_praat`) with the
+    # selection as its Sound, and runs nothing headless.
+    "Analysis/Chladni_Resonance_Lab.praat": {
+        "open_in_praat": True,
+        "why": "interactive Demo-window lab; opened in Praat's own window",
+    },
     # Its folder chooser is reached only with Png_folder blank, which is locked to "." (the
     # run's folder; see its PAUSE_HOISTS entry).
     "Analysis/Pitch_Contour_Graphic_Score.praat": {
@@ -4755,6 +4762,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_pages = true")
         if PAUSE_HOISTS.get(proc.bin, {}).get("pauses_unreachable"):
             out.append("praat_pauses_unreachable = true")
+        if GUI_BLOCKING_OVERRIDES.get(proc.bin, {}).get("open_in_praat"):
+            out.append("praat_open_in_praat = true")
         ph = PAUSE_HOISTS.get(proc.bin, {})
         if ph.get("textgrid_tier"):
             out.append(f"praat_textgrid_tier = {ph['textgrid_tier']}")

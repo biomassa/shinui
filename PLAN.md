@@ -860,6 +860,14 @@ Sub-steps:
         `no_pauses` only locks fields. Real-Praat test: a C major triad → "C…". Checked on
         Xvfb: C / F / G found, Report, markers added and undoable. Its error dialog is titled
         by the button ("Add chord markers").
+  - [x] `Analysis/Chladni_Resonance_Lab.praat` (decided 2026-12-10): an interactive real-time
+        Demo-window lab with no audio result; opened in Praat's own window. The panel shows its
+        form, then one button "Open in Praat" (no preview, no Apply); it starts `praat
+        --new-send` with the selection (whole file without one) as its Sound, or none when no
+        file is open. The user is fine with Praat's own windows when a script needs them.
+        Built: catalog `praat_open_in_praat` (GUI_BLOCKING_OVERRIDES `open_in_praat`), a GUI
+        driver, `open_in_praat` (its files under the cache's praat-open, removed after a day).
+        Checked on Xvfb: the lab opens in Sound mode on the selection.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

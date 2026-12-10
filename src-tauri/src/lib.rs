@@ -1915,6 +1915,53 @@ fn transport(buffer: BufferId, state: tauri::State<'_, AppState>) -> Transport {
     Transport { playing, position }
 }
 
+/// "Open in Praat" (decided 2026-12-10): runs an interactive script in a new Praat window with
+/// the selection (whole file without one) as its Sound, or none. Its files go into a folder of
+/// their own under the cache; folders older than a day are removed first.
+#[tauri::command]
+fn open_in_praat(key: String, values: Vec<ParamValue>, buffer: Option<BufferId>, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let def = state.engine.catalog().process(&key).ok_or("unknown process")?.clone();
+    let audiotools = state.config.praat_audiotools_path();
+    shinui_core::praat::validate_audiotools_dir(&audiotools).map_err(|e| e.to_string())?;
+    let planned = shinui_core::model::praat::plan_praat_job_with(&def, &values, &audiotools, None, 1).map_err(|e| format!("{e:?}"))?;
+    let (without, with) = planned.gui_driver.ok_or("this process doesn't open in Praat")?;
+    let root = cache_root().with_file_name("praat-open");
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        for e in entries.flatten() {
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 86_400);
+            if old {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let dir = root.join(format!("{stamp}"));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let sound = match buffer {
+        Some(b) => {
+            let store = state.engine.buffers();
+            let doc = store.get(b).ok_or("that file is no longer open")?.doc();
+            not_streamed(doc)?;
+            let range = selected_range(doc).unwrap_or(0..doc.len_samples());
+            let channels: Vec<Vec<f32>> = doc.channels.iter().map(|c| c[range.start.min(c.len())..range.end.min(c.len())].to_vec()).collect();
+            let part = shinui_core::model::document::Document { channels: channels.into(), sample_rate: doc.sample_rate, bits_per_sample: 32, ..Default::default() };
+            let path = dir.join("input.wav");
+            shinui_core::model::io::save_wav(&part, &path).map_err(|e| e.to_string())?;
+            Some(path)
+        }
+        None => None,
+    };
+    let driver = dir.join("open.praat");
+    std::fs::write(&driver, if sound.is_some() { with } else { without }).map_err(|e| e.to_string())?;
+    let bin = shinui_core::praat::runner::praat_bin_for(&state.config.praat_bin);
+    let mut cmd = std::process::Command::new(bin);
+    cmd.arg("--new-send").arg(&driver);
+    if let Some(p) = &sound {
+        cmd.arg(p);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn cache_root() -> PathBuf {
     let base = std::env::var("XDG_CACHE_HOME")
         .ok()
@@ -2091,7 +2138,8 @@ pub fn run() {
             result_page,
             export_pages,
             result_findings,
-            add_result_markers
+            add_result_markers,
+            open_in_praat
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

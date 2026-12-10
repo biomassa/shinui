@@ -269,6 +269,26 @@ pub fn driver_script(
     ))
 }
 
+/// The driver for running a script in Praat's own GUI (`praat --new-send`, an interactive
+/// Demo-window lab, decided 2026-12-10): read the sound when there is one, select it, run the
+/// script with the form's values. Nothing is saved back; the user works in Praat's window.
+pub fn gui_driver_script(script_path: &str, args: &[DriverArg], with_input: bool) -> Result<String, DriverError> {
+    let mut call = format!("runScript: {}", praat_string_literal(script_path));
+    for arg in args {
+        let rendered = match arg {
+            DriverArg::Number(v) => praat_number_literal(*v)?,
+            DriverArg::Text(s) => praat_string_literal(s),
+        };
+        call.push_str(", ");
+        call.push_str(&rendered);
+    }
+    Ok(if with_input {
+        format!("form Driver\n    infile Input_file_1\nendform\nsnd1 = Read from file: input_file_1$\nselectObject: snd1\n{call}\n")
+    } else {
+        format!("{call}\n")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

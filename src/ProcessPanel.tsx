@@ -387,6 +387,15 @@ export default function ProcessPanel(props: {
   onCleanup(() => setPictureUrl(null));
   // ---- an analysis's findings (CHORD DETECTION, decided 2026-12-10): marks shown dashed on the
   // waveform, the Info text as a collapsible "Report", and an Apply that adds the marks.
+  /** An interactive script opened in Praat's own window (decided 2026-12-10). */
+  const openKind = () => !!(def() as unknown as { praat_open_in_praat?: boolean } | null)?.praat_open_in_praat;
+  async function openInPraat() {
+    try {
+      await api.openInPraat(props.processKey, JSON.parse(JSON.stringify(values)) as ParamValue[], props.buffer?.buffer ?? null);
+    } catch (e) {
+      await message(String(e), { title: "Open in Praat", kind: "error" });
+    }
+  }
   const applyLabel = () => (def() as unknown as { praat_apply_label?: string | null } | null)?.praat_apply_label ?? null;
   const findingsKind = () => {
     const d = def() as unknown as { praat_textgrid_tier?: number | null; praat_report?: boolean } | null;
@@ -759,7 +768,7 @@ export default function ProcessPanel(props: {
       }
     }
     if (readsAudio() && !props.buffer) return;
-    if (blocked()) return;
+    if (blocked() || openKind()) return;
     if (preview && detecting() > 0) return; // waits for the pitch track
     // Kept arcs (UPIC): their files open after the main result, which then becomes the active
     // file again (decided 2026-12-10). Listening from the start: a job can end before its id
@@ -1075,7 +1084,14 @@ export default function ProcessPanel(props: {
               </div>
             </Show>
 
-            <Show when={!(builtin() && wholeFile())}>
+            <Show when={openKind()}>
+              <div class="panel-sec panel-apply">
+                <button class="btn primary" onClick={() => void openInPraat()}>
+                  Open in Praat
+                </button>
+              </div>
+            </Show>
+            <Show when={!(builtin() && wholeFile()) && !openKind()}>
             <div class="panel-sec">
               <Show when={marksShortfall()}>
                 <div class="prm-note-line">{marksShortfall()}</div>
@@ -1135,7 +1151,7 @@ export default function ProcessPanel(props: {
               )}
             </Show>
             {/* A score changes no audio: no Apply (decided 2026-12-10). */}
-            <div class="panel-sec panel-apply" style={{ display: pagesKind() ? "none" : undefined }}>
+            <div class="panel-sec panel-apply" style={{ display: pagesKind() || openKind() ? "none" : undefined }}>
               <Show when={!(builtin() && wholeFile()) && !applyLabel()}>
               <div class="prm-label">
                 <span>Apply to</span>

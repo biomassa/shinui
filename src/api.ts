@@ -103,6 +103,7 @@ export const resultPage = (key: string, index: number) => invoke<ArrayBuffer>("r
 export const exportPages = (key: string, folder: string, stem: string) => invoke<number>("export_pages", { key, folder, stem });
 export const resultFindings = (key: string) => invoke<{ marks: [number, string][]; report: string | null }>("result_findings", { key });
 export const addResultMarkers = (buffer: BufferId, key: string, from: number) => invoke<[BufferInfo, number]>("add_result_markers", { buffer, key, from });
+export const openInPraat = (key: string, values: ParamValue[], buffer: BufferId | null) => invoke<void>("open_in_praat", { key, values, buffer });
 export const stopResult = () => invoke<void>("stop_result");
 export const resultTransport = () => invoke<{ key: string | null; playing: boolean; position: number }>("result_transport");
 

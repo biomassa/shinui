@@ -960,6 +960,7 @@ mod tests {
                 collect_pages: false,
                 textgrid_tier: None,
                 keep_report: false,
+                gui_driver: None,
                 photo_input: false,
                 script_path: PathBuf::from("/unused"),
                 pause_rewrite: None,

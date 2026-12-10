@@ -50,6 +50,9 @@ pub struct PraatPlannedJob {
     pub textgrid_tier: Option<u32>,
     /// Keep what the script wrote to the Info window (`ProcessDef::praat_report`).
     pub keep_report: bool,
+    /// For a script that runs in Praat's own window (`ProcessDef::praat_open_in_praat`): the
+    /// GUI driver, without and with an input sound.
+    pub gui_driver: Option<(String, String)>,
     /// Whether the driver expects a `Photo_file` path on argv — true exactly for an
     /// `IoKind::Photo` process. The *path* is not here: unlike every other file this struct
     /// names, it is one the **user** already has on disk rather than one the runner
@@ -541,6 +544,15 @@ pub fn plan_praat_job_with(
         None => script_path.to_string_lossy().into_owned(),
     };
     let photo_input = praat_needs_photo(def);
+    let gui_driver = if def.praat_open_in_praat {
+        let path = script_path.to_string_lossy().into_owned();
+        Some((
+            crate::model::praat::driver::gui_driver_script(&path, &args, false).map_err(PraatPlanError::Driver)?,
+            crate::model::praat::driver::gui_driver_script(&path, &args, true).map_err(PraatPlanError::Driver)?,
+        ))
+    } else {
+        None
+    };
     let driver_source = driver_script(
         &called_script,
         &args,
@@ -557,6 +569,7 @@ pub fn plan_praat_job_with(
         collect_pages: def.praat_pages,
         textgrid_tier: def.praat_textgrid_tier,
         keep_report: def.praat_report,
+        gui_driver,
         photo_input,
         script_path,
         label: def.title.clone(),
@@ -732,6 +745,7 @@ mod tests {
             praat_textgrid_tier: None,
             praat_report: false,
             praat_apply_label: None,
+            praat_open_in_praat: false,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

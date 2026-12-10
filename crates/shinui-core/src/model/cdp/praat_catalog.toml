@@ -7603,6 +7603,63 @@ exponential = false
 scale = "plain"
 
 [[process]]
+key = "praat_analysis_chladni_resonance_lab"
+bin = "Analysis/Chladni_Resonance_Lab.praat"
+title = "Chladni Resonance Lab"
+category = "praat"
+subcategory = "Analysis"
+short_description = "Interactive Demo-window simulation of Chladni figure FORMATION: individual virtual sand grains on a driven plate migrate, step by step, toward the regions of lo"
+description = "Interactive Demo-window simulation of Chladni figure FORMATION: individual virtual sand grains on a driven plate migrate, step by step, toward the regions of low time-averaged vibration and organise into nodal patterns. Explore mode drives the plate with sine tones; Sound mode derives the modal excitation from a selected Sound (resonance-based or creative)."
+input = "wav"
+praat_open_in_praat = true
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+
+[[process.params]]
+name = "Quality"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Fast", "Balanced", "Detailed"]
+default = 1
+
+[[process.params]]
+name = "Start_preset"
+description = ""
+automatable = false
+kind = "choice"
+options = ["1 Fundamental Resonance", "2 Symmetric Cross", "3 Diagonal Interference", "4 Higher-Order Resonance", "5 Dual-Mode Interference", "6 Near-Degenerate Modes", "7 Modal Morphing", "8 Turbulent Sand", "9 Quiet Nodes", "10 Experimental Resonance"]
+default = 0
+
+[[process.params]]
+name = "Sound_mapping"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Resonance-based excitation", "Creative spectral mapping (artistic)"]
+default = 0
+
+[[process.params]]
+name = "Plate_lowest_resonance_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Diagnostic_self_test"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process]]
 key = "praat_analysis_climax_profile_matcher"
 bin = "Analysis/Climax_Profile_Matcher.praat"
 title = "Climax Profile Matcher"
