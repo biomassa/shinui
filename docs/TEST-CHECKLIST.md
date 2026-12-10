@@ -91,6 +91,8 @@ in the gui_blocking review and planned to refine while testing.
 ## gui_blocking review (P)
 - CHORD DETECTION: Preview shows chords dashed on the waveform; Report section; "Add chord
   markers" adds them as markers (undoable). **(P)**
+- Pitch Loop Finder: Preview shows "Loop N" / "Repeat N" dashed; "Add loop markers" adds them.
+  **(P)** **Not driven in the app yet.**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Score-related scripts (OM Score Transformer, Pitch Contour Graphic Score, Formant to MusicXML)

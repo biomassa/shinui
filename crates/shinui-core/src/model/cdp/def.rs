@@ -1334,10 +1334,11 @@ pub struct ProcessDef {
     /// applied.
     #[serde(default)]
     pub praat_pauses_unreachable: bool,
-    /// An analysis that writes its result as a TextGrid: this tier (1-based) comes back as
-    /// marker positions and names (CHORD DETECTION's chords, decided 2026-12-10).
+    /// An analysis that writes its result as a TextGrid: these tiers (1-based) come back as
+    /// marker positions and names (CHORD DETECTION's chords; Pitch Loop Finder's loops and
+    /// repeats, decided 2026-12-10).
     #[serde(default)]
-    pub praat_textgrid_tier: Option<u32>,
+    pub praat_textgrid_tiers: Vec<u32>,
     /// What the script writes to the Info window is shown as its report.
     #[serde(default)]
     pub praat_report: bool,
@@ -1898,7 +1899,7 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
-            praat_textgrid_tier: None,
+            praat_textgrid_tiers: Vec::new(),
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,
@@ -1989,7 +1990,7 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
-            praat_textgrid_tier: None,
+            praat_textgrid_tiers: Vec::new(),
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,
@@ -2097,7 +2098,7 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
-            praat_textgrid_tier: None,
+            praat_textgrid_tiers: Vec::new(),
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,
@@ -2176,7 +2177,7 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
-            praat_textgrid_tier: None,
+            praat_textgrid_tiers: Vec::new(),
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,
@@ -2263,7 +2264,7 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
-            praat_textgrid_tier: None,
+            praat_textgrid_tiers: Vec::new(),
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,
@@ -2335,7 +2336,7 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
-            praat_textgrid_tier: None,
+            praat_textgrid_tiers: Vec::new(),
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,

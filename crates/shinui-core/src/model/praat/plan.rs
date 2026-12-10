@@ -47,7 +47,7 @@ pub struct PraatPlannedJob {
     pub collect_pages: bool,
     /// Read back the last TextGrid the script made, this tier (1-based) as markers
     /// (`ProcessDef::praat_textgrid_tier`).
-    pub textgrid_tier: Option<u32>,
+    pub textgrid_tiers: Vec<u32>,
     /// Keep what the script wrote to the Info window (`ProcessDef::praat_report`).
     pub keep_report: bool,
     /// A side file the script writes into its folder, read back after the run.
@@ -563,7 +563,7 @@ pub fn plan_praat_job_with(
     let driver_source = driver_script(
         &called_script,
         &args,
-        DriverOptions { input_count, save_picture, photo_input, save_textgrid: def.praat_textgrid_tier.is_some() },
+        DriverOptions { input_count, save_picture, photo_input, save_textgrid: !def.praat_textgrid_tiers.is_empty() },
     )
     .map_err(PraatPlanError::Driver)?;
 
@@ -574,7 +574,7 @@ pub fn plan_praat_job_with(
         output_name: OUTPUT_WAV.to_string(),
         picture_name: save_picture.then(|| PICTURE_PNG.to_string()),
         collect_pages: def.praat_pages,
-        textgrid_tier: def.praat_textgrid_tier,
+        textgrid_tiers: def.praat_textgrid_tiers.clone(),
         keep_report: def.praat_report,
         side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()),
         gui_driver,
@@ -750,7 +750,7 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
-            praat_textgrid_tier: None,
+            praat_textgrid_tiers: Vec::new(),
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,

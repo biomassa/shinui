@@ -413,8 +413,8 @@ export default function ProcessPanel(props: {
   }
   const applyLabel = () => (def() as unknown as { praat_apply_label?: string | null } | null)?.praat_apply_label ?? null;
   const findingsKind = () => {
-    const d = def() as unknown as { praat_textgrid_tier?: number | null; praat_report?: boolean } | null;
-    return !!d && (d.praat_textgrid_tier != null || !!d.praat_report);
+    const d = def() as unknown as { praat_textgrid_tiers?: number[]; praat_report?: boolean } | null;
+    return !!d && ((d.praat_textgrid_tiers?.length ?? 0) > 0 || !!d.praat_report);
   };
   const [report, setReport] = createSignal<string | null>(null);
   const [reportOpen, setReportOpen] = createSignal(false);

@@ -350,7 +350,7 @@ fn run_job_body(
     let output_path = temp_dir.join(&job.planned.output_name);
     let driver_path = temp_dir.join(&job.planned.driver_name);
     let picture_path = job.planned.picture_name.as_ref().map(|name| temp_dir.join(name));
-    let textgrid_path = job.planned.textgrid_tier.map(|_| temp_dir.join("result.TextGrid"));
+    let textgrid_path = (!job.planned.textgrid_tiers.is_empty()).then(|| temp_dir.join("result.TextGrid"));
 
     // Float32 in: Praat reads IEEE float WAV natively, so the input leg is lossless and the
     // working buffer needs no conversion. (Only the return leg quantizes — Praat's writer
@@ -563,10 +563,14 @@ fn run_job_body(
     } else {
         Vec::new()
     };
-    let marks = match (&textgrid_path, job.planned.textgrid_tier) {
-        (Some(p), Some(tier)) => std::fs::read_to_string(p).map(|t| read_textgrid_tier(&t, tier)).unwrap_or_default(),
-        _ => Vec::new(),
+    // Every chosen tier's marks, in time order.
+    let mut marks: Vec<(f64, String)> = match &textgrid_path {
+        Some(p) => std::fs::read_to_string(p)
+            .map(|t| job.planned.textgrid_tiers.iter().flat_map(|&tier| read_textgrid_tier(&t, tier)).collect())
+            .unwrap_or_default(),
+        None => Vec::new(),
     };
+    marks.sort_by(|a, b| a.0.total_cmp(&b.0));
     let report = job.planned.keep_report.then_some(info_text);
     let side_file = job.planned.side_file.as_ref().and_then(|n| std::fs::read(temp_dir.join(n)).ok());
     Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file })
@@ -961,7 +965,7 @@ mod tests {
                 output_name: OUTPUT_WAV.into(),
                 picture_name: None,
                 collect_pages: false,
-                textgrid_tier: None,
+                textgrid_tiers: Vec::new(),
                 keep_report: false,
                 side_file: None,
                 gui_driver: None,
@@ -1521,6 +1525,40 @@ mod tests {
         assert!(!out.result.is_empty() && !out.result[0].is_empty());
         let xml = String::from_utf8(out.side_file.expect("the score")).unwrap();
         assert!(xml.contains("score-partwise"), "{}", &xml[..xml.len().min(300)]);
+    }
+
+    /// Pitch Loop Finder: a four-note phrase played twice comes back as "Loop 1" and
+    /// "Repeat 1" marks from its two tiers (decided 2026-12-10).
+    #[test]
+    fn pitch_loop_finder_returns_loops_and_repeats() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Analysis/Pitch_Loop_Finder.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_analysis_pitch_loop_finder").expect("in catalog");
+        let values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        let notes = [220.0f32, 277.18, 329.63, 246.94];
+        let mut tone: Vec<f32> = Vec::new();
+        for _ in 0..3 {
+            for f in notes {
+                for i in 0..11_025 {
+                    let t = i as f32 / 44_100.0;
+                    let env = (t * 40.0).min(1.0) * ((0.25 - t) * 40.0).min(1.0);
+                    tone.push((1..=6).map(|h| (std::f32::consts::TAU * f * h as f32 * t).sin() / h as f32).sum::<f32>() * 0.3 * env);
+                }
+            }
+            tone.extend(std::iter::repeat(0.0).take(11_025));
+        }
+        let mut job = job_with("", Duration::from_secs(180));
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+        let out = run(&job).expect("runs");
+        assert!(out.marks.iter().any(|(_, n)| n.starts_with("Loop")), "{:?}\n{:?}", out.marks, out.report);
+        assert!(out.marks.iter().any(|(_, n)| n.starts_with("Repeat")), "{:?}", out.marks);
+        assert!(out.marks.windows(2).all(|w| w[0].0 <= w[1].0), "in time order");
     }
 
     #[test]

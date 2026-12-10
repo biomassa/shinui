@@ -7155,7 +7155,7 @@ short_description = "Offline chord/pitch-class estimator for sustained harmonic 
 description = "Offline chord/pitch-class estimator for sustained harmonic audio. Each frame is Hanning-windowed, spectral peaks are measured, likely harmonics are softly downweighted, and the remaining peak energy is folded into 12 pitch classes. Common chord templates are scored against that measured evidence; a confidence margin and temporal confirmation stage turn frame estimates into TextGrid segments.\n\nThis is a spectral-template estimator, not a general-purpose MIR transcription system. Inversions are usually treated as the same chord, while bass evidence is used only as a weak tie-breaker. Rootless voicings, inharmonic sounds, clusters and fast changes can remain ambiguous."
 praat_form_locks = [["Open_TextGrid_editor", 0]]
 input = "wav"
-praat_textgrid_tier = 1
+praat_textgrid_tiers = [1]
 praat_report = true
 praat_apply_label = "Add chord markers"
 output = "wav"
@@ -10835,6 +10835,192 @@ praat_directory_var = "pairRoot$"
 description = ""
 automatable = false
 kind = "folder_path"
+
+[[process]]
+key = "praat_analysis_pitch_loop_finder"
+bin = "Analysis/Pitch_Loop_Finder.praat"
+title = "Pitch Loop Finder"
+category = "praat"
+subcategory = "Analysis"
+short_description = "Finds repeating pitch patterns by scanning pitch self-similarity diagonals"
+description = "Finds repeating pitch patterns by scanning pitch self-similarity diagonals. Detects melodic loops, recurring phrases, and repeated pitch/rhythm shapes. Outputs an annotated TextGrid and visualization."
+praat_form_locks = [["Open_textgrid_editor", 0]]
+input = "wav"
+praat_textgrid_tiers = [1, 2]
+praat_report = true
+praat_apply_label = "Add loop markers"
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+param_notes = [
+  { before = 1, text = "Analysis", section = true },
+  { before = 2, text = "(0.05 = fast; smaller values = finer pitch sampling)" },
+  { before = 5, text = "Loop Timing / Robustness", section = true },
+  { before = 10, text = "Output", section = true },
+]
+
+[[process.script_presets]]
+option = 1
+params = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+values = [0.03, 100.0, 500.0, 0.8, 0.5, 8.0, 0.1, 0.4, 0.6]
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+values = [0.04, 60.0, 800.0, 0.6, 0.3, 4.0, 0.08, 0.45, 0.5]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+values = [0.02, 75.0, 400.0, 1.0, 0.2, 3.0, 0.08, 0.3, 0.8]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+values = [0.05, 30.0, 200.0, 0.5, 0.5, 8.0, 0.1, 0.4, 0.4]
+
+[[process.script_presets]]
+option = 5
+params = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+values = [0.04, 50.0, 1000.0, 0.75, 0.3, 15.0, 0.1, 0.35, 0.5]
+
+[[process.params]]
+name = "Internal Preset"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Custom", "Vocal Melody", "Instrumental Riff", "Speech Pattern", "Bass Line", "Full Range"]
+default = 0
+
+[[process.params]]
+name = "Time_step"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pitch_floor"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 75.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pitch_ceiling"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 600.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pitch_tolerance_semitones"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.75
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_loop_duration"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.4
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Max_loop_duration"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 10.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Max_break_duration"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.1
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_voiced_fraction"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.35
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_pitch_span_semitones"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Num_loops_to_find"
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 5.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Show_visualization"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
 
 [[process]]
 key = "praat_analysis_pitch_and_loudness_comparison_two_sounds"

@@ -307,7 +307,7 @@ pub(crate) fn native_def(key: &str, bin: &str, title: &str, short: &str, descrip
         praat_form_locks: Vec::new(),
         praat_pages: false,
         praat_pauses_unreachable: false,
-        praat_textgrid_tier: None,
+        praat_textgrid_tiers: Vec::new(),
         praat_report: false,
         praat_apply_label: None,
         praat_open_in_praat: false,

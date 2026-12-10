@@ -881,6 +881,12 @@ Sub-steps:
         catalog `praat_side_file`, the runner keeps the file as the result's sidecar,
         `save_result_side_file`. Real-Praat test: score-partwise MusicXML. Checked on Xvfb:
         the button and New buffer only (the save dialog itself not driven on Xvfb).
+  - [x] `Analysis/Pitch_Loop_Finder.praat` (decided 2026-12-10): as CHORD DETECTION, "Add loop
+        markers" adds a marker at each "Loop N" and "Repeat N" start (tiers 1 and 2, in time
+        order); dashed preview; Report; editor locked off. The older "Pitch Loop Finder.praat"
+        (v0.3) is left out as superseded. `praat_textgrid_tier` became `praat_textgrid_tiers`.
+        Real-Praat test: a phrase played three times → Loop / Repeat. Not driven on Xvfb (same
+        panel as CHORD DETECTION).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

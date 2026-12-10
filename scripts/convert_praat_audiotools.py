@@ -756,7 +756,7 @@ PAUSE_HOISTS: dict[str, dict] = {
         "blocks": [],
         "no_pauses": True,
         "lock_values": {"Open_TextGrid_editor": False},
-        "textgrid_tier": 1,
+        "textgrid_tiers": [1],
         "report": True,
         "apply_label": "Add chord markers",
         "why": "its optional TextGrid editor; the app adds the chords as markers instead",
@@ -771,6 +771,18 @@ PAUSE_HOISTS: dict[str, dict] = {
         "lock_values": {"Write_MusicXML_file": True, "Keep_MusicXML_Strings": False},
         "side_file": ["xmlPath$", "score.xml"],
         "why": "its MusicXML save dialog; the app saves the score itself",
+    },
+    # Loops found as a TextGrid (decided 2026-12-10): tier 1 "Loop N" and tier 2 "Repeat N"
+    # come back as marks the app adds as markers ("Add loop markers"); the Info text is its
+    # report. Its only GUI is the optional TextGrid editor, locked off.
+    "Analysis/Pitch_Loop_Finder.praat": {
+        "blocks": [],
+        "no_pauses": True,
+        "lock_values": {"Open_textgrid_editor": False},
+        "textgrid_tiers": [1, 2],
+        "report": True,
+        "apply_label": "Add loop markers",
+        "why": "its optional TextGrid editor; the app adds the loops as markers instead",
     },
     # A paginated score picture (decided 2026-12-10): the app shows the pages in its own viewer.
     # The page browser (a pause) is off; the pages are exported as PNGs into the run's own
@@ -3733,6 +3745,10 @@ def apply_note_edits(params: list, edits: dict) -> str | None:
 NEVER_PLANNED: dict[str, str] = {
     # Score-related scripts are excluded for now, by decision (the user, 2026-12-10, in the
     # gui_blocking review). Their hoist entries are kept for when they come back.
+    # The older v0.3 copy upstream kept beside `Pitch_Loop_Finder.praat` v0.4.2, which is in the
+    # catalog (decided 2026-12-10).
+    "Analysis/Pitch Loop Finder.praat":
+        "v0.3 of Pitch_Loop_Finder.praat (v0.4.2), which is in the catalog",
     "Analysis/OM_Score_Transformer.praat":
         "score-related: excluded for now by decision (2026-12-10)",
     "Analysis/Pitch_Contour_Graphic_Score.praat":
@@ -4787,8 +4803,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
         if ph.get("side_file"):
             var, name = ph["side_file"]
             out.append(f"praat_side_file = [{toml_string(var)}, {toml_string(name)}]")
-        if ph.get("textgrid_tier"):
-            out.append(f"praat_textgrid_tier = {ph['textgrid_tier']}")
+        if ph.get("textgrid_tiers"):
+            out.append(f"praat_textgrid_tiers = [{', '.join(str(t) for t in ph['textgrid_tiers'])}]")
         if ph.get("report"):
             out.append("praat_report = true")
         if ph.get("apply_label"):
