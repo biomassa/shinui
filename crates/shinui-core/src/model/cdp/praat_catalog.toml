@@ -10520,6 +10520,92 @@ automatable = false
 kind = "folder_path"
 
 [[process]]
+key = "praat_analysis_pitch_contour_graphic_score"
+bin = "Analysis/Pitch_Contour_Graphic_Score.praat"
+title = "Pitch Contour Graphic Score"
+category = "praat"
+subcategory = "Analysis"
+short_description = "Transforms a sound's continuous pitch into a PERFORMABLE graphic score in the idiom of contemporary vocal/instrumental notation (Ligeti / Crumb / Berberian / Ap"
+description = "Transforms a sound's continuous pitch into a PERFORMABLE graphic score in the idiom of contemporary vocal/instrumental notation (Ligeti / Crumb / Berberian / Aperghis lineage):\n\n- A real 5-line staff (treble, bass, or grand staff) with clefs and ledger lines; pitch height maps to true staff position. - The f0 trace is rendered as a GLISSANDO CONTOUR: where pitch stabilises it becomes a notehead (with accidental); where it moves it becomes a slide line between noteheads. - Proportional / spatial time (seconds), not metered bars - the performer reads gestures left to right in real time. - A continuous DYNAMIC RIBBON (hairpin envelope) under the staff derived from intensity, with pp..ff reference band.\n\nThis is an interpretive transcription, not a literal one: the gesture segmentation (hold vs. glide) is parameterised below."
+praat_form_locks = [["Browse_pages", 0], ["Save_png", 1], ["Png_folder_(empty_=_chooser)", "."], ["Render_from_seconds", 0], ["Render_to_seconds_(0_=_end)", 0]]
+input = "wav"
+praat_pages = true
+praat_pauses_unreachable = true
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+param_notes = [
+  { before = 0, text = "Notation", section = true },
+  { before = 3, text = "Pages", section = true },
+  { before = 6, text = "Output", section = true },
+]
+
+[[process.params]]
+name = "Preset"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Balanced score (general purpose)", "Sparse phrase (only sustained notes)", "Dense detail (catch short holds)", "Pure glissando (contour only, no noteheads)", "Vocal (narrow tessitura, fine wobble)", "Custom (use Advanced settings below)"]
+default = 0
+
+[[process.params]]
+name = "Staff_system"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Treble only", "Bass only", "Grand staff (treble + bass)"]
+default = 2
+
+[[process.params]]
+name = "Staff_size"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Small", "Medium", "Large"]
+default = 1
+
+[[process.params]]
+name = "Page_format"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Portrait page (8 x 10.5 in)", "HD 16:9 page (16 x 9 in)", "Continuous (one tall page, v3.7)"]
+default = 0
+
+[[process.params]]
+name = "Seconds_per_system"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 6.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Fit_to_pages_(0_=_off)"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Png_dpi"
+description = ""
+automatable = false
+kind = "choice"
+options = ["300 dpi", "600 dpi"]
+default = 0
+
+[[process]]
 key = "praat_analysis_pitch_and_loudness_comparison_two_sounds"
 bin = "Analysis/Pitch_and_Loudness_Comparison_Two_Sounds.praat"
 title = "Pitch and Loudness Comparison Two Sounds"

@@ -18,6 +18,7 @@ import type { MarkerSpec } from "./MarkerEditor";
 import { newRow, type TableColumn, type TableSpec } from "./TableEditor";
 import type { LanesSpec } from "./LanesEditor";
 import { type Arc, type ArcsSpec } from "./ArcsEditor";
+import type { PicturePages } from "./PictureViewer";
 import ParamList, { type Curve } from "./ParamList";
 import ChoiceField from "./ChoiceField";
 
@@ -49,10 +50,12 @@ export default function ProcessPanel(props: {
   editLanes: (spec: LanesSpec) => Promise<[number, number][][] | null>;
   /** Opens UPIC's arcs editor over the waveform area. */
   editArcs: (spec: ArcsSpec) => Promise<Arc[] | null>;
+  /** Makes a file the active one (UPIC's main result after its kept arcs). */
+  focusFile: (id: api.BufferId) => void;
   /** Plays Apply's result (the selection it replaced, or the new file). */
   playAfterApply: () => void;
   /** Opens a Praat picture large over the waveform. */
-  showPicture: (url: string, title: string) => void;
+  showPicture: (url: string, title: string, pages?: PicturePages) => void;
   /** Length of what will be processed (the selection, or the whole file), in seconds. */
   duration: number;
   onClose: () => void;
@@ -378,7 +381,21 @@ export default function ProcessPanel(props: {
     setPicture(url);
   };
   onCleanup(() => setPictureUrl(null));
+  /** A paginated score (Pitch Contour Graphic Score): its page count; the thumbnail is page 1. */
+  const pagesKind = () => !!(def() as unknown as { praat_pages?: boolean } | null)?.praat_pages;
+  const [pageKey, setPageKey] = createSignal<{ key: string; count: number } | null>(null);
   async function loadPicture(key: string) {
+    if (pagesKind()) {
+      try {
+        const count = await api.resultPageCount(key);
+        setPageKey(count ? { key, count } : null);
+        const bytes = count ? await api.resultPage(key, 0) : new ArrayBuffer(0);
+        setPictureUrl(bytes.byteLength ? URL.createObjectURL(new Blob([bytes], { type: "image/png" })) : null);
+      } catch {
+        setPictureUrl(null);
+      }
+      return;
+    }
     try {
       const bytes = await api.resultPicture(key);
       setPictureUrl(bytes.byteLength ? URL.createObjectURL(new Blob([bytes], { type: "image/png" })) : null);
@@ -705,9 +722,40 @@ export default function ProcessPanel(props: {
     if (readsAudio() && !props.buffer) return;
     if (blocked()) return;
     if (preview && detecting() > 0) return; // waits for the pitch track
+    // Kept arcs (UPIC): their files open after the main result, which then becomes the active
+    // file again (decided 2026-12-10). Listening from the start: a job can end before its id
+    // comes back.
+    const keeping = !preview && arcsKind() && keepArcs();
+    let mainJob: number | null = null;
+    let mainFile: number | null = null;
+    const arcJobs = new Set<number>();
+    const ended = new Set<number>();
+    let submitted = false;
+    const early: api.EngineEvent[] = [];
+    const settle = () => {
+      if (!submitted || mainJob === null || !ended.has(mainJob) || [...arcJobs].some((j) => !ended.has(j))) return;
+      unKeep?.();
+      // After the editor's own "a file opened" switches, which run asynchronously.
+      const file = mainFile;
+      if (file !== null) setTimeout(() => props.focusFile(file), 500);
+    };
+    const onKeepEvent = (ev: api.EngineEvent) => {
+      if (!("job" in ev)) return;
+      if (ev.job !== mainJob && !arcJobs.has(ev.job)) return;
+      if (ev.kind === "jobFinished" && ev.job === mainJob) {
+        const nb = ev.delivered.find((x) => x.kind === "newBuffers");
+        if (nb && nb.kind === "newBuffers") mainFile = nb.buffers[0] ?? null;
+      }
+      if (["jobFinished", "jobFailed", "jobCancelled", "jobRefused"].includes(ev.kind)) {
+        ended.add(ev.job);
+        settle();
+      }
+    };
+    const unKeep = keeping ? subscribe((ev) => (submitted ? onKeepEvent(ev) : early.push(ev))) : undefined;
     try {
       if (preview && previewJob !== null) void api.cancelJob(previewJob);
       const job = await api.applyProcess(args(preview));
+      mainJob = job;
       if (preview && disposed) {
         // The panel closed while the job was being started.
         void api.cancelJob(job);
@@ -726,10 +774,15 @@ export default function ProcessPanel(props: {
           if (!arcs[k].pitch.length) continue;
           const name = `${d.title} \u2013 arc ${k + 1}`;
           const kj = await api.applyProcess({ ...args(false), values: arcAlone(arcs, k), newBuffer: true, resultName: name });
+          arcJobs.add(kj);
           track(kj, name, "", false);
         }
+        submitted = true;
+        early.forEach(onKeepEvent);
+        settle();
       }
     } catch (reason) {
+      unKeep?.();
       if (preview) setStatus({ kind: "failed", reason: String(reason) });
     }
   }
@@ -1004,12 +1057,19 @@ export default function ProcessPanel(props: {
               </div>
               <Show when={picture()}>
                 {(url) => (
-                  <button class="pic-thumb" onClick={() => props.showPicture(url(), def()?.title ?? "")}>
+                  <button
+                    class="pic-thumb"
+                    onClick={() => {
+                      const pk = pageKey();
+                      const stem = (props.buffer?.name ?? "score").replace(/\.[^.]+$/, "");
+                      props.showPicture(url(), def()?.title ?? "", pk && pagesKind() ? { key: pk.key, count: pk.count, stem } : undefined);
+                    }}
+                  >
                     <img src={url()} alt={def()?.title ?? ""} />
                   </button>
                 )}
               </Show>
-              <div class="panel-row">
+              <div class="panel-row" style={{ display: pagesKind() ? "none" : undefined }}>
                 <button class="btn grow" disabled={((status().kind !== "ready" || blocked()) && !playing()) || rec.taking()} onClick={() => void togglePreview()}>
                   {playing() ? <Square size={14} /> : <Play size={14} />}
                   {playing() ? " Stop preview" : " Play preview"}
@@ -1021,7 +1081,8 @@ export default function ProcessPanel(props: {
             </div>
             </Show>
 
-            <div class="panel-sec panel-apply">
+            {/* A score changes no audio: no Apply (decided 2026-12-10). */}
+            <div class="panel-sec panel-apply" style={{ display: pagesKind() ? "none" : undefined }}>
               <Show when={!(builtin() && wholeFile())}>
               <div class="prm-label">
                 <span>Apply to</span>

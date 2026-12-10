@@ -117,6 +117,8 @@ pub struct PraatJobOutput {
     /// thing in all four: carries on with the audio and offers no picture. A drawing is a
     /// bonus, never a result, so none of them is an error.
     pub picture: Option<image::RgbaImage>,
+    /// PNG pages the script saved into its folder, in file-name order (`collect_pages`).
+    pub pages: Vec<Vec<u8>>,
 }
 
 #[derive(Debug)]
@@ -390,13 +392,17 @@ fn run_job_body(
         // shown under `--run` at all, they segfault Praat outright. See `model::praat::rewrite`
         // for the substitution rules.
         if let Some(rewrite) = &job.planned.pause_rewrite {
-            source = crate::model::praat::rewrite::rewrite_pause_blocks_keeping(
-                &source,
-                &rewrite.blocks,
-                &rewrite.kept,
-                &rewrite.form_locks,
-                rewrite.button_override,
-            )
+            source = if rewrite.locks_only {
+                crate::model::praat::rewrite::apply_form_locks_only(&source, &rewrite.form_locks)
+            } else {
+                crate::model::praat::rewrite::rewrite_pause_blocks_keeping(
+                    &source,
+                    &rewrite.blocks,
+                    &rewrite.kept,
+                    &rewrite.form_locks,
+                    rewrite.button_override,
+                )
+            }
             .map_err(|e| fail(e.to_string()))?;
             source = crate::model::praat::rewrite::rewrite_directory_choosers(
                 &source,
@@ -503,7 +509,18 @@ fn run_job_body(
         .and_then(|path| std::fs::read(path).ok())
         .and_then(|bytes| crate::praat::picture::decode_for_display(&bytes));
 
-    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture })
+    // A paginated picture: every PNG the script saved beside itself, but the app's own picture.
+    let pages = if job.planned.collect_pages {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(temp_dir)
+            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png"))).collect())
+            .unwrap_or_default();
+        files.retain(|p| picture_path.as_deref() != Some(p.as_path()));
+        files.sort();
+        files.iter().filter_map(|p| std::fs::read(p).ok()).collect()
+    } else {
+        Vec::new()
+    };
+    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages })
 }
 
 fn run_praat(
@@ -890,6 +907,7 @@ mod tests {
                 input_names: vec![input_wav_name(1)],
                 output_name: OUTPUT_WAV.into(),
                 picture_name: None,
+                collect_pages: false,
                 photo_input: false,
                 script_path: PathBuf::from("/unused"),
                 pause_rewrite: None,
@@ -1352,6 +1370,37 @@ mod tests {
         assert!(peak(last, 1.9) > 4.0 * peak(last, 0.05), "channel 8 fades in");
         let amb = run_with(true, vec![(0.0, 0.0), (2.0, 90.0)]);
         assert_eq!(amb.result.len(), 4, "first-order ambiX");
+    }
+
+    /// Pitch Contour Graphic Score runs headless with its page browser off and its PNG export
+    /// into the run's folder; the runner collects the pages (decided 2026-12-10).
+    #[test]
+    fn pitch_contour_graphic_score_yields_png_pages() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Analysis/Pitch_Contour_Graphic_Score.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_analysis_pitch_contour_graphic_score").expect("in catalog");
+        assert!(def.praat_pages);
+        let values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        // A sung-like line: 220 Hz with harmonics, gliding up a fifth, 4 s.
+        let tone: Vec<f32> = (0..176_400)
+            .map(|i| {
+                let t = i as f32 / 44_100.0;
+                let f = 220.0 * 2f32.powf((t / 4.0) * 7.0 / 12.0);
+                (1..=6).map(|h| (std::f32::consts::TAU * f * h as f32 * t).sin() / h as f32).sum::<f32>() * 0.3
+            })
+            .collect();
+        let mut job = job_with("", Duration::from_secs(180));
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+        assert!(job.planned.collect_pages);
+        let out = run(&job).expect("runs");
+        assert!(!out.pages.is_empty(), "at least one page");
+        assert!(out.pages.iter().all(|p| p.starts_with(&[0x89, b'P', b'N', b'G'])), "PNG pages");
     }
 
     /// UPIC Draw Synthesis runs headless with arcs drawn in the app (M2′): arc 1 as seeded, arc 2

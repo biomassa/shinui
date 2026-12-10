@@ -701,6 +701,20 @@ pub fn rewrite_pause_blocks(
 /// [`rewrite_pause_blocks`], with `kept` naming pages that are not in the dialog but can still
 /// be reached: each is replaced by its lines (the assignments its default button would make)
 /// instead of being deleted. A page in both maps is a catalog error, so `blocks` wins.
+/// Only the form locks, the script's pause code left as it is: for a script whose pause is
+/// unreachable once a lock is applied (Pitch Contour Graphic Score's page browser, behind its
+/// locked-off Browse_pages). Its one `beginPause` is followed by three `endPause` lines in an
+/// `if`/`elsif` chain, which the block rewrite would cut through.
+pub fn apply_form_locks_only(source: &str, form_locks: &[(String, FormLockValue)]) -> Result<String, RewriteError> {
+    let mut out: Vec<String> = source.lines().map(str::to_string).collect();
+    apply_form_locks(&mut out, form_locks)?;
+    let mut text = out.join("\n");
+    if source.ends_with('\n') {
+        text.push('\n');
+    }
+    Ok(text)
+}
+
 pub fn rewrite_pause_blocks_keeping(
     source: &str,
     blocks: &BTreeMap<usize, Vec<Assignment>>,

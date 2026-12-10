@@ -812,7 +812,7 @@ Sub-steps:
       checkbox under "Play after Apply"; the script's switch stays locked) opens each drawn arc
       as its own new file after Apply, "UPIC Draw Synthesis – arc N" (apply requests can now
       carry a result name). Checked on Xvfb: three files from two arcs; the last arc ends up
-      as the active file. UPIC done.
+      as the active file; the main result is made active again after the arcs (user). UPIC done.
 - [x] Spatial_Trajectory_Painter (decided 2026-12-10, user): the script's lanes over the
       waveform plus a small top-view map of the path in a corner. Speaker array: "Position
       (channel)" 1..N (Ring: 1..N+1), marks at each channel. Ambisonic: "Azimuth (°)" with
@@ -831,7 +831,21 @@ Sub-steps:
       on preview playback (`play_result` mix). Real-Praat test: 8-ch line 1 → 8, 1st-order
       ambiX. Checked on Xvfb: both representations, fields switching, map, wrap, preview.
 - [ ] Draw_Intensity_Envelope
-- [ ] Pitch_Contour_Graphic_Score
+- [x] Pitch_Contour_Graphic_Score (decided 2026-12-10, user): not a drawing script; a paginated
+      score picture. Shown in shinui's picture viewer over the waveform with its own page
+      browser (Previous / Next, "Page n of N", Export all…, Close): the script runs once with
+      its PNG export into a temporary folder and Praat's page browser off. Preview renders and
+      shows the score; Apply and "Apply to" hidden. Render_from / Render_to hidden (the
+      selection or whole file is scored); Browse_pages, Save_png, Png_folder hidden; Png_dpi
+      stays as the export resolution. Export all… writes one PNG per page into a picked
+      folder, <file>_score_p01.png… (a single page: <file>_score.png).
+      Built 2026-12-10: PAUSE_HOISTS locks (Browse_pages off, Save_png on, Png_folder ".",
+      range 0/0), `praat_pages` (runner collects the PNGs) and `praat_pauses_unreachable` (its
+      pause code kept as is: one beginPause, three endPause in an if/elsif chain, which the
+      block rewrite cut through), pages in the result cache, the viewer's page browser and
+      Export all…. Real-Praat test: PNG pages. Checked on Xvfb: panel, Preview → thumbnail →
+      viewer, Page 1 of 2 / 2 of 2. Not checked: Export all… (the GTK folder dialog ignores
+      synthetic input on Xvfb). Error title "Export all" (user).
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

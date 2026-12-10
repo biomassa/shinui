@@ -42,6 +42,9 @@ pub struct PraatPlannedJob {
     /// directory, or `None` when this run draws nothing (see [`draws_picture`]). Doubles as the
     /// signal to the runner: `Some` means pass a third path on argv and try to read it back.
     pub picture_name: Option<String>,
+    /// The script saves its picture as PNG pages into its own folder (`ProcessDef::praat_pages`):
+    /// the runner collects them afterwards.
+    pub collect_pages: bool,
     /// Whether the driver expects a `Photo_file` path on argv — true exactly for an
     /// `IoKind::Photo` process. The *path* is not here: unlike every other file this struct
     /// names, it is one the **user** already has on disk rather than one the runner
@@ -132,6 +135,9 @@ pub struct PauseRewrite {
     /// app's dialog the switch controls nothing, so it is removed rather than shown as a
     /// checkbox that refuses to be clicked.
     pub form_locks: Vec<(String, FormLockValue)>,
+    /// Leave the script's pause code as it is and apply only the form locks
+    /// (`ProcessDef::praat_pauses_unreachable`).
+    pub locks_only: bool,
     /// Folders picked in this app's own dialog, standing in for the `chooseDirectory$` modals the
     /// script would otherwise open, as (variable including its `$`, absolute path). See
     /// `rewrite::rewrite_directory_choosers`.
@@ -483,6 +489,7 @@ pub fn plan_praat_job_with(
             blocks,
             kept,
             form_locks,
+            locks_only: def.praat_pauses_unreachable,
             directories,
             button_override: def.praat_pause_button,
             input_loop,
@@ -542,6 +549,7 @@ pub fn plan_praat_job_with(
         input_names: (1..=input_count).map(input_wav_name).collect(),
         output_name: OUTPUT_WAV.to_string(),
         picture_name: save_picture.then(|| PICTURE_PNG.to_string()),
+        collect_pages: def.praat_pages,
         photo_input,
         script_path,
         label: def.title.clone(),
@@ -712,6 +720,8 @@ mod tests {
             output_new_buffer: false,
             interactive: false,
             praat_form_locks: Vec::new(),
+            praat_pages: false,
+            praat_pauses_unreachable: false,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

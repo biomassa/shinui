@@ -98,6 +98,9 @@ export const cancelJob = (job: number) => invoke<void>("cancel_job", { job });
 export const decide = (pending: number, openAsNew: boolean) => invoke<BufferId | null>("decide", { pending, openAsNew });
 /** `mix`: per-channel (left, right) gains for a stereo monitor of a multichannel result. */
 export const playResult = (key: string, from: number | null, mix: [number, number][] | null = null) => invoke<void>("play_result", { key, from, mix });
+export const resultPageCount = (key: string) => invoke<number>("result_page_count", { key });
+export const resultPage = (key: string, index: number) => invoke<ArrayBuffer>("result_page", { key, index });
+export const exportPages = (key: string, folder: string, stem: string) => invoke<number>("export_pages", { key, folder, stem });
 export const stopResult = () => invoke<void>("stop_result");
 export const resultTransport = () => invoke<{ key: string | null; playing: boolean; position: number }>("result_transport");
 

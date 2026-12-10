@@ -751,3 +751,6 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .lanes-map-spk { fill: var(--subtext0); }
 .lanes-map-path { fill: none; stroke: var(--sky); stroke-width: 1.5; }
 .lanes-map-start { fill: var(--sky); }
+
+/* The score viewer's page browser (2026-12-10). */
+.page-of { font-size: 12px; color: var(--subtext0); white-space: nowrap; padding: 0 4px; }

@@ -22,7 +22,7 @@ import ProcessPanel, { type AutomationResult } from "./ProcessPanel";
 import AutomationEditor, { type AutomationSpec } from "./AutomationEditor";
 import MarkerEditor, { type MarkerSpec } from "./MarkerEditor";
 import TableEditor, { type TableSpec } from "./TableEditor";
-import PictureViewer from "./PictureViewer";
+import PictureViewer, { type PicturePages } from "./PictureViewer";
 import LanesEditor, { type LanesSpec } from "./LanesEditor";
 import ArcsEditor, { type Arc, type ArcsSpec } from "./ArcsEditor";
 import { loadProcesses } from "./processes";
@@ -100,7 +100,7 @@ export default function App() {
   const [autoEdit, setAutoEdit] = createSignal<{ spec: AutomationSpec; done: (r: AutomationResult) => void } | null>(null);
   const [markerEdit, setMarkerEdit] = createSignal<{ spec: MarkerSpec; done: (r: [string | null, number][] | null) => void } | null>(null);
   const [tableEdit, setTableEdit] = createSignal<{ spec: TableSpec; done: (r: number[][] | null) => void } | null>(null);
-  const [picture, setPicture] = createSignal<{ url: string; title: string } | null>(null);
+  const [picture, setPicture] = createSignal<{ url: string; title: string; pages?: PicturePages } | null>(null);
   const [lanesEdit, setLanesEdit] = createSignal<{ spec: LanesSpec; done: (r: [number, number][][] | null) => void } | null>(null);
   const [arcsEdit, setArcsEdit] = createSignal<{ spec: ArcsSpec; done: (r: Arc[] | null) => void } | null>(null);
   /** Resolves with the six arcs, or null if cancelled. */
@@ -2663,7 +2663,7 @@ export default function App() {
           )}
         </Show>
         <Show when={picture()}>
-          {(pic) => <PictureViewer url={pic().url} title={pic().title} onClose={() => setPicture(null)} />}
+          {(pic) => <PictureViewer url={pic().url} title={pic().title} pages={pic().pages} onClose={() => setPicture(null)} />}
         </Show>
         <Show when={tableEdit()}>
           {(t) => (
@@ -2719,15 +2719,16 @@ export default function App() {
               // After Apply's result has replaced the selection (or opened as the current file).
               void stop().then(() => setTimeout(() => void start(), 300));
             }}
-            showPicture={(url, title) => {
+            showPicture={(url, title, pages) => {
               closeOverlays();
-              setPicture({ url, title });
+              setPicture({ url, title, pages });
             }}
             duration={(processRange()[1] - processRange()[0]) / (file()?.sampleRate ?? 48000)}
             onClose={() => setSelectedProcess(null)}
             onBuiltinApplied={(r) => void builtinApplied(r)}
             data={dataRows()}
             headTailCount={htList().length}
+            focusFile={(id) => void switchTo(id)}
           />
         )}
       </Show>

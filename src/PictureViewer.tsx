@@ -1,10 +1,50 @@
 // A Praat picture, large over the waveform area (decided 2026-12-07): fitted at first, the
 // wheel zooms around the pointer, drag pans, Esc or the close button closes it.
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { X } from "lucide-solid";
+import { message, open } from "@tauri-apps/plugin-dialog";
+import * as api from "./api";
 
-export default function PictureViewer(props: { url: string; title: string; onClose: () => void }) {
+/** A paginated score's pages in the result cache (decided 2026-12-10). */
+export interface PicturePages {
+  key: string;
+  count: number;
+  /** The file's name without extension, for Export all…'s file names. */
+  stem: string;
+}
+
+export default function PictureViewer(props: { url: string; title: string; pages?: PicturePages; onClose: () => void }) {
   const [zoom, setZoom] = createSignal(1);
+  // The page browser: Previous / Next, "Page n of N", Export all….
+  const [page, setPage] = createSignal(0);
+  const [pageUrl, setPageUrl] = createSignal<string | null>(null);
+  const shownUrl = () => pageUrl() ?? props.url;
+  async function goTo(i: number) {
+    const p = props.pages;
+    if (!p || i < 0 || i >= p.count) return;
+    const bytes = await api.resultPage(p.key, i);
+    const old = pageUrl();
+    setPageUrl(URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
+    if (old) URL.revokeObjectURL(old);
+    setPage(i);
+    setZoom(1);
+    setPan([0, 0]);
+  }
+  onCleanup(() => {
+    const u = pageUrl();
+    if (u) URL.revokeObjectURL(u);
+  });
+  async function exportAll() {
+    const p = props.pages;
+    if (!p) return;
+    const folder = await open({ directory: true });
+    if (typeof folder !== "string") return;
+    try {
+      await api.exportPages(p.key, folder, p.stem);
+    } catch (e) {
+      await message(String(e), { title: "Export all", kind: "error" });
+    }
+  }
   const [pan, setPan] = createSignal<[number, number]>([0, 0]);
   let box!: HTMLDivElement;
 
@@ -55,6 +95,24 @@ export default function PictureViewer(props: { url: string; title: string; onClo
     <div class="auto-editor picture-viewer" onMouseDown={onDown} onWheel={onWheel}>
       <div class="auto-bar" onMouseDown={(e) => e.stopPropagation()}>
         <b>{props.title}</b>
+        <Show when={props.pages}>
+          {(p) => (
+            <>
+              <button class="btn" disabled={page() === 0} onClick={() => void goTo(page() - 1)}>
+                Previous
+              </button>
+              <span class="page-of">
+                Page {page() + 1} of {p().count}
+              </span>
+              <button class="btn" disabled={page() >= p().count - 1} onClick={() => void goTo(page() + 1)}>
+                Next
+              </button>
+              <button class="btn" onClick={() => void exportAll()}>
+                Export all…
+              </button>
+            </>
+          )}
+        </Show>
         <span class="auto-spacer" />
         <button class="icon" aria-label="Close" onClick={props.onClose}>
           <X size={16} />
@@ -62,7 +120,7 @@ export default function PictureViewer(props: { url: string; title: string; onClo
       </div>
       <div class="picture-box" ref={box}>
         <img
-          src={props.url}
+          src={shownUrl()}
           alt={props.title}
           draggable={false}
           style={{ transform: `translate(${pan()[0]}px, ${pan()[1]}px) scale(${zoom()})`, cursor: zoom() > 1 ? "grab" : "default" }}

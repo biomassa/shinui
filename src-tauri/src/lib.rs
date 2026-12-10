@@ -547,6 +547,36 @@ fn result_picture(key: String, state: tauri::State<'_, AppState>) -> Result<taur
     Ok(tauri::ipc::Response::new(out.side.picture_png.clone().unwrap_or_default()))
 }
 
+/// How many score pages a cached result holds (Pitch Contour Graphic Score; 0: none).
+#[tauri::command]
+fn result_page_count(key: String, state: tauri::State<'_, AppState>) -> Result<usize, String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    Ok(state.engine.result(k).map_or(0, |out| out.side.pages.len()))
+}
+
+/// One score page of a cached result, as PNG bytes.
+#[tauri::command]
+fn result_page(key: String, index: usize, state: tauri::State<'_, AppState>) -> Result<tauri::ipc::Response, String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let out = state.engine.result(k).ok_or("that result is no longer cached")?;
+    Ok(tauri::ipc::Response::new(out.side.pages.get(index).cloned().ok_or("no such page")?))
+}
+
+/// Export all…: every page into `folder` as `<stem>_score_p01.png`… (one page: `<stem>_score.png`,
+/// decided 2026-12-10). Returns how many were written.
+#[tauri::command]
+fn export_pages(key: String, folder: String, stem: String, state: tauri::State<'_, AppState>) -> Result<usize, String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let out = state.engine.result(k).ok_or("that result is no longer cached")?;
+    let pages = &out.side.pages;
+    let dir = PathBuf::from(folder);
+    for (i, page) in pages.iter().enumerate() {
+        let name = if pages.len() == 1 { format!("{stem}_score.png") } else { format!("{stem}_score_p{:02}.png", i + 1) };
+        std::fs::write(dir.join(name), page).map_err(|e| e.to_string())?;
+    }
+    Ok(pages.len())
+}
+
 #[tauri::command]
 fn stop_result(state: tauri::State<'_, AppState>) {
     if let Some((_, p)) = state.preview.lock().unwrap().take() {
@@ -2012,7 +2042,10 @@ pub fn run() {
             recording::recorder_leftovers,
             recording::recorder_recover,
             head_tail_marks,
-            head_tail_edit
+            head_tail_edit,
+            result_page_count,
+            result_page,
+            export_pages
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

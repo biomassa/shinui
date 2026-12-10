@@ -256,6 +256,11 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     # left blank". The field is now a `ParamKind::FolderPath`, which `cdp_validate_fields` blocks
     # Apply on until a folder is picked, so it can never arrive blank and the dialog can never be
     # reached. That is an enforced precondition, not an assumption about user behaviour.
+    # Its folder chooser is reached only with Png_folder blank, which is locked to "." (the
+    # run's folder; see its PAUSE_HOISTS entry).
+    "Analysis/Pitch_Contour_Graphic_Score.praat": {
+        "why": "chooseDirectory$ is a fallback for a blank Png_folder, locked to the run's folder",
+    },
     "AI & Adaptive/Bayesian_Drone_Weaver.praat": {
         "why": "chooseFolder$ is a fallback for a blank Folder field, which is now unpickable-empty",
     },
@@ -737,6 +742,20 @@ PAUSE_HOISTS: dict[str, dict] = {
     # from the preset name, so it gets a fixed one. `Keep_individual_arcs` leaves Sounds the
     # driver does not return yet: locked off until the app can open them (slice 4). The drawing
     # itself is a DRAWING_HOISTS entry.
+    # A paginated score picture (decided 2026-12-10): the app shows the pages in its own viewer.
+    # The page browser (a pause) is off; the pages are exported as PNGs into the run's own
+    # folder ("." is the rewritten copy's folder), which the runner collects (`pages`). The
+    # selection is what gets scored, so the time range is the whole input.
+    "Analysis/Pitch_Contour_Graphic_Score.praat": {
+        "blocks": [],
+        "pages": True,
+        # Its one pause (the page browser) sits behind the locked-off Browse_pages; its three
+        # endPause lines are spread over an if/elsif chain, so the code is left as it is.
+        "pauses_unreachable": True,
+        "lock_values": {"Browse_pages": False, "Save_png": True, "Png_folder_(empty_=_chooser)": ".",
+                        "Render_from_seconds": 0.0, "Render_to_seconds_(0_=_end)": 0.0},
+        "why": "page browser and PNG folder handled by the app's score viewer",
+    },
     "Spatial & Surround/Spatial_Trajectory_Painter.praat": {
         "lock_on": ["Edit_details"],
         "lock_values": {"Output_name": "movement_output"},
@@ -4717,6 +4736,11 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 for index, lines in proc.pause_keep
             )
             out.append(f"praat_pause_keep = [{kept}]")
+        # A paginated picture (PAUSE_HOISTS "pages"): the runner collects the PNG pages it saves.
+        if PAUSE_HOISTS.get(proc.bin, {}).get("pages"):
+            out.append("praat_pages = true")
+        if PAUSE_HOISTS.get(proc.bin, {}).get("pauses_unreachable"):
+            out.append("praat_pauses_unreachable = true")
         if proc.drawing:
             d = proc.drawing
             parts = [f"title = {toml_string(d['title'])}",

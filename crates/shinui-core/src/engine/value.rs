@@ -138,6 +138,8 @@ pub enum Notice {
 pub struct SideOutputs {
     /// A Praat drawing, PNG-encoded.
     pub picture_png: Option<Vec<u8>>,
+    /// A paginated Praat picture's pages, PNG-encoded, in order (Pitch Contour Graphic Score).
+    pub pages: Vec<Vec<u8>>,
     /// A CDP sidecar file (e.g. a `matrix` result), to offer for saving.
     pub sidecar: Option<Vec<u8>>,
     pub notices: Vec<Notice>,
@@ -154,6 +156,7 @@ impl NodeOutput {
     pub fn bytes(&self) -> u64 {
         self.value.bytes()
             + self.side.picture_png.as_ref().map_or(0, |p| p.len() as u64)
+            + self.side.pages.iter().map(|p| p.len() as u64).sum::<u64>()
             + self.side.sidecar.as_ref().map_or(0, |s| s.len() as u64)
     }
 }
@@ -248,6 +251,9 @@ pub fn save(out: &NodeOutput, dir: &Path) -> io::Result<()> {
             Notice::LanePadded { frames } => meta.push(format!("notice_pad_frames={frames}")),
         }
     }
+    for (i, page) in out.side.pages.iter().enumerate() {
+        fs::write(dir.join(format!("page_{i:04}.png")), page)?;
+    }
     if let Some(png) = &out.side.picture_png {
         fs::write(dir.join("picture.png"), png)?;
     }
@@ -315,6 +321,13 @@ pub fn load(dir: &Path) -> io::Result<NodeOutput> {
         }
     }
     side.picture_png = fs::read(dir.join("picture.png")).ok();
+    let mut pages: Vec<std::path::PathBuf> = fs::read_dir(dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("page_") && n.ends_with(".png")))
+        .collect();
+    pages.sort();
+    side.pages = pages.iter().map(fs::read).collect::<io::Result<_>>()?;
     side.sidecar = fs::read(dir.join("sidecar.bin")).ok();
     Ok(NodeOutput { value, side })
 }
@@ -343,6 +356,7 @@ mod tests {
                 value: Value::Audio(audio.clone()),
                 side: SideOutputs {
                     picture_png: Some(vec![137, 80, 78, 71]),
+                    pages: vec![vec![1, 2], vec![3]],
                     sidecar: Some(b"matrix".to_vec()),
                     notices: vec![Notice::ClipHeadroom { db: -3.5 }, Notice::LanePadded { frames: 12 }],
                 },
