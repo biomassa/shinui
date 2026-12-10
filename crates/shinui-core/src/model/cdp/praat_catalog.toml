@@ -69635,6 +69635,7 @@ description = ""
 automatable = false
 kind = "choice"
 options = ["Draw (edit a curve / use a selected RealTier)", "Analyze source", "Archetype"]
+option_labels = ["Draw (a curve over the waveform)", "Analyze source", "Archetype"]
 default = 2
 
 [[process.params]]

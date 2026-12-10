@@ -947,6 +947,8 @@ Sub-steps:
         converter. Real-Praat test: quad from Archetype; Draw mode stereo; a calm and a maximal
         curve differ. Checked on Xvfb: pages, rows follow Archetype (Ascent → Vertical Drama),
         editing → Custom mapping, the curve row and editor in Draw mode.
+        Decided after: the Draw option shows as "Draw (a curve over the waveform)"
+        (`option_labels`; the script still gets its own text).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

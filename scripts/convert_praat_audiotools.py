@@ -3877,6 +3877,11 @@ PHOTO_INPUTS: dict[str, str] = {
 # one. All are loud when the row or the text is gone, so an upstream edit is noticed instead of
 # silently undone.
 NOTE_EDITS: dict[str, dict] = {
+    # The curve is always drawn in shinui; a RealTier can't be selected (asked 2026-12-10).
+    "Spatial & Surround/Spatial_Dramaturgy_Composer.praat": {
+        "option_labels": {"Dramaturgy": {"Draw (edit a curve / use a selected RealTier)":
+                                         "Draw (a curve over the waveform)"}},
+    },
     # The source menu these notes explain is replaced by the Scale drop-down, and the A/B
     # partner is picked in "Compare with" (PAUSE_HOISTS). Asked 2026-12-10.
     "Analysis/Scala_Scale_Auralizer.praat": {
