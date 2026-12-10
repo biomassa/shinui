@@ -851,6 +851,8 @@ Sub-steps:
   decisions are provisional.
   Keep `docs/TEST-CHECKLIST.md` current: the user wants the full list of features to test
   (2026-12-10).
+  Keep `docs/REVIEW-EXCLUSIONS.md` current too: every script or part of one this review leaves
+  out (user, 2026-12-10). A process with no settings shows no preset bar (user, 2026-12-10).
   - [x] `Analysis/CHORD DETECTION.praat` (decided 2026-12-10): an analysis writing a TextGrid
         (tier 1 chord segments, tier 2 per-frame pitch classes) and an Info report; blocked only
         by its optional TextGrid editor, locked off and hidden. Preview runs it and shows the

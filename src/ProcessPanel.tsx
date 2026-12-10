@@ -257,6 +257,12 @@ export default function ProcessPanel(props: {
     });
   }
 
+  /** Settings a preset could hold: params shown in the panel, or factory presets. */
+  const hasSettings = () => {
+    const dd = def();
+    if (!dd) return false;
+    return factory().length > 0 || dd.params.some((p, i) => !(i === presetParam() || isPlayToggle(p) || trajHidden(p)));
+  };
   function choosePreset(value: string) {
     if (value === "default") {
       setValues(reconcile(structuredClone(defaults())));
@@ -1017,17 +1023,20 @@ export default function ProcessPanel(props: {
                   <X size={16} />
                 </button>
               </div>
-              <PresetRow
-                choices={{ factory: factory().map((f) => ({ option: f.option, name: f.name })), yours: userList().map((u) => u.name) }}
-                value={presetName()}
-                onChoose={choosePreset}
-                onSave={savePreset}
-                onRename={renamePreset}
-                onDelete={deletePreset}
-              />
+              {/* Hidden when there is nothing to keep in a preset (decided 2026-12-10). */}
+              <Show when={hasSettings()}>
+                <PresetRow
+                  choices={{ factory: factory().map((f) => ({ option: f.option, name: f.name })), yours: userList().map((u) => u.name) }}
+                  value={presetName()}
+                  onChoose={choosePreset}
+                  onSave={savePreset}
+                  onRename={renamePreset}
+                  onDelete={deletePreset}
+                />
+              </Show>
             </div>
 
-            <div class="panel-sec panel-params">
+            <div class="panel-sec panel-params" style={{ display: hasSettings() ? undefined : "none" }}>
               <Show when={builtin()}>
                 <BuiltinParams processKey={props.processKey} values={values} setValue={setValue} buffer={props.buffer} selection={props.selection} />
               </Show>

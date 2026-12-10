@@ -1,0 +1,29 @@
+# Left out in the gui_blocking review
+
+What the Praat gui_blocking review (started 2026-12-10) decided to leave out, whole scripts and
+parts of scripts. The full generated list of every excluded script, for every reason, is
+`docs/praat-excluded-scripts.md`.
+
+## Whole scripts
+
+| Script | Why | For now? |
+|---|---|---|
+| `Analysis/OM_Score_Transformer.praat` | score-related | yes, may come back |
+| `Analysis/Pitch_Contour_Graphic_Score.praat` | score-related (was built: page viewer, Export all…) | yes, may come back |
+| `Analysis/Formant_to_MusicXML_Chord_Converter.praat` | score-related (was built: Save MusicXML…) | yes, may come back |
+| `Analysis/Pitch Loop Finder.praat` | older v0.3 copy of `Pitch_Loop_Finder.praat`, which is in | no |
+| `Analysis/Universal_Audio_IO.praat` | file utility; shinui's Open, Save As and Export cover it (batch folder conversion could come later as a shinui feature) | no |
+
+The two score scripts that were built keep their code, hoists and (ignored) tests for when they
+come back.
+
+## Parts of scripts
+
+| Script | Left out | Why |
+|---|---|---|
+| CHORD DETECTION | its TextGrid editor | chords come back as markers |
+| Pitch Loop Finder | its TextGrid editor | loops come back as markers |
+| Sonic Syntax | its TextGrid editor; Output_tier_name (fixed "Boundaries") | phrases come back as markers |
+| Scala Scale Auralizer | "Reuse last scale", "Choose from AudioTools library" (its search pages), the curated list and the A/B list of archive scales | replaced by the Scale / Compare with drop-downs (bundled scales and your own .scl files) |
+| Scala Scale Auralizer | the notes "Reuse last scale is the default…" and "Curated_scale is used only when…" | they described the removed options |
+| Chladni Resonance Lab, Audiovisual Sonification, Ikeda audiovisual | running inside shinui | they open in Praat's own window; nothing comes back into shinui |
