@@ -21,11 +21,10 @@ asks for a folder with chooseDirectory$, a modal that cannot be answered under -
 
 - `Analysis/Recursive WAV opener.praat`
 
-## `gui_blocking` (18)
+## `gui_blocking` (17)
 
 uses an interactive/GUI construct that segfaults or hangs under --run
 
-- `Analysis/Universal_Audio_IO.praat`
 - `Generative & Synthesis/Audiovisual_Sonification.praat`
 - `Generative & Synthesis/Ikeda_audiovisual.praat`
 - `Spatial & Surround/Spatial_Dramaturgy_Composer.praat`
@@ -52,13 +51,14 @@ contains a hardcoded absolute path that only resolves on its author's machine
 - `Vector Chain/Matrix_Chain.praat`
 - `Vector Chain/Send_to_Ableton.praat`
 
-## `never_planned` (14)
+## `never_planned` (15)
 
 - `Analysis/Batch_Channel_Format_Exporter.praat` — writes a folder of files elsewhere; nothing returns to the editor
 - `Analysis/Formant_to_MusicXML_Chord_Converter.praat` — score-related: excluded for now by decision (2026-12-10)
 - `Analysis/OM_Score_Transformer.praat` — score-related: excluded for now by decision (2026-12-10)
 - `Analysis/Pitch Loop Finder.praat` — v0.3 of Pitch_Loop_Finder.praat (v0.4.2), which is in the catalog
 - `Analysis/Pitch_Contour_Graphic_Score.praat` — score-related: excluded for now by decision (2026-12-10)
+- `Analysis/Universal_Audio_IO.praat` — a file utility; shinui's own Open, Save As and Export cover it
 - `CDP/CDP_Process_Explorer.praat` — an interactive browser of CDP processes, which the app's CDP backend already provides
 - `CDP/internal/cdp_engine.praat` — shared library of the CDP scripts, not a process
 - `Spatial & Surround/22_2_Stem_Renderer.praat` — needs an external HRIR library on disk, which this app does not manage

@@ -922,6 +922,9 @@ Sub-steps:
         phrases as marks and one Sound per phrase. Checked on Xvfb. Note: the script's Fully
         Adaptive mode found no pauses in a synthetic test signal (Manual did); try it on real
         speech or music.
+  - [x] `Analysis/Universal_Audio_IO.praat`: left out, shinui's own Open, Save As and Export
+        cover it (user, 2026-12-10); in NEVER_PLANNED. Batch folder conversion could come later
+        as a shinui feature of its own.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

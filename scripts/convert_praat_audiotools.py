@@ -3827,6 +3827,10 @@ NEVER_PLANNED: dict[str, str] = {
     # catalog (decided 2026-12-10).
     "Analysis/Pitch Loop Finder.praat":
         "v0.3 of Pitch_Loop_Finder.praat (v0.4.2), which is in the catalog",
+    # A file utility (open a folder into Praat, export Sounds, batch-convert a folder); shinui's
+    # own Open, Save As and Export cover it (decided 2026-12-10).
+    "Analysis/Universal_Audio_IO.praat":
+        "a file utility; shinui's own Open, Save As and Export cover it",
     "Analysis/OM_Score_Transformer.praat":
         "score-related: excluded for now by decision (2026-12-10)",
     "Analysis/Pitch_Contour_Graphic_Score.praat":
