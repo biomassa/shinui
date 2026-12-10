@@ -50,6 +50,8 @@ pub struct PraatPlannedJob {
     pub textgrid_tier: Option<u32>,
     /// Keep what the script wrote to the Info window (`ProcessDef::praat_report`).
     pub keep_report: bool,
+    /// A side file the script writes into its folder, read back after the run.
+    pub side_file: Option<String>,
     /// For a script that runs in Praat's own window (`ProcessDef::praat_open_in_praat`): the
     /// GUI driver, without and with an input sound.
     pub gui_driver: Option<(String, String)>,
@@ -378,6 +380,11 @@ pub fn plan_praat_job_with(
     // Same split, for the folder a script would otherwise ask for with `chooseDirectory$`: the
     // form has no slot for it either, so it is assigned in the copy rather than passed.
     let mut directories: Vec<(String, String)> = Vec::new();
+    // A side file's save dialog answered with a name in the run's folder (relative: the
+    // rewritten copy runs from there).
+    if let Some((variable, name)) = &def.praat_side_file {
+        directories.push((variable.clone(), name.clone()));
+    }
     let mut drawn: Vec<String> = Vec::new();
     // Numbers split out of one `key=value` field rejoin into a single argument at the position
     // of the first — see `ParamDef::key_value_group`. They are emitted consecutively by the
@@ -569,6 +576,7 @@ pub fn plan_praat_job_with(
         collect_pages: def.praat_pages,
         textgrid_tier: def.praat_textgrid_tier,
         keep_report: def.praat_report,
+        side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()),
         gui_driver,
         photo_input,
         script_path,
@@ -746,6 +754,7 @@ mod tests {
             praat_report: false,
             praat_apply_label: None,
             praat_open_in_praat: false,
+            praat_side_file: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

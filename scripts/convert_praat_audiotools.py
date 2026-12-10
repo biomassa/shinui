@@ -761,6 +761,17 @@ PAUSE_HOISTS: dict[str, dict] = {
         "apply_label": "Add chord markers",
         "why": "its optional TextGrid editor; the app adds the chords as markers instead",
     },
+    # New chord audio from the selection's formants, always into a new file; its MusicXML
+    # score's save dialog is answered with a name in the run's folder and the result keeps the
+    # file for "Save MusicXML…" (decided 2026-12-10).
+    "Analysis/Formant_to_MusicXML_Chord_Converter.praat": {
+        "blocks": [],
+        "no_pauses": True,
+        "new_buffer": True,
+        "lock_values": {"Write_MusicXML_file": True, "Keep_MusicXML_Strings": False},
+        "side_file": ["xmlPath$", "score.xml"],
+        "why": "its MusicXML save dialog; the app saves the score itself",
+    },
     # A paginated score picture (decided 2026-12-10): the app shows the pages in its own viewer.
     # The page browser (a pause) is off; the pages are exported as PNGs into the run's own
     # folder ("." is the rewritten copy's folder), which the runner collects (`pages`). The
@@ -4765,6 +4776,9 @@ def render_catalog(processes: list[Process], sha: str) -> str:
         if GUI_BLOCKING_OVERRIDES.get(proc.bin, {}).get("open_in_praat"):
             out.append("praat_open_in_praat = true")
         ph = PAUSE_HOISTS.get(proc.bin, {})
+        if ph.get("side_file"):
+            var, name = ph["side_file"]
+            out.append(f"praat_side_file = [{toml_string(var)}, {toml_string(name)}]")
         if ph.get("textgrid_tier"):
             out.append(f"praat_textgrid_tier = {ph['textgrid_tier']}")
         if ph.get("report"):

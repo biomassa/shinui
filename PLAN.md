@@ -847,6 +847,8 @@ Sub-steps:
       viewer, Page 1 of 2 / 2 of 2. Not checked: Export all… (the GTK folder dialog ignores
       synthetic input on Xvfb). Error title "Export all" (user).
 - [ ] gui_blocking review, one script at a time (started 2026-12-10, user):
+  The user answers quickly in this review and will refine while testing (2026-12-10): these
+  decisions are provisional.
   - [x] `Analysis/CHORD DETECTION.praat` (decided 2026-12-10): an analysis writing a TextGrid
         (tier 1 chord segments, tier 2 per-frame pitch classes) and an Info report; blocked only
         by its optional TextGrid editor, locked off and hidden. Preview runs it and shows the
@@ -868,6 +870,15 @@ Sub-steps:
         Built: catalog `praat_open_in_praat` (GUI_BLOCKING_OVERRIDES `open_in_praat`), a GUI
         driver, `open_in_praat` (its files under the cache's praat-open, removed after a day).
         Checked on Xvfb: the lab opens in Sound mode on the selection.
+  - [x] `Analysis/Formant_to_MusicXML_Chord_Converter.praat` (decided 2026-12-10): new audio
+        (formant chords resynthesised) always into a new file; the MusicXML score of the last
+        render is saved with a "Save MusicXML…" button in the panel (default
+        <file>_formant_chords.xml); Write_MusicXML_file and Keep_MusicXML_Strings hidden (the run
+        writes the score into its own folder).
+        Built: `chooseWriteFile$` answered like a folder chooser (a name in the run's folder),
+        catalog `praat_side_file`, the runner keeps the file as the result's sidecar,
+        `save_result_side_file`. Real-Praat test: score-partwise MusicXML. Checked on Xvfb:
+        the button and New buffer only (the save dialog itself not driven on Xvfb).
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

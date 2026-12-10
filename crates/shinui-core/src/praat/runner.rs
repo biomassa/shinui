@@ -123,6 +123,8 @@ pub struct PraatJobOutput {
     pub marks: Vec<(f64, String)>,
     /// What the script wrote to the Info window, when the process keeps it.
     pub report: Option<String>,
+    /// A side file the script wrote into its folder (`praat_side_file`): MusicXML.
+    pub side_file: Option<Vec<u8>>,
 }
 
 /// One tier of a TextGrid in Praat's long text format, as (start seconds, label) for each
@@ -566,7 +568,8 @@ fn run_job_body(
         _ => Vec::new(),
     };
     let report = job.planned.keep_report.then_some(info_text);
-    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report })
+    let side_file = job.planned.side_file.as_ref().and_then(|n| std::fs::read(temp_dir.join(n)).ok());
+    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file })
 }
 
 fn run_praat(
@@ -960,6 +963,7 @@ mod tests {
                 collect_pages: false,
                 textgrid_tier: None,
                 keep_report: false,
+                side_file: None,
                 gui_driver: None,
                 photo_input: false,
                 script_path: PathBuf::from("/unused"),
@@ -1482,6 +1486,39 @@ mod tests {
         assert!(!out.marks.is_empty(), "chords found: {:?}", out.report);
         assert!(out.marks.iter().any(|(_, n)| n.starts_with('C')), "{:?}", out.marks);
         assert!(out.report.as_deref().is_some_and(|r| r.contains("ANALYSIS COMPLETE")));
+    }
+
+    /// Formant to MusicXML: the save dialog is answered with a file in the run's folder, which
+    /// comes back as the side file, beside the chord audio (decided 2026-12-10).
+    #[test]
+    fn formant_chords_return_their_musicxml() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Analysis/Formant_to_MusicXML_Chord_Converter.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_analysis_formant_to_musicxml_chord_converter").expect("in catalog");
+        let values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        // A buzzy vowel-like tone: 150 Hz pulse train through two resonances.
+        let tone: Vec<f32> = (0..88_200)
+            .map(|i| {
+                let t = i as f32 / 44_100.0;
+                (1..=30).map(|h| {
+                    let f = 150.0 * h as f32;
+                    let g = 1.0 / (1.0 + ((f - 700.0) / 150.0).powi(2)) + 0.6 / (1.0 + ((f - 1200.0) / 200.0).powi(2));
+                    (std::f32::consts::TAU * f * t).sin() * g
+                }).sum::<f32>() * 0.2
+            })
+            .collect();
+        let mut job = job_with("", Duration::from_secs(180));
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+        let out = run(&job).expect("runs");
+        assert!(!out.result.is_empty() && !out.result[0].is_empty());
+        let xml = String::from_utf8(out.side_file.expect("the score")).unwrap();
+        assert!(xml.contains("score-partwise"), "{}", &xml[..xml.len().min(300)]);
     }
 
     #[test]

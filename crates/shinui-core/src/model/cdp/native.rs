@@ -311,6 +311,7 @@ pub(crate) fn native_def(key: &str, bin: &str, title: &str, short: &str, descrip
         praat_report: false,
         praat_apply_label: None,
         praat_open_in_praat: false,
+        praat_side_file: None,
         praat_builtin: false,
         praat_python_rewrite: false, praat_argument_fixes: Vec::new(),
         praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,

@@ -487,7 +487,7 @@ impl RealExecutor {
         });
         Ok(NodeOutput {
             value: Value::Audio(AudioValue::new(out.result, out.sample_rate)),
-            side: SideOutputs { picture_png, pages: out.pages, marks: out.marks, report: out.report, ..SideOutputs::default() },
+            side: SideOutputs { picture_png, pages: out.pages, marks: out.marks, report: out.report, sidecar: out.side_file, ..SideOutputs::default() },
         })
     }
 }

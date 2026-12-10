@@ -1915,6 +1915,15 @@ fn transport(buffer: BufferId, state: tauri::State<'_, AppState>) -> Transport {
     Transport { playing, position }
 }
 
+/// Saves a cached result's side file (a script's MusicXML score) to `path`.
+#[tauri::command]
+fn save_result_side_file(key: String, path: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let out = state.engine.result(k).ok_or("that result is no longer cached")?;
+    let bytes = out.side.sidecar.clone().ok_or("this render made no score")?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())
+}
+
 /// "Open in Praat" (decided 2026-12-10): runs an interactive script in a new Praat window with
 /// the selection (whole file without one) as its Sound, or none. Its files go into a folder of
 /// their own under the cache; folders older than a day are removed first.
@@ -2139,7 +2148,8 @@ pub fn run() {
             export_pages,
             result_findings,
             add_result_markers,
-            open_in_praat
+            open_in_praat,
+            save_result_side_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

@@ -104,6 +104,7 @@ export const exportPages = (key: string, folder: string, stem: string) => invoke
 export const resultFindings = (key: string) => invoke<{ marks: [number, string][]; report: string | null }>("result_findings", { key });
 export const addResultMarkers = (buffer: BufferId, key: string, from: number) => invoke<[BufferInfo, number]>("add_result_markers", { buffer, key, from });
 export const openInPraat = (key: string, values: ParamValue[], buffer: BufferId | null) => invoke<void>("open_in_praat", { key, values, buffer });
+export const saveResultSideFile = (key: string, path: string) => invoke<void>("save_result_side_file", { key, path });
 export const stopResult = () => invoke<void>("stop_result");
 export const resultTransport = () => invoke<{ key: string | null; playing: boolean; position: number }>("result_transport");
 

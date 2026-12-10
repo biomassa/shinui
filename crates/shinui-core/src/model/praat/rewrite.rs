@@ -896,7 +896,10 @@ fn directory_chooser_target(line: &str) -> Option<&str> {
     // Praat spells the call `chooseDirectory$: "…"`, `chooseDirectory$("…")` and
     // `chooseDirectory$ ("…")` — all three appear in this plugin. Requiring a delimiter after
     // the name keeps a longer identifier that merely starts the same way from matching.
-    let rest = rhs.trim_start().strip_prefix("chooseDirectory$")?;
+    // A save-file dialog is answered the same way: a script that saves a side file into a path
+    // it asks for gets a fixed name in the run's folder (`praat_side_file`, 2026-12-10).
+    let rest = rhs.trim_start();
+    let rest = rest.strip_prefix("chooseDirectory$").or_else(|| rest.strip_prefix("chooseWriteFile$"))?;
     (rest.is_empty() || rest.starts_with([':', '(', ' ', '\t'])).then_some(name)
 }
 

@@ -4,7 +4,7 @@
 // looped, with A/B against the dry selection), Apply to Selection / New buffer, Apply.
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { message, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { message, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, ChevronRight, Play, Square, X } from "lucide-solid";
 import * as rec from "./recorder";
 import * as api from "./api";
@@ -387,6 +387,21 @@ export default function ProcessPanel(props: {
   onCleanup(() => setPictureUrl(null));
   // ---- an analysis's findings (CHORD DETECTION, decided 2026-12-10): marks shown dashed on the
   // waveform, the Info text as a collapsible "Report", and an Apply that adds the marks.
+  /** A script's side file, saved from the last render (Formant to MusicXML's score, decided
+   * 2026-12-10). */
+  const sideFile = () => (def() as unknown as { praat_side_file?: [string, string] | null } | null)?.praat_side_file ?? null;
+  async function saveSideFile() {
+    const st = status();
+    if (st.kind !== "ready") return;
+    const stem = (props.buffer?.name ?? "score").replace(/\.[^.]+$/, "");
+    const path = await saveDialog({ defaultPath: `${stem}_formant_chords.xml`, filters: [{ name: "MusicXML", extensions: ["xml", "musicxml"] }] });
+    if (!path) return;
+    try {
+      await api.saveResultSideFile(st.key, path);
+    } catch (e) {
+      await message(String(e), { title: "Save MusicXML", kind: "error" });
+    }
+  }
   /** An interactive script opened in Praat's own window (decided 2026-12-10). */
   const openKind = () => !!(def() as unknown as { praat_open_in_praat?: boolean } | null)?.praat_open_in_praat;
   async function openInPraat() {
@@ -1137,6 +1152,13 @@ export default function ProcessPanel(props: {
             </div>
             </Show>
 
+            <Show when={sideFile()}>
+              <div class="panel-sec">
+                <button class="btn" disabled={status().kind !== "ready"} onClick={() => void saveSideFile()}>
+                  Save MusicXML…
+                </button>
+              </div>
+            </Show>
             <Show when={report()}>
               {(r) => (
                 <div class="panel-sec">
