@@ -1204,6 +1204,43 @@ fn markers(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<Vec<Ui
     Ok(doc.markers.iter().map(|m| UiMarker { position: m.position, label: m.label.clone() }).collect())
 }
 
+/// The head/tail marks, in order (even index = Head, odd = Tail; M1′ F).
+#[tauri::command]
+fn head_tail_marks(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<Vec<usize>, String> {
+    let store = state.engine.buffers();
+    Ok(store.get(buffer).ok_or("that buffer is no longer open")?.doc().head_tail_marks.clone())
+}
+
+/// One head/tail mark edit as an undo step: insert at `position`, delete the one there, move it
+/// to `to`, or clear them all.
+#[tauri::command]
+fn head_tail_edit(buffer: BufferId, op: String, position: usize, to: Option<usize>, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    use shinui_core::commands::head_tail_mark::*;
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    not_streamed(buf.doc())?;
+    let doc = buf.doc();
+    let position = position.min(doc.len_samples());
+    let cmd = match op.as_str() {
+        "insert" if doc.head_tail_marks.contains(&position) => return Ok(info(buf, available)),
+        "insert" => insert_head_tail_mark_command(position),
+        "delete" => delete_head_tail_mark_command(position),
+        "move" => {
+            let to = to.ok_or("no target")?.min(doc.len_samples());
+            if to == position || doc.head_tail_marks.contains(&to) {
+                return Ok(info(buf, available));
+            }
+            move_head_tail_mark_command(position, to)
+        }
+        "clear" if doc.head_tail_marks.is_empty() => return Ok(info(buf, available)),
+        "clear" => clear_head_tail_marks_command(),
+        _ => return Err(format!("unknown head/tail edit {op}")),
+    };
+    buf.apply_marks(cmd);
+    Ok(info(buf, available))
+}
+
 /// One marker edit as an undo step: insert at `position` ("Marker N"), delete the one at
 /// `position`, rename it, or move it to `to`. Returns the buffer's info.
 #[tauri::command]
@@ -1948,7 +1985,9 @@ pub fn run() {
             recording::recorder_status,
             recording::recorder_decide,
             recording::recorder_leftovers,
-            recording::recorder_recover
+            recording::recorder_recover,
+            head_tail_marks,
+            head_tail_edit
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

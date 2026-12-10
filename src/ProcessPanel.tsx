@@ -58,6 +58,8 @@ export default function ProcessPanel(props: {
   onClose: () => void;
   /** Pitch curves and formant data in OPEN (M1′ L). */
   data: api.DataInfo[];
+  /** How many head/tail marks the file has (M1′ F). */
+  headTailCount: number;
   /** A built-in's Apply (an edit of the file, or a new file): the editor takes it from here. */
   onBuiltinApplied: (r: api.BuiltinApplied) => void;
 }) {
@@ -310,6 +312,17 @@ export default function ProcessPanel(props: {
     return rows.find((r) => r.id === formantPick())?.id ?? rows[0]?.id ?? null;
   };
   const needsFormants = () => formantKind() !== null && formantData() === null;
+  // DISTMORE needs two head/tail pairs, scramble's cut modes one mark (decided 2026-12-10). A
+  // selection with too few widens to the whole file, so the whole file's marks count.
+  const marksShortfall = () => {
+    const d = def() as unknown as { needs_head_tail_marks?: boolean; head_tail_marks_unpaired?: boolean } | null;
+    if (!d?.needs_head_tail_marks) return null;
+    const n = props.headTailCount;
+    if (d.head_tail_marks_unpaired) return n >= 1 ? null : "Needs a head/tail mark. Add marks with H.";
+    const pairs = Math.floor(n / 2);
+    return pairs >= 2 ? null : `Needs 2 head/tail pairs; ${pairs} found. Add marks with H.`;
+  };
+  const blocked = () => needsFormants() || marksShortfall() !== null;
   const [pitchPicks, setPitchPicks] = createSignal<Record<number, number>>({});
   async function pickPitch(i: number, v: number | "detected") {
     if (v === "detected") {
@@ -546,7 +559,7 @@ export default function ProcessPanel(props: {
       }
     }
     if (readsAudio() && !props.buffer) return;
-    if (needsFormants()) return;
+    if (blocked()) return;
     if (preview && detecting() > 0) return; // waits for the pitch track
     try {
       if (preview && previewJob !== null) void api.cancelJob(previewJob);
@@ -571,7 +584,7 @@ export default function ProcessPanel(props: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   createEffect(
     on(
-      [() => JSON.stringify(values), detecting, pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def, formantData],
+      [() => JSON.stringify(values), detecting, pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def, formantData, () => props.headTailCount],
       () => {
         if (!def()) return;
         clearTimeout(timer);
@@ -811,8 +824,13 @@ export default function ProcessPanel(props: {
 
             <Show when={!(builtin() && wholeFile())}>
             <div class="panel-sec">
+              <Show when={marksShortfall()}>
+                <div class="prm-note-line">{marksShortfall()}</div>
+              </Show>
               <div class="preview-status" classList={{ failed: status().kind === "failed", ready: status().kind === "ready" }}>
-                {detecting() > 0
+                {blocked()
+                  ? ""
+                  : detecting() > 0
                   ? "Detecting pitch…"
                   : status().kind === "rendering"
                   ? "Rendering…"
@@ -832,7 +850,7 @@ export default function ProcessPanel(props: {
                 )}
               </Show>
               <div class="panel-row">
-                <button class="btn grow" disabled={(status().kind !== "ready" && !playing()) || rec.taking()} onClick={() => void togglePreview()}>
+                <button class="btn grow" disabled={((status().kind !== "ready" || blocked()) && !playing()) || rec.taking()} onClick={() => void togglePreview()}>
                   {playing() ? <Square size={14} /> : <Play size={14} />}
                   {playing() ? " Stop preview" : " Play preview"}
                 </button>
@@ -857,7 +875,7 @@ export default function ProcessPanel(props: {
                 </button>
               </div>
               </Show>
-              <button class="btn primary" disabled={(readsAudio() && !props.buffer) || needsFormants()} onClick={() => void run(false)}>
+              <button class="btn primary" disabled={(readsAudio() && !props.buffer) || blocked()} onClick={() => void run(false)}>
                 Apply
               </button>
             </div>

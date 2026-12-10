@@ -13,6 +13,7 @@ import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
 import Browse from "./Browse";
+import RowMenu from "./RowMenu";
 import { createCurveEditor, CurveGraph, CurvePanel } from "./CurveEditor";
 import { BandsPanel, FormantPicture } from "./Formants";
 import Browser from "./Browser";
@@ -67,6 +68,9 @@ const BUILTIN_TITLE: Record<string, string> = {
   builtin_high_pass: "High-Pass Filter", builtin_auto_trim: "Auto-trim Silence",
 };
 /** tui-wave's keys where they're free here (decided 2026-12-09). */
+/** Head/tail marks (M1′ F): orange, apart from the peach markers. */
+const HT_COLOR = "#fe8019";
+
 const BUILTIN_KEYS: Record<string, string> = {
   builtin_reverse: "Ctrl+R", builtin_normalize: "Ctrl+N", builtin_gain: "Ctrl+G", builtin_trim: "Ctrl+T", builtin_mix_to_mono: "Ctrl+M",
 };
@@ -741,6 +745,60 @@ export default function App() {
     }),
   );
   const markersAt = () => markerList().map((m) => m.position).sort((a, b) => a - b);
+  // ---- head and tail marks (M1′ F, decided 2026-12-10) ----
+  const [htList, setHtList] = createSignal<number[]>([]);
+  const [dragHt, setDragHt] = createSignal<{ from: number; at: number } | null>(null);
+  const [htMenu, setHtMenu] = createSignal<{ position: number; x: number; y: number } | null>(null);
+  createEffect(
+    on([active, () => file()?.generation, markerTick], async ([id]) => {
+      if (id === null) return setHtList([]);
+      const list = await api.headTailMarks(id).catch(() => [] as number[]);
+      if (active() === id) setHtList(list);
+    }),
+  );
+  /** H1, T1, H2, T2… by position (the list is kept in order). */
+  const htLabel = (i: number) => `${i % 2 === 0 ? "H" : "T"}${Math.floor(i / 2) + 1}`;
+  async function htOp(op: "insert" | "delete" | "move" | "clear", position: number, to: number | null = null) {
+    const id = active();
+    if (id === null) return;
+    try {
+      updateInfo(await api.headTailEdit(id, op, position, to));
+    } catch (e) {
+      await message(String(e), { title: "Can't change the head/tail mark", kind: "error" });
+    }
+    setMarkerTick((t) => t + 1);
+  }
+  const nearestHt = (frame: number) => {
+    let best: number | null = null;
+    for (const p of htList()) if (best === null || Math.abs(p - frame) < Math.abs(best - frame)) best = p;
+    return best;
+  };
+  /** Dragging a head/tail mark by its label or line; snaps with Snap on. */
+  function startHtDrag(e: MouseEvent, position: number) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = lanesBox.getBoundingClientRect();
+    let moved = false;
+    setDragHt({ from: position, at: position });
+    const move = (ev: MouseEvent) => {
+      moved = true;
+      const x = Math.max(0, Math.min(waveW(), ev.clientX - rect.left - GUTTER));
+      setDragHt({ from: position, at: frameAtX(x) });
+    };
+    const up = async () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      const d = dragHt();
+      let to = d?.at ?? position;
+      const f = file();
+      if (moved && snap() && f) to = (await api.snapRange(f.buffer, to, to + 1))[0];
+      setDragHt(null);
+      if (moved && to !== position) await htOp("move", position, to);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
 
   let drawToken = 0;
   createEffect(async () => {
@@ -927,6 +985,15 @@ export default function App() {
       const mx = Math.round(xOfFrame(pos));
       if (mx >= 0 && mx <= waveW()) ctx.fillRect(mx, 0, 1, h);
     }
+    // Head/tail marks: orange, dashed (decided 2026-12-10).
+    const dh = dragHt();
+    ctx.fillStyle = HT_COLOR;
+    for (const p of htList()) {
+      const pos = dh && dh.from === p ? dh.at : p;
+      const mx = Math.round(xOfFrame(pos));
+      if (mx < 0 || mx > waveW()) continue;
+      for (let y = 0; y < h; y += 7) ctx.fillRect(mx, y, 1, 4);
+    }
     const cx = Math.round(xOfFrame(cursor())) + 0.5;
     if (cx >= 0 && cx <= waveW()) {
       ctx.fillStyle = ROLE.cursor;
@@ -1100,6 +1167,8 @@ export default function App() {
     // On a marker's line: drag the marker instead of selecting.
     const onLine = markerList().find((m) => Math.abs(xOfFrame(m.position) - x0) <= 3);
     if (onLine) return startMarkerDrag(e, onLine.position);
+    const onHt = htList().find((p) => Math.abs(xOfFrame(p) - x0) <= 3);
+    if (onHt !== undefined) return startHtDrag(e, onHt);
     const pressed = frameAtX(x0);
     let anchor = pressed;
     let dragging = false;
@@ -1860,6 +1929,18 @@ export default function App() {
       enabled: () => hasFile() || rec.taking(),
     },
     mDelete: { label: "Delete Marker", keys: ["Shift+M"], run: () => { const p = nearestMarker(cursor()); if (p !== null) void markerOp("delete", p); }, enabled: () => markerList().length > 0 },
+    htInsert: {
+      label: "Add Head/Tail Mark",
+      keys: ["H"],
+      // At the cursor; when a mark is already there, where the mouse is (as M).
+      run: () => {
+        const at = htList().includes(cursor()) ? hoverFrame : cursor();
+        if (at !== null) void htOp("insert", at);
+      },
+      enabled: hasFile,
+    },
+    htDelete: { label: "Delete Head/Tail Mark", keys: ["Shift+H"], run: () => { const p = nearestHt(cursor()); if (p !== null) void htOp("delete", p); }, enabled: () => htList().length > 0 },
+    htClear: { label: "Clear Head/Tail Marks", run: () => void htOp("clear", 0), enabled: () => htList().length > 0 },
     mRename: { label: "Rename Marker…", run: () => setRenaming(nearestMarker(cursor())), enabled: () => markerList().length > 0 },
     mPrev: { label: "Previous Marker", keys: ["["], run: () => { const p = prevMarker(cursor()); if (p !== null) moveCursor(p); }, enabled: () => markerList().length > 0 },
     mNext: { label: "Next Marker", keys: ["]"], run: () => { const p = nextMarker(cursor()); if (p !== null) moveCursor(p); }, enabled: () => markerList().length > 0 },
@@ -2015,6 +2096,10 @@ export default function App() {
         { command: "mThrDown" },
         { command: "mEdgePrev" },
         { command: "mEdgeNext" },
+        { separator: true },
+        { command: "htInsert" },
+        { command: "htDelete" },
+        { command: "htClear" },
       ],
     },
     {
@@ -2435,6 +2520,38 @@ export default function App() {
           }}
         </For>
       </div>
+      {/* Head/tail labels, one row below the marker flags (decided 2026-12-10). */}
+      <div class="ht-flags" style={{ left: `${GUTTER}px`, width: `${waveW()}px` }}>
+        <For each={htList()}>
+          {(p, i) => {
+            const pos = () => {
+              const d = dragHt();
+              return d && d.from === p ? d.at : p;
+            };
+            const x = () => xOfFrame(pos());
+            return (
+              <Show when={x() >= -60 && x() <= waveW()}>
+                <div
+                  class="ht-flag"
+                  style={{ left: `${x()}px` }}
+                  onMouseDown={(e) => startHtDrag(e, p)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setHtMenu({ position: p, x: e.clientX, y: e.clientY });
+                  }}
+                >
+                  {htLabel(i())}
+                </div>
+              </Show>
+            );
+          }}
+        </For>
+      </div>
+      <Show when={htMenu()}>
+        {(hm) => (
+          <RowMenu x={hm().x} y={hm().y} onClose={() => setHtMenu(null)} items={[{ label: "Delete", run: () => void htOp("delete", hm().position) }]} />
+        )}
+      </Show>
       <Show when={flagMenu()}>
         {(fm) => (
           <div class="flag-menu menu-pop" style={{ left: `${fm().x}px`, top: `${fm().y}px` }} onMouseLeave={() => setFlagMenu(null)}>
@@ -2610,6 +2727,7 @@ export default function App() {
             onClose={() => setSelectedProcess(null)}
             onBuiltinApplied={(r) => void builtinApplied(r)}
             data={dataRows()}
+            headTailCount={htList().length}
           />
         )}
       </Show>

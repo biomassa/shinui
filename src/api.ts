@@ -136,6 +136,10 @@ export const snapRange = (buffer: BufferId, start: number, end: number) => invok
 export interface Marker { position: number; label: string }
 export const markers = (buffer: BufferId) => invoke<Marker[]>("markers", { buffer });
 /** One undoable marker edit: "insert" | "delete" | "rename" | "move". */
+/** Head/tail marks, in order: even index Head, odd Tail (M1′ F). */
+export const headTailMarks = (buffer: BufferId) => invoke<number[]>("head_tail_marks", { buffer });
+export const headTailEdit = (buffer: BufferId, op: "insert" | "delete" | "move" | "clear", position: number, to: number | null = null) =>
+  invoke<BufferInfo>("head_tail_edit", { buffer, op, position, to });
 export const markerEdit = (buffer: BufferId, op: "insert" | "delete" | "rename" | "move", position: number, label: string | null = null, to: number | null = null) =>
   invoke<BufferInfo>("marker_edit", { buffer, op, position, label, to });
 export const markersAtTransients = (buffer: BufferId, thresholdDb: number) => invoke<[BufferInfo, number]>("markers_at_transients", { buffer, thresholdDb });

@@ -371,7 +371,19 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       tui-wave's spec: insert, delete, rename, drag; jump previous/next; extend the selection to
       a marker; double-click selects between markers; saved as WAV cue chunks; markers at
       transients with a threshold and rising-edge navigation
-- [ ] F. Head and tail marks (§10): insert, delete, drag; H/T roles by position; the
+- [x] F decided 2026-12-10 (user): orange dashed lines, labels H1 / T1 one row below the
+      marker flags; H adds at the cursor (at the mouse when the cursor already has a mark, as
+      M), Shift+H deletes the nearest; Markers menu group "Add Head/Tail Mark" (H), "Delete
+      Head/Tail Mark" (Shift+H), "Clear Head/Tail Marks"; drag moves a mark (honours Snap),
+      right-click ▸ Delete; labels renumber by position. DISTMORE / scramble shortfall in the
+      process panel (Preview/Apply off): "Needs 2 head/tail pairs; 1 found. Add marks with
+      H." / scramble "Needs a head/tail mark. Add marks with H."; a too-small selection still
+      widens to the whole file. Built and checked on Xvfb 2026-12-10 (H ×4, Shift+H, drag,
+      right-click Delete, Clear and its undo, the DISTMORE note and greyed Apply/Play preview).
+      Confirmed afterwards (user): colour #fe8019 (tui-wave uses maroon; peach is
+      taken by markers here); error title "Can't change the head/tail mark"; marks are greyed
+      on streamed files and over curve/formant views, like markers.
+- [x] F. Head and tail marks (§10): insert, delete, drag; H/T roles by position; the
       `.headstails` sidecar; DISTMORE / scramble processes read them (shortfall shown inline)
 - [x] Waveform drawing (user, 2026-12-09: "smooth and beautiful on every zoom level, while
       staying exact"): one anti-aliased envelope shape instead of a bar per column; each column's

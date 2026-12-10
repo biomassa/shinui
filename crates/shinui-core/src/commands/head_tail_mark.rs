@@ -175,3 +175,44 @@ mod tests {
         assert_eq!(doc.head_tail_marks, vec![200]);
     }
 }
+
+/// Removes every head/tail mark as one undo step (Markers ▸ Clear Head/Tail Marks, M1′ F).
+#[derive(Debug, Default)]
+pub struct ClearHeadTailMarksCommand {
+    removed: Vec<usize>,
+}
+
+impl Command for ClearHeadTailMarksCommand {
+    fn execute(&mut self, doc: &mut Document) {
+        self.removed = std::mem::take(&mut doc.head_tail_marks);
+        doc.dirty = true;
+    }
+
+    fn undo(&mut self, doc: &mut Document) {
+        doc.head_tail_marks = std::mem::take(&mut self.removed);
+        doc.dirty = true;
+    }
+
+    fn label(&self) -> &str {
+        "Clear Head/Tail Marks"
+    }
+}
+
+pub fn clear_head_tail_marks_command() -> Box<dyn Command> {
+    Box::<ClearHeadTailMarksCommand>::default()
+}
+
+#[cfg(test)]
+mod clear_tests {
+    use super::*;
+
+    #[test]
+    fn clear_removes_every_mark_and_undo_brings_them_back() {
+        let mut doc = Document { head_tail_marks: vec![10, 20, 30], ..Document::default() };
+        let mut cmd = ClearHeadTailMarksCommand::default();
+        cmd.execute(&mut doc);
+        assert!(doc.head_tail_marks.is_empty());
+        cmd.undo(&mut doc);
+        assert_eq!(doc.head_tail_marks, vec![10, 20, 30]);
+    }
+}
