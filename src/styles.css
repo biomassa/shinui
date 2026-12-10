@@ -754,3 +754,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 
 /* The score viewer's page browser (2026-12-10). */
 .page-of { font-size: 12px; color: var(--subtext0); white-space: nowrap; padding: 0 4px; }
+
+/* An analysis's findings before they are markers (2026-12-10): dashed, dimmer flags. */
+.finding-flags .finding-flag { border-left-style: dashed; background: rgba(250, 179, 135, 0.08); opacity: 0.85; pointer-events: none; }
+.report-text { margin: 6px 0 0; padding: 8px; max-height: 260px; overflow: auto; background: var(--crust); border-radius: 6px; font-size: 11px; line-height: 1.4; color: var(--subtext0); white-space: pre-wrap; user-select: text; }

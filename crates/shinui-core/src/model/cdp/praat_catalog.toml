@@ -7146,6 +7146,266 @@ kind = "toggle"
 default = false
 
 [[process]]
+key = "praat_analysis_chord_detection"
+bin = "Analysis/CHORD DETECTION.praat"
+title = "CHORD DETECTION"
+category = "praat"
+subcategory = "Analysis"
+short_description = "Offline chord/pitch-class estimator for sustained harmonic audio"
+description = "Offline chord/pitch-class estimator for sustained harmonic audio. Each frame is Hanning-windowed, spectral peaks are measured, likely harmonics are softly downweighted, and the remaining peak energy is folded into 12 pitch classes. Common chord templates are scored against that measured evidence; a confidence margin and temporal confirmation stage turn frame estimates into TextGrid segments.\n\nThis is a spectral-template estimator, not a general-purpose MIR transcription system. Inversions are usually treated as the same chord, while bass evidence is used only as a weak tie-breaker. Rootless voicings, inharmonic sounds, clusters and fast changes can remain ambiguous."
+praat_form_locks = [["Open_TextGrid_editor", 0]]
+input = "wav"
+praat_textgrid_tier = 1
+praat_report = true
+praat_apply_label = "Add chord markers"
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+param_notes = [
+  { before = 1, text = "Time Analysis", section = true },
+  { before = 4, text = "Spectral Peak Evidence", section = true },
+  { before = 14, text = "Decision", section = true },
+  { before = 17, text = "Output", section = true },
+]
+
+[[process.script_presets]]
+option = 1
+params = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15]
+values = [160.0, 100.0, 20.0, 80.0, 3000.0, 30.0, 20.0, 55.0, 15.0, 24.0, 28.0, 9.0, 300.0]
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15]
+values = [120.0, 50.0, 10.0, 60.0, 4000.0, 35.0, 12.0, 45.0, 12.0, 36.0, 22.0, 7.0, 200.0]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15]
+values = [160.0, 25.0, 5.0, 45.0, 5500.0, 40.0, 8.0, 40.0, 10.0, 48.0, 20.0, 5.0, 100.0]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15]
+values = [180.0, 60.0, 10.0, 45.0, 6000.0, 42.0, 6.0, 45.0, 15.0, 64.0, 18.0, 5.0, 180.0]
+
+[[process.script_presets]]
+option = 5
+params = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15]
+values = [80.0, 25.0, 5.0, 70.0, 3000.0, 30.0, 25.0, 60.0, 8.0, 20.0, 30.0, 0.0, 50.0]
+
+[[process.params]]
+name = "Internal Preset"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Custom", "Quick Scan", "Standard Analysis", "Fine Detail", "Polyphonic Dense", "Monophonic Melody"]
+default = 2
+
+[[process.params]]
+name = "Window_size_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 120.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Time_step_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 50.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Skip_transient_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 10.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_frequency_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 60.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Max_frequency_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 4000.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Tuning_A4_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 440.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Relative_peak_threshold_dB"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 35.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_peak_separation_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 12.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Harmonic_tolerance_cents"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 45.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Downweight_harmonic_duplicates"
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Harmonic_residual_weight_percent"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 12.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Max_peaks_to_keep"
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 36.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Pitch_class_floor_percent"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 22.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_confidence_percent"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 7.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_chord_duration_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 200.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Silence_floor_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -45.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Show_all_detections"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Draw_visualization"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process]]
 key = "praat_analysis_cwt_scalogram"
 bin = "Analysis/CWT_Scalogram.praat"
 title = "CWT Scalogram"

@@ -114,13 +114,16 @@ pub struct DriverOptions {
     /// `Error reading PNG file`, and a BMP/GIF with `not recognized`. So the picker filters to
     /// `.png` rather than the app converting behind the user's back.
     pub photo_input: bool,
+    /// Save the last TextGrid the script made to one more `outfile` path, after the picture
+    /// (an analysis that writes its result as a TextGrid, CHORD DETECTION, M2′ 2026-12-10).
+    pub save_textgrid: bool,
 }
 
 impl Default for DriverOptions {
     /// One input, no picture, no photo — what all but two of the catalogued processes want, and
     /// exactly the behaviour that existed before any of these fields did.
     fn default() -> Self {
-        Self { input_count: 1, save_picture: false, photo_input: false }
+        Self { input_count: 1, save_picture: false, photo_input: false, save_textgrid: false }
     }
 }
 
@@ -198,6 +201,9 @@ pub fn driver_script(
     if options.save_picture {
         form.push_str("    outfile Picture_file\n");
     }
+    if options.save_textgrid {
+        form.push_str("    outfile Textgrid_file\n");
+    }
     form.push_str("endform\n");
 
     let mut reads = String::new();
@@ -230,6 +236,17 @@ pub fn driver_script(
         ""
     };
 
+    let textgrid = if options.save_textgrid {
+        "select all\n\
+         ntg = numberOfSelected(\"TextGrid\")\n\
+         if ntg > 0\n\
+         \x20   selectObject: selected(\"TextGrid\", ntg)\n\
+         \x20   Save as text file: textgrid_file$\n\
+         endif\n"
+    } else {
+        ""
+    };
+
     // `Save as 32-bit WAV file:` rather than the plain `Save as WAV file:`, which writes 16-bit.
     // Praat cannot write float at all (its WAV writer only ever emits PCM), so int32 is the
     // widest return leg available; `model::wavread` already reads it, including the
@@ -247,7 +264,8 @@ pub fn driver_script(
          last = selected(\"Sound\", n)\n\
          selectObject: last\n\
          Save as 32-bit WAV file: output_file$\n\
-         {picture}"
+         {picture}\
+         {textgrid}"
     ))
 }
 
@@ -504,7 +522,7 @@ mod tests {
         let script = driver_script(
             "/p/x.praat",
             &[],
-            DriverOptions { input_count: 1, photo_input: true, save_picture: true },
+            DriverOptions { input_count: 1, photo_input: true, save_picture: true, ..Default::default() },
         )
         .unwrap();
         let input = script.find("    infile Input_file_1\n").unwrap();

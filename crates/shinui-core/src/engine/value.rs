@@ -140,6 +140,10 @@ pub struct SideOutputs {
     pub picture_png: Option<Vec<u8>>,
     /// A paginated Praat picture's pages, PNG-encoded, in order (Pitch Contour Graphic Score).
     pub pages: Vec<Vec<u8>>,
+    /// Marks an analysis found, (seconds into its input, name): CHORD DETECTION's chords.
+    pub marks: Vec<(f64, String)>,
+    /// An analysis's text report (Praat's Info window).
+    pub report: Option<String>,
     /// A CDP sidecar file (e.g. a `matrix` result), to offer for saving.
     pub sidecar: Option<Vec<u8>>,
     pub notices: Vec<Notice>,
@@ -251,6 +255,14 @@ pub fn save(out: &NodeOutput, dir: &Path) -> io::Result<()> {
             Notice::LanePadded { frames } => meta.push(format!("notice_pad_frames={frames}")),
         }
     }
+    if !out.side.marks.is_empty() {
+        // One per line: `{:?}` seconds, a tab, the name (tabs and newlines in it escaped).
+        let text: String = out.side.marks.iter().map(|(t, n)| format!("{t:?}\t{}\n", n.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n"))).collect();
+        fs::write(dir.join("marks.txt"), text)?;
+    }
+    if let Some(r) = &out.side.report {
+        fs::write(dir.join("report.txt"), r)?;
+    }
     for (i, page) in out.side.pages.iter().enumerate() {
         fs::write(dir.join(format!("page_{i:04}.png")), page)?;
     }
@@ -321,6 +333,27 @@ pub fn load(dir: &Path) -> io::Result<NodeOutput> {
         }
     }
     side.picture_png = fs::read(dir.join("picture.png")).ok();
+    side.report = fs::read_to_string(dir.join("report.txt")).ok();
+    if let Ok(text) = fs::read_to_string(dir.join("marks.txt")) {
+        for line in text.lines() {
+            let (t, n) = line.split_once('\t').ok_or_else(|| bad("bad mark line"))?;
+            let mut name = String::new();
+            let mut chars = n.chars();
+            while let Some(c) = chars.next() {
+                if c == '\\' {
+                    match chars.next() {
+                        Some('t') => name.push('\t'),
+                        Some('n') => name.push('\n'),
+                        Some(o) => name.push(o),
+                        None => {}
+                    }
+                } else {
+                    name.push(c);
+                }
+            }
+            side.marks.push((t.parse().map_err(|_| bad("bad mark time"))?, name));
+        }
+    }
     let mut pages: Vec<std::path::PathBuf> = fs::read_dir(dir)?
         .flatten()
         .map(|e| e.path())
@@ -357,6 +390,8 @@ mod tests {
                 side: SideOutputs {
                     picture_png: Some(vec![137, 80, 78, 71]),
                     pages: vec![vec![1, 2], vec![3]],
+                    marks: vec![(0.25, "C maj".into()), (1.5, "A\tmin\\7".into())],
+                    report: Some("frames: 3\n".into()),
                     sidecar: Some(b"matrix".to_vec()),
                     notices: vec![Notice::ClipHeadroom { db: -3.5 }, Notice::LanePadded { frames: 12 }],
                 },

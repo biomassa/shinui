@@ -119,6 +119,45 @@ pub struct PraatJobOutput {
     pub picture: Option<image::RgbaImage>,
     /// PNG pages the script saved into its folder, in file-name order (`collect_pages`).
     pub pages: Vec<Vec<u8>>,
+    /// The chosen TextGrid tier as (seconds, name), non-empty intervals or points only.
+    pub marks: Vec<(f64, String)>,
+    /// What the script wrote to the Info window, when the process keeps it.
+    pub report: Option<String>,
+}
+
+/// One tier of a TextGrid in Praat's long text format, as (start seconds, label) for each
+/// non-empty interval or point.
+pub fn read_textgrid_tier(text: &str, tier: u32) -> Vec<(f64, String)> {
+    let mut out = Vec::new();
+    let mut item: Option<u32> = None;
+    let mut start: Option<f64> = None;
+    let unquote = |v: &str| {
+        let v = v.trim();
+        let v = v.strip_prefix('"').unwrap_or(v);
+        let v = v.strip_suffix('"').unwrap_or(v);
+        v.replace("\"\"", "\"")
+    };
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("item [") {
+            item = rest.trim_end_matches(':').trim_end_matches(']').trim().parse().ok();
+            start = None;
+            continue;
+        }
+        if item != Some(tier) {
+            continue;
+        }
+        if let Some(v) = t.strip_prefix("xmin =").or_else(|| t.strip_prefix("number =")) {
+            start = v.trim().parse().ok();
+        } else if let Some(v) = t.strip_prefix("text =").or_else(|| t.strip_prefix("mark =")) {
+            let label = unquote(v);
+            if let (Some(at), false) = (start, label.trim().is_empty()) {
+                out.push((at, label));
+            }
+            start = None;
+        }
+    }
+    out
 }
 
 #[derive(Debug)]
@@ -309,6 +348,7 @@ fn run_job_body(
     let output_path = temp_dir.join(&job.planned.output_name);
     let driver_path = temp_dir.join(&job.planned.driver_name);
     let picture_path = job.planned.picture_name.as_ref().map(|name| temp_dir.join(name));
+    let textgrid_path = job.planned.textgrid_tier.map(|_| temp_dir.join("result.TextGrid"));
 
     // Float32 in: Praat reads IEEE float WAV natively, so the input leg is lossless and the
     // working buffer needs no conversion. (Only the return leg quantizes — Praat's writer
@@ -480,12 +520,13 @@ fn run_job_body(
         message: e.to_string(),
     })?;
 
-    run_praat(
+    let info_text = run_praat(
         job,
         &driver_path,
         &input_paths,
         &output_path,
         picture_path.as_deref(),
+        textgrid_path.as_deref(),
         temp_dir,
         cancel,
         overdue,
@@ -520,7 +561,12 @@ fn run_job_body(
     } else {
         Vec::new()
     };
-    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages })
+    let marks = match (&textgrid_path, job.planned.textgrid_tier) {
+        (Some(p), Some(tier)) => std::fs::read_to_string(p).map(|t| read_textgrid_tier(&t, tier)).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let report = job.planned.keep_report.then_some(info_text);
+    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report })
 }
 
 fn run_praat(
@@ -529,10 +575,11 @@ fn run_praat(
     input_paths: &[PathBuf],
     output_path: &Path,
     picture_path: Option<&Path>,
+    textgrid_path: Option<&Path>,
     temp_dir: &Path,
     cancel: &AtomicBool,
     overdue: &dyn Fn(u64),
-) -> Result<(), PraatError> {
+) -> Result<String, PraatError> {
     // `--run` is mandatory, not merely conventional: Praat's own manual says that without it
     // the behaviour is unspecified when output is redirected, and it may start the GUI and
     // *open* the script rather than run it.
@@ -576,6 +623,9 @@ fn run_praat(
     // Conditional in lockstep with the driver's own `outfile Picture_file` field: Praat fills a
     // form strictly by position *and count*, so one without the other is an immediate exit 255.
     if let Some(path) = picture_path {
+        command.arg(path);
+    }
+    if let Some(path) = textgrid_path {
         command.arg(path);
     }
     let mut child = command
@@ -641,7 +691,7 @@ fn run_praat(
             output: format!("{stdout_text}{stderr_text}"),
         });
     }
-    Ok(())
+    Ok(stdout_text)
 }
 
 /// The Praat executable to use for a configured setting — the setting itself when it is set,
@@ -908,6 +958,8 @@ mod tests {
                 output_name: OUTPUT_WAV.into(),
                 picture_name: None,
                 collect_pages: false,
+                textgrid_tier: None,
+                keep_report: false,
                 photo_input: false,
                 script_path: PathBuf::from("/unused"),
                 pause_rewrite: None,
@@ -1401,6 +1453,41 @@ mod tests {
         let out = run(&job).expect("runs");
         assert!(!out.pages.is_empty(), "at least one page");
         assert!(out.pages.iter().all(|p| p.starts_with(&[0x89, b'P', b'N', b'G'])), "PNG pages");
+    }
+
+    /// CHORD DETECTION runs headless with its editor locked off; tier 1 comes back as marks and
+    /// the Info text as the report (decided 2026-12-10). A sustained C major triad.
+    #[test]
+    fn chord_detection_returns_chords_as_marks() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Analysis/CHORD DETECTION.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_analysis_chord_detection").expect("in catalog");
+        let values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        let triad: Vec<f32> = (0..88_200)
+            .map(|i| {
+                let t = i as f32 / 44_100.0;
+                [261.63f32, 329.63, 392.0].iter().map(|f| (1..=4).map(|h| (std::f32::consts::TAU * f * h as f32 * t).sin() / h as f32).sum::<f32>()).sum::<f32>() * 0.1
+            })
+            .collect();
+        let mut job = job_with("", Duration::from_secs(180));
+        job.inputs = vec![vec![triad]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+        let out = run(&job).expect("runs");
+        assert!(!out.marks.is_empty(), "chords found: {:?}", out.report);
+        assert!(out.marks.iter().any(|(_, n)| n.starts_with('C')), "{:?}", out.marks);
+        assert!(out.report.as_deref().is_some_and(|r| r.contains("ANALYSIS COMPLETE")));
+    }
+
+    #[test]
+    fn a_textgrid_tier_reads_as_marks() {
+        let tg = "File type = \"ooTextFile\"\nObject class = \"TextGrid\"\n\nxmin = 0\nxmax = 2\ntiers? <exists>\nsize = 2\nitem []:\n    item [1]:\n        class = \"IntervalTier\"\n        name = \"chords\"\n        xmin = 0\n        xmax = 2\n        intervals: size = 3\n        intervals [1]:\n            xmin = 0\n            xmax = 0.5\n            text = \"\"\n        intervals [2]:\n            xmin = 0.5\n            xmax = 1.5\n            text = \"C maj\"\n        intervals [3]:\n            xmin = 1.5\n            xmax = 2\n            text = \"A \"\"min\"\"\"\n    item [2]:\n        class = \"IntervalTier\"\n        intervals [1]:\n            xmin = 0\n            xmax = 2\n            text = \"C E G\"\n";
+        assert_eq!(read_textgrid_tier(tg, 1), vec![(0.5, "C maj".to_string()), (1.5, "A \"min\"".to_string())]);
+        assert_eq!(read_textgrid_tier(tg, 2), vec![(0.0, "C E G".to_string())]);
     }
 
     /// UPIC Draw Synthesis runs headless with arcs drawn in the app (M2′): arc 1 as seeded, arc 2

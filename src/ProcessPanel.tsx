@@ -52,6 +52,10 @@ export default function ProcessPanel(props: {
   editArcs: (spec: ArcsSpec) => Promise<Arc[] | null>;
   /** Makes a file the active one (UPIC's main result after its kept arcs). */
   focusFile: (id: api.BufferId) => void;
+  /** An analysis's marks shown dashed on the waveform, (frame, name), or none (2026-12-10). */
+  showFindings: (marks: [number, string][] | null) => void;
+  /** "Add chord markers" added markers: the editor takes the new info. */
+  onMarkersAdded: (info: api.BufferInfo) => void;
   /** Plays Apply's result (the selection it replaced, or the new file). */
   playAfterApply: () => void;
   /** Opens a Praat picture large over the waveform. */
@@ -381,6 +385,41 @@ export default function ProcessPanel(props: {
     setPicture(url);
   };
   onCleanup(() => setPictureUrl(null));
+  // ---- an analysis's findings (CHORD DETECTION, decided 2026-12-10): marks shown dashed on the
+  // waveform, the Info text as a collapsible "Report", and an Apply that adds the marks.
+  const applyLabel = () => (def() as unknown as { praat_apply_label?: string | null } | null)?.praat_apply_label ?? null;
+  const findingsKind = () => {
+    const d = def() as unknown as { praat_textgrid_tier?: number | null; praat_report?: boolean } | null;
+    return !!d && (d.praat_textgrid_tier != null || !!d.praat_report);
+  };
+  const [report, setReport] = createSignal<string | null>(null);
+  const [reportOpen, setReportOpen] = createSignal(false);
+  /** Where the analysed range starts in the file, in frames. */
+  const rangeStart = () => props.selection?.start ?? 0;
+  async function loadFindings(key: string) {
+    if (!findingsKind()) return;
+    try {
+      const f = await api.resultFindings(key);
+      setReport(f.report);
+      const rate = props.buffer?.sampleRate ?? 48000;
+      props.showFindings(f.marks.map(([t, n]) => [rangeStart() + Math.round(t * rate), n]));
+    } catch {
+      setReport(null);
+      props.showFindings(null);
+    }
+  }
+  onCleanup(() => props.showFindings(null));
+  async function addMarks() {
+    const st = status();
+    if (st.kind !== "ready" || !props.buffer) return;
+    try {
+      const [info] = await api.addResultMarkers(props.buffer.buffer, st.key, rangeStart());
+      props.onMarkersAdded(info);
+      props.showFindings(null);
+    } catch (e) {
+      await message(String(e), { title: applyLabel() ?? "Apply", kind: "error" });
+    }
+  }
   /** A paginated score (Pitch Contour Graphic Score): its page count; the thumbnail is page 1. */
   const pagesKind = () => !!(def() as unknown as { praat_pages?: boolean } | null)?.praat_pages;
   const [pageKey, setPageKey] = createSignal<{ key: string; count: number } | null>(null);
@@ -808,6 +847,7 @@ export default function ProcessPanel(props: {
       if (key) {
         setStatus({ kind: "ready", key });
         void loadPicture(key);
+        void loadFindings(key);
         // An editor's Render plays the result once it is ready (decided 2026-12-08); otherwise a
         // new render replaces what is looping, at the same position.
         if (playOnReady()) {
@@ -1081,9 +1121,22 @@ export default function ProcessPanel(props: {
             </div>
             </Show>
 
+            <Show when={report()}>
+              {(r) => (
+                <div class="panel-sec">
+                  <button class="page-head" aria-expanded={reportOpen()} onClick={() => setReportOpen(!reportOpen())}>
+                    <span class="page-caret">{reportOpen() ? "▾" : "▸"}</span>
+                    Report
+                  </button>
+                  <Show when={reportOpen()}>
+                    <pre class="report-text">{r().trim()}</pre>
+                  </Show>
+                </div>
+              )}
+            </Show>
             {/* A score changes no audio: no Apply (decided 2026-12-10). */}
             <div class="panel-sec panel-apply" style={{ display: pagesKind() ? "none" : undefined }}>
-              <Show when={!(builtin() && wholeFile())}>
+              <Show when={!(builtin() && wholeFile()) && !applyLabel()}>
               <div class="prm-label">
                 <span>Apply to</span>
               </div>
@@ -1096,8 +1149,12 @@ export default function ProcessPanel(props: {
                 </button>
               </div>
               </Show>
-              <button class="btn primary" disabled={(readsAudio() && !props.buffer) || blocked()} onClick={() => void run(false)}>
-                Apply
+              <button
+                class="btn primary"
+                disabled={(readsAudio() && !props.buffer) || blocked() || (!!applyLabel() && status().kind !== "ready")}
+                onClick={() => void (applyLabel() ? addMarks() : run(false))}
+              >
+                {applyLabel() ?? "Apply"}
               </button>
             </div>
           </>

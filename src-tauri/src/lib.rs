@@ -1356,6 +1356,50 @@ fn markers_at_transients(buffer: BufferId, threshold_db: f32, state: tauri::Stat
     Ok((info(buf, available), n))
 }
 
+/// What an analysis's cached result found: its marks, (seconds into its input, name), and its
+/// report (CHORD DETECTION, decided 2026-12-10).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResultFindings {
+    marks: Vec<(f64, String)>,
+    report: Option<String>,
+}
+
+#[tauri::command]
+fn result_findings(key: String, state: tauri::State<'_, AppState>) -> Result<ResultFindings, String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let out = state.engine.result(k).ok_or("that result is no longer cached")?;
+    Ok(ResultFindings { marks: out.side.marks.clone(), report: out.side.report.clone() })
+}
+
+/// "Add chord markers": a cached result's marks as markers, `from` frames into the file (where
+/// its input started), one undo step. Positions already marked are skipped. Returns how many.
+#[tauri::command]
+fn add_result_markers(buffer: BufferId, key: String, from: usize, state: tauri::State<'_, AppState>) -> Result<(BufferInfo, usize), String> {
+    use shinui_core::model::document::Marker;
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let marks = state.engine.result(k).ok_or("that result is no longer cached")?.side.marks.clone();
+    let available = playback_available(&state, buffer);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    not_streamed(buf.doc())?;
+    let doc = buf.doc();
+    let (rate, len) = (f64::from(doc.sample_rate), doc.len_samples());
+    let mut add: Vec<Marker> = Vec::new();
+    for (secs, name) in marks {
+        let pos = (from + (secs.max(0.0) * rate).round() as usize).min(len);
+        if doc.markers.iter().any(|m| m.position == pos) || add.iter().any(|m| m.position == pos) {
+            continue;
+        }
+        add.push(Marker { position: pos, label: name });
+    }
+    let n = add.len();
+    if n > 0 {
+        buf.apply_marks(shinui_core::commands::marker::auto_insert_markers_command(add));
+    }
+    Ok((info(buf, available), n))
+}
+
 /// The next (`forward`) or previous rising edge from `from`, if any.
 #[tauri::command]
 fn rising_edge(buffer: BufferId, from: usize, forward: bool, threshold_db: f32, state: tauri::State<'_, AppState>) -> Result<Option<usize>, String> {
@@ -2045,7 +2089,9 @@ pub fn run() {
             head_tail_edit,
             result_page_count,
             result_page,
-            export_pages
+            export_pages,
+            result_findings,
+            add_result_markers
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

@@ -846,6 +846,20 @@ Sub-steps:
       Export all…. Real-Praat test: PNG pages. Checked on Xvfb: panel, Preview → thumbnail →
       viewer, Page 1 of 2 / 2 of 2. Not checked: Export all… (the GTK folder dialog ignores
       synthetic input on Xvfb). Error title "Export all" (user).
+- [ ] gui_blocking review, one script at a time (started 2026-12-10, user):
+  - [x] `Analysis/CHORD DETECTION.praat` (decided 2026-12-10): an analysis writing a TextGrid
+        (tier 1 chord segments, tier 2 per-frame pitch classes) and an Info report; blocked only
+        by its optional TextGrid editor, locked off and hidden. Preview runs it and shows the
+        chords dashed on the waveform plus a collapsible "Report" section (the Info text);
+        the button reads "Add chord markers" and adds one marker per segment start, named by
+        chord, as one undo step; "Apply to" hidden; tier 2 not turned into markers.
+        Built 2026-12-10 (general, for other analyses): catalog `praat_textgrid_tier`,
+        `praat_report`, `praat_apply_label`; the driver saves the last TextGrid, the runner
+        reads the tier and keeps the Info text; result marks/report in the cache;
+        `result_findings`, `add_result_markers`. Converter: a PAUSE_HOISTS entry with
+        `no_pauses` only locks fields. Real-Praat test: a C major triad → "C…". Checked on
+        Xvfb: C / F / G found, Report, markers added and undoable. Its error dialog is titled
+        by the button ("Add chord markers").
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

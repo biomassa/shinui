@@ -45,6 +45,11 @@ pub struct PraatPlannedJob {
     /// The script saves its picture as PNG pages into its own folder (`ProcessDef::praat_pages`):
     /// the runner collects them afterwards.
     pub collect_pages: bool,
+    /// Read back the last TextGrid the script made, this tier (1-based) as markers
+    /// (`ProcessDef::praat_textgrid_tier`).
+    pub textgrid_tier: Option<u32>,
+    /// Keep what the script wrote to the Info window (`ProcessDef::praat_report`).
+    pub keep_report: bool,
     /// Whether the driver expects a `Photo_file` path on argv — true exactly for an
     /// `IoKind::Photo` process. The *path* is not here: unlike every other file this struct
     /// names, it is one the **user** already has on disk rather than one the runner
@@ -539,7 +544,7 @@ pub fn plan_praat_job_with(
     let driver_source = driver_script(
         &called_script,
         &args,
-        DriverOptions { input_count, save_picture, photo_input },
+        DriverOptions { input_count, save_picture, photo_input, save_textgrid: def.praat_textgrid_tier.is_some() },
     )
     .map_err(PraatPlanError::Driver)?;
 
@@ -550,6 +555,8 @@ pub fn plan_praat_job_with(
         output_name: OUTPUT_WAV.to_string(),
         picture_name: save_picture.then(|| PICTURE_PNG.to_string()),
         collect_pages: def.praat_pages,
+        textgrid_tier: def.praat_textgrid_tier,
+        keep_report: def.praat_report,
         photo_input,
         script_path,
         label: def.title.clone(),
@@ -722,6 +729,9 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
+            praat_textgrid_tier: None,
+            praat_report: false,
+            praat_apply_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

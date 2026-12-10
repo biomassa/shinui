@@ -1334,6 +1334,17 @@ pub struct ProcessDef {
     /// applied.
     #[serde(default)]
     pub praat_pauses_unreachable: bool,
+    /// An analysis that writes its result as a TextGrid: this tier (1-based) comes back as
+    /// marker positions and names (CHORD DETECTION's chords, decided 2026-12-10).
+    #[serde(default)]
+    pub praat_textgrid_tier: Option<u32>,
+    /// What the script writes to the Info window is shown as its report.
+    #[serde(default)]
+    pub praat_report: bool,
+    /// The panel's Apply button text for a process whose Apply isn't an audio edit ("Add chord
+    /// markers").
+    #[serde(default)]
+    pub praat_apply_label: Option<String>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1878,6 +1889,9 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
+            praat_textgrid_tier: None,
+            praat_report: false,
+            praat_apply_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -1964,6 +1978,9 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
+            praat_textgrid_tier: None,
+            praat_report: false,
+            praat_apply_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2067,6 +2084,9 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
+            praat_textgrid_tier: None,
+            praat_report: false,
+            praat_apply_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2141,6 +2161,9 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
+            praat_textgrid_tier: None,
+            praat_report: false,
+            praat_apply_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2223,6 +2246,9 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
+            praat_textgrid_tier: None,
+            praat_report: false,
+            praat_apply_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2290,6 +2316,9 @@ mod tests {
             praat_form_locks: Vec::new(),
             praat_pages: false,
             praat_pauses_unreachable: false,
+            praat_textgrid_tier: None,
+            praat_report: false,
+            praat_apply_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

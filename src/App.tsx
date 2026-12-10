@@ -747,6 +747,8 @@ export default function App() {
   const markersAt = () => markerList().map((m) => m.position).sort((a, b) => a - b);
   // ---- head and tail marks (M1′ F, decided 2026-12-10) ----
   const [htList, setHtList] = createSignal<number[]>([]);
+  /** An analysis's marks on show, (frame, name): dashed, not yet markers (2026-12-10). */
+  const [findings, setFindings] = createSignal<[number, string][] | null>(null);
   const [dragHt, setDragHt] = createSignal<{ from: number; at: number } | null>(null);
   const [htMenu, setHtMenu] = createSignal<{ position: number; x: number; y: number } | null>(null);
   createEffect(
@@ -984,6 +986,13 @@ export default function App() {
       const pos = dm && dm.from === m.position ? dm.at : m.position;
       const mx = Math.round(xOfFrame(pos));
       if (mx >= 0 && mx <= waveW()) ctx.fillRect(mx, 0, 1, h);
+    }
+    // An analysis's findings: peach, dashed (not yet markers).
+    ctx.fillStyle = "rgba(250, 179, 135, 0.7)";
+    for (const [at] of findings() ?? []) {
+      const mx = Math.round(xOfFrame(at));
+      if (mx < 0 || mx > waveW()) continue;
+      for (let y = 0; y < h; y += 9) ctx.fillRect(mx, y, 1, 5);
     }
     // Head/tail marks: orange, dashed (decided 2026-12-10).
     const dh = dragHt();
@@ -2520,6 +2529,18 @@ export default function App() {
           }}
         </For>
       </div>
+      {/* An analysis's findings, dashed, before they are added as markers (2026-12-10). */}
+      <div class="marker-flags finding-flags" style={{ left: `${GUTTER}px`, width: `${waveW()}px` }}>
+        <For each={findings() ?? []}>
+          {([at, name]) => (
+            <Show when={xOfFrame(at) >= -200 && xOfFrame(at) <= waveW()}>
+              <div class="marker-flag finding-flag" style={{ left: `${xOfFrame(at)}px` }} title={name}>
+                <span>{name}</span>
+              </div>
+            </Show>
+          )}
+        </For>
+      </div>
       {/* Head/tail labels, one row below the marker flags (decided 2026-12-10). */}
       <div class="ht-flags" style={{ left: `${GUTTER}px`, width: `${waveW()}px` }}>
         <For each={htList()}>
@@ -2729,6 +2750,11 @@ export default function App() {
             data={dataRows()}
             headTailCount={htList().length}
             focusFile={(id) => void switchTo(id)}
+            showFindings={setFindings}
+            onMarkersAdded={(info) => {
+              updateInfo(info);
+              setMarkerTick((t) => t + 1);
+            }}
           />
         )}
       </Show>

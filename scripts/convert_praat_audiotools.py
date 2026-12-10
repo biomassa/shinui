@@ -742,6 +742,18 @@ PAUSE_HOISTS: dict[str, dict] = {
     # from the preset name, so it gets a fixed one. `Keep_individual_arcs` leaves Sounds the
     # driver does not return yet: locked off until the app can open them (slice 4). The drawing
     # itself is a DRAWING_HOISTS entry.
+    # An analysis writing its chords as a TextGrid (decided 2026-12-10): tier 1 comes back as
+    # marks the app adds as markers ("Add chord markers"), the Info text as its report. Its
+    # only GUI is the optional TextGrid editor, locked off.
+    "Analysis/CHORD DETECTION.praat": {
+        "blocks": [],
+        "no_pauses": True,
+        "lock_values": {"Open_TextGrid_editor": False},
+        "textgrid_tier": 1,
+        "report": True,
+        "apply_label": "Add chord markers",
+        "why": "its optional TextGrid editor; the app adds the chords as markers instead",
+    },
     # A paginated score picture (decided 2026-12-10): the app shows the pages in its own viewer.
     # The page browser (a pause) is off; the pages are exported as PNGs into the run's own
     # folder ("." is the rewritten copy's folder), which the runner collects (`pages`). The
@@ -1657,7 +1669,9 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
     two Praat windows would have: everything the first asked, then everything the second did.
     """
     blocks = find_pause_blocks(source)
-    if not blocks:
+    # An entry that only locks form fields (an optional editor switched off, CHORD DETECTION)
+    # says so with `no_pauses`; everywhere else a missing block means upstream moved it.
+    if not blocks and not hoist.get("no_pauses"):
         return "no beginPause block found (upstream may have removed it)"
 
     # A block guarded by `if show_advanced_settings` only runs when that toggle is true, and the
@@ -4741,6 +4755,13 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_pages = true")
         if PAUSE_HOISTS.get(proc.bin, {}).get("pauses_unreachable"):
             out.append("praat_pauses_unreachable = true")
+        ph = PAUSE_HOISTS.get(proc.bin, {})
+        if ph.get("textgrid_tier"):
+            out.append(f"praat_textgrid_tier = {ph['textgrid_tier']}")
+        if ph.get("report"):
+            out.append("praat_report = true")
+        if ph.get("apply_label"):
+            out.append(f"praat_apply_label = {toml_string(ph['apply_label'])}")
         if proc.drawing:
             d = proc.drawing
             parts = [f"title = {toml_string(d['title'])}",
