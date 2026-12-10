@@ -31,6 +31,9 @@ export interface ArcsSpec {
   arcs: Arc[];
   /** Render: applies the arcs and renders the preview, keeping the editor open. */
   render?: (arcs: Arc[]) => void;
+  /** Play arc (decided 2026-12-08): renders arc `k` alone, under its own number, and plays
+   * it; the panel's settings and preview are left as they are. Resolves when it plays. */
+  playArc?: (arcs: Arc[], k: number) => Promise<void>;
 }
 
 const REALIZATIONS = ["Line", "Mass", "Stochastic Mass"];
@@ -65,6 +68,8 @@ export default function ArcsEditor(props: {
   onCancel: () => void;
 }) {
   const s = props.spec;
+  /** Play arc's render is running. */
+  const [playingArc, setPlayingArc] = createSignal(false);
   const copy = (a: Arc): Arc => ({
     pitch: a.pitch.map(([t, v]) => [t, v] as [number, number]),
     waveform: a.waveform.map(([t, v]) => [t, v] as [number, number]),
@@ -304,6 +309,18 @@ export default function ArcsEditor(props: {
         <Show when={shown().size < 6}>
           <button class="add-row" onClick={addArc}>
             + arc
+          </button>
+        </Show>
+        <Show when={s.playArc}>
+          <button
+            class="btn"
+            disabled={playingArc()}
+            onClick={() => {
+              setPlayingArc(true);
+              void s.playArc!(arcs(), cur()).finally(() => setPlayingArc(false));
+            }}
+          >
+            Play arc
           </button>
         </Show>
         <span class="auto-spacer" />

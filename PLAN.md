@@ -805,7 +805,10 @@ Sub-steps:
       Slice 2 done 2026-12-08: the arcs editor (`ArcsEditor`), the panel's "Drawing" row with a
       thumbnail, Duration_s stretching and range clamping; confirmed by the user by ear. Tests:
       the output follows the drawing; a second arc is heard; the panel's JSON plans the right
-      lines. Next: slice 3 (Play arc), slice 4 (keep arcs as files).
+      lines. Slice 3 done 2026-12-10: "Play arc" in the arcs editor's bar renders the panel's
+      settings with every other arc emptied (the arc keeps its number, so its voices) and plays
+      it; the panel's own preview is untouched; greyed while it renders. Checked on Xvfb (not
+      heard: null sink). Next: slice 4 (keep arcs as files).
 - [ ] Spatial_Trajectory_Painter
 - [ ] Draw_Intensity_Envelope
 - [ ] Pitch_Contour_Graphic_Score

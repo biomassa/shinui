@@ -481,6 +481,46 @@ export default function ProcessPanel(props: {
       realization: slots[k]?.realization !== undefined ? ((values[slots[k].realization] as { Choice?: number })?.Choice ?? 0) : 0,
     }));
   };
+  /** Play arc: the panel's settings with every other arc emptied, rendered and played. */
+  async function playArcAlone(arcs: Arc[], k: number) {
+    const d = def();
+    if (!d) return;
+    const slots = arcSlots();
+    const vals = JSON.parse(JSON.stringify(values)) as ParamValue[];
+    arcs.forEach((a, j) => {
+      const sl = slots[j + 1];
+      if (!sl) return;
+      if (sl.pitch !== undefined) vals[sl.pitch] = { Breakpoints: j === k ? a.pitch : [] } as ParamValue;
+      if (sl.waveform !== undefined) vals[sl.waveform] = { Breakpoints: a.waveform } as ParamValue;
+      if (sl.envelope !== undefined) vals[sl.envelope] = { Breakpoints: a.envelope } as ParamValue;
+      if (sl.realization !== undefined) vals[sl.realization] = { Choice: a.realization } as ParamValue;
+    });
+    await props.stopEditorPlayback();
+    await stopPreview();
+    // Listening before the job starts: a cached render can end before its id comes back.
+    let job: number | null = null;
+    const early: api.EngineEvent[] = [];
+    let finish: () => void = () => {};
+    const ended = new Promise<void>((done) => (finish = done));
+    const handle = (ev: api.EngineEvent) => {
+      if (!("job" in ev) || ev.job !== job) return;
+      if (ev.kind === "jobFinished") {
+        const r = ev.delivered.find((x) => x.kind === "preview");
+        if (r && r.kind === "preview" && r.key) void api.playResult(r.key, 0);
+      } else if (ev.kind !== "jobFailed" && ev.kind !== "jobCancelled" && ev.kind !== "jobRefused") return;
+      finish();
+    };
+    const un = subscribe((ev) => (job === null ? early.push(ev) : handle(ev)));
+    try {
+      job = await api.applyProcess({ ...args(true), values: vals });
+      early.forEach(handle);
+      await ended;
+    } catch {
+      // Refused before it started: nothing to play.
+    } finally {
+      un();
+    }
+  }
   async function openArcs() {
     const dr = drawing();
     if (!dr) return;
@@ -497,6 +537,7 @@ export default function ProcessPanel(props: {
       });
     const r = await props.editArcs({
       render: rendering(put),
+      playArc: (arcs, k) => playArcAlone(arcs, k),
       title: dr.title,
       duration: fieldNumber("duration", 8),
       low: fieldNumber("low", 55),
