@@ -7,6 +7,7 @@ pub mod apply;
 pub mod backends;
 pub mod buffers;
 pub mod cache;
+pub mod data;
 pub mod exec;
 pub mod forms;
 pub mod pitch;

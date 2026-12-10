@@ -11,6 +11,8 @@ import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
 import Browse from "./Browse";
+import { createCurveEditor, CurveGraph, CurvePanel } from "./CurveEditor";
+import { BandsPanel, FormantPicture } from "./Formants";
 import Browser from "./Browser";
 import Palette from "./Palette";
 import ProcessPanel, { type AutomationResult } from "./ProcessPanel";
@@ -76,6 +78,17 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   const [sidebarTab, setSidebarTab] = createSignal<"files" | "browse" | "processes">("files");
   const [selectedProcess, setSelectedProcess] = createSignal<string | null>(null);
+  // ---- pitch curves and formant data (M1′ L, decided 2026-12-10) ----
+  const [dataRows, setDataRows] = createSignal<api.DataInfo[]>([]);
+  /** The curve or formant row being looked at (its editor or picture over the waveform). */
+  const [selectedData, setSelectedData] = createSignal<api.DataId | null>(null);
+  /** The band-count panel of Extract Formants, open with its unit. */
+  const [bandsPanel, setBandsPanel] = createSignal<"pitch" | "frequency" | null>(null);
+  const refreshData = async () => {
+    setDataRows(await api.dataList());
+  };
+  const selectedRow = () => dataRows().find((d) => d.id === selectedData()) ?? null;
+  const curveEd = createCurveEditor(() => (selectedRow()?.kind === "curve" ? selectedRow() : null), refreshData);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   // The editor drawn over the waveform: one at a time, a curve or markers.
   const [autoEdit, setAutoEdit] = createSignal<{ spec: AutomationSpec; done: (r: AutomationResult) => void } | null>(null);
@@ -242,6 +255,12 @@ export default function App() {
     "undo", "redo", "mPrev", "mNext", "mExtPrev", "mExtNext", "mThrUp", "mThrDown",
   ]);
 
+  /** What works while a curve or formant row is open over the waveform (M1′ L). */
+  const DATA_VIEW_OK = new Set([
+    ...[...STREAM_OK].filter((k) => !["b:builtin_remove_empty_channels", "undo", "redo", "mThrUp", "mThrDown", "browse"].includes(k)),
+    "save", "saveAll", "exportFile", "exportRegions",
+  ]);
+
   /** A lane height set with Taller / Shorter channels, per open file (decided 2026-12-10). */
   const [laneSet, setLaneSet] = createSignal<Record<number, number>>({});
   const laneH = () => {
@@ -300,6 +319,7 @@ export default function App() {
 
   /** Shows `id`, keeping the view (zoom, scroll, cursor, selection) of the one it replaces. */
   async function switchTo(id: BufferId) {
+    if (selectedRow()?.parent !== id) setSelectedData(null);
     if (id === active()) return;
     await stop();
     const current = active();
@@ -337,6 +357,7 @@ export default function App() {
   async function closeBuffer(id: BufferId): Promise<boolean> {
     const info = buffers().find((b) => b.buffer === id);
     if (!info) return true;
+    if (!(await closeChildren(id))) return false;
     if (info.dirty) {
       const r = await message(`Save changes to “${info.name}”?`, { title: `Close “${info.name}”?`, kind: "warning", buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
       if (r === "Yes" || r === "Save") {
@@ -348,6 +369,8 @@ export default function App() {
     const i = list.findIndex((b) => b.buffer === id);
     await api.closeBuffer(id);
     views.delete(id);
+    if (dataRows().some((d) => d.id === selectedData() && d.parent === id)) setSelectedData(null);
+    void refreshData();
     const rest = list.filter((b) => b.buffer !== id);
     setBuffers(rest);
     if (id === active()) {
@@ -549,6 +572,19 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     onCleanup(() => window.removeEventListener("keydown", onKey));
+    // Curves and formant data landing in OPEN (M1′ L): from the editor's extraction or a node
+    // Output; a file opened for them comes with them.
+    void refreshData();
+    const unsubData = jobStore.subscribe((ev) => {
+      if (ev.kind !== "jobFinished") return;
+      const data = ev.delivered.filter((d) => d.kind === "data");
+      if (!data.length) return;
+      void (async () => {
+        if (data.some((d) => d.kind === "data" && d.opened)) setBuffers(await api.listBuffers());
+        await refreshData();
+      })();
+    });
+    onCleanup(unsubData);
     // A press outside the sidebar takes focus off its lists, so the waveform's keys (Delete,
     // arrows) don't go to a list the user has left (the canvas itself takes no focus).
     const leaveSidebar = (e: MouseEvent) => {
@@ -1347,6 +1383,7 @@ export default function App() {
   }
   /** Opens a process in the panel; Reverse, Trim and Technical Fades apply at once instead. */
   async function pickProcess(key: string) {
+    setBandsPanel(null);
     if (!INSTANT.has(key)) return setSelectedProcess(key);
     const id = active();
     if (id === null) return;
@@ -1357,6 +1394,105 @@ export default function App() {
     } catch (e) {
       await message(String(e), { title: "Can't apply", kind: "error" });
     }
+  }
+
+  // ---- Pitch and Formants (M1′ L) ----
+  function openBands(unit: "pitch" | "frequency") {
+    const f = file();
+    if (!f) return;
+    if (f.streamed) return note(STREAM_NOTE(unit === "pitch" ? "Extract Formants (Pitch Bands)" : "Extract Formants (Frequency Bands)"));
+    setSelectedProcess(null);
+    setSelectedData(null);
+    setBandsPanel(unit);
+  }
+  /** Extraction runs on the selection (whole file without one), first channel. */
+  async function extractData(what: "pitch" | "formants", bands: "pitch" | "frequency" | null, count: number | null, label: string) {
+    const f = file();
+    if (!f) return;
+    if (f.streamed) return note(STREAM_NOTE(label));
+    await syncSelection(f.buffer);
+    try {
+      const job = await api.dataExtract(f.buffer, what, bands, count, label);
+      jobStore.track(job, label, f.name, false);
+    } catch (e) {
+      await message(String(e), { title: label, kind: "error" });
+    }
+  }
+  async function freezeSnapshot() {
+    const f = file();
+    const label = "Freeze Formant Snapshot at Cursor";
+    if (!f) return;
+    if (f.streamed) return note(STREAM_NOTE(label));
+    try {
+      const job = await api.dataFreezeSnapshot(f.buffer, cursor() / f.sampleRate, label);
+      jobStore.track(job, label, f.name, false);
+    } catch (e) {
+      await message(String(e), { title: label, kind: "error" });
+    }
+  }
+  async function loadCurve() {
+    const path = await open({ multiple: false, filters: [{ name: "Pitch curves", extensions: ["txt", "brk"] }] });
+    if (typeof path !== "string") return;
+    try {
+      const row = await api.curveLoad(path, active());
+      await refreshData();
+      setSelectedData(row.id);
+    } catch (e) {
+      await message(String(e), { title: "Load Pitch Curve", kind: "error" });
+    }
+  }
+  /** Picks a curve or formant row: its file becomes the active one. */
+  async function selectData(id: api.DataId) {
+    const row = dataRows().find((d) => d.id === id);
+    if (!row) return;
+    if (row.parent !== null && row.parent !== active()) await switchTo(row.parent);
+    setSelectedProcess(null);
+    setBandsPanel(null);
+    setSelectedData(id);
+  }
+  async function renameData(id: api.DataId, name: string) {
+    try {
+      await api.dataRename(id, name);
+      await refreshData();
+    } catch (e) {
+      note(String(e));
+    }
+  }
+  async function saveCurveAs(id: api.DataId): Promise<boolean> {
+    const row = dataRows().find((d) => d.id === id);
+    if (!row) return false;
+    const path = await saveDialog({ defaultPath: row.path ?? `${lastSaveFolder ? lastSaveFolder + "/" : ""}${row.name}.txt`, filters: [{ name: "Pitch curves", extensions: ["txt"] }] });
+    if (!path) return false;
+    try {
+      await api.curveSave(id, path);
+      await refreshData();
+      return true;
+    } catch (e) {
+      await message(String(e), { title: "Save Curve", kind: "error" });
+      return false;
+    }
+  }
+  /** Close on a curve or formant row; an edited curve asks first (decided 2026-12-10). */
+  async function closeData(id: api.DataId): Promise<boolean> {
+    const row = dataRows().find((d) => d.id === id);
+    if (!row) return true;
+    if (row.kind === "curve" && row.dirty) {
+      const r = await message(`Save changes to ${row.name}?`, { title: `Close ${row.name}?`, kind: "warning", buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
+      if (r === "Yes" || r === "Save") {
+        if (!(await saveCurveAs(id))) return false;
+      } else if (!(r === "No" || r === "Don't save")) return false;
+    }
+    await api.dataClose(id);
+    if (selectedData() === id) setSelectedData(null);
+    await refreshData();
+    return true;
+  }
+  /** Before a file closes: its edited curves ask. */
+  async function closeChildren(buffer: BufferId): Promise<boolean> {
+    for (const d of dataRows().filter((d) => d.parent === buffer)) {
+      if (d.kind === "curve" && d.dirty && !(await closeData(d.id))) return false;
+    }
+    return true;
   }
 
   function builtinCommands(): Record<string, Command> {
@@ -1492,6 +1628,10 @@ export default function App() {
   }
 
   async function requestQuit() {
+    // Edited curves ask one by one, as on Close (decided 2026-12-10).
+    for (const d of dataRows().filter((d) => d.kind === "curve" && d.dirty)) {
+      if (!(await closeData(d.id))) return;
+    }
     const dirty = buffers().filter((b) => b.dirty).length;
     if (dirty > 0) {
       const r = await message(dirty === 1 ? "1 file has unsaved changes." : `${dirty} files have unsaved changes.`, {
@@ -1619,6 +1759,12 @@ export default function App() {
       const base = c.enabled;
       c.enabled = () => !streamed() && (base ? base() : true);
     }
+    // While a curve's editor or a formant picture is open, the audio underneath isn't edited
+    // (decided 2026-12-10): edits greyed; playback, zoom, navigation and file commands work.
+    if (!DATA_VIEW_OK.has(id)) {
+      const base = c.enabled;
+      c.enabled = () => selectedData() === null && (base ? base() : true);
+    }
     // Remove Empty Channels reads the summary's peaks: not until it has been read.
     if (id === "b:builtin_remove_empty_channels") {
       const base = c.enabled;
@@ -1720,6 +1866,21 @@ export default function App() {
         { separator: true },
         ...BUILTIN_MENU.map((k) => (k === "|" ? { separator: true as const } : { command: `b:${k}` })),
         { separator: true },
+        {
+          dynamic: () => [
+            {
+              label: "Pitch and Formants",
+              sub: [
+                { label: "Extract Pitch Curve", run: () => void extractData("pitch", null, null, "Extract Pitch Curve") },
+                { label: "Load Pitch Curve…", run: () => void loadCurve() },
+                { label: "Extract Formants (Pitch Bands)…", run: () => openBands("pitch") },
+                { label: "Extract Formants (Frequency Bands)…", run: () => openBands("frequency") },
+                { label: "Freeze Formant Snapshot at Cursor", run: () => void freezeSnapshot() },
+              ],
+            },
+          ],
+        },
+        { separator: true },
         { command: "browse" },
       ],
     },
@@ -1762,7 +1923,7 @@ export default function App() {
     let unlistenClose: (() => void) | undefined;
     void getCurrentWindow()
       .onCloseRequested((e) => {
-        if (buffers().some((b) => b.dirty)) {
+        if (buffers().some((b) => b.dirty) || dataRows().some((d) => d.kind === "curve" && d.dirty)) {
           e.preventDefault();
           void requestQuit();
         } else {
@@ -2022,7 +2183,7 @@ export default function App() {
               <Files
                 buffers={buffers()}
                 active={active()}
-                onSelect={(id) => void switchTo(id)}
+                onSelect={(id) => { setSelectedData(null); void switchTo(id); }}
                 onClose={(id) => void closeBuffer(id)}
                 onSave={(id) => void saveFile(id)}
                 onSaveAs={(id) => void saveFileAs(id)}
@@ -2030,6 +2191,12 @@ export default function App() {
                 onReload={(id) => void reloadFile(id)}
                 onTrash={(id) => void trashOpenFile(id)}
                 onDone={() => (document.activeElement as HTMLElement | null)?.blur()}
+                data={dataRows()}
+                selectedData={selectedData()}
+                onSelectData={(id) => void selectData(id)}
+                onRenameData={(id, name) => void renameData(id, name)}
+                onCloseData={(id) => void closeData(id)}
+                onSaveCurve={(id) => void saveCurveAs(id)}
               />
             </Match>
             <Match when={sidebarTab() === "browse"}>
@@ -2141,8 +2308,19 @@ export default function App() {
           onMouseDown={(e) => e.stopPropagation()}>
           <div style={{ height: `${Math.max(totalH(), area().h)}px` }} />
         </div>
-        <Show when={!file()}>
+        <Show when={!file() && !selectedRow()}>
           <div class="empty">Drop an audio file here, or press Ctrl+O</div>
+        </Show>
+        <Show when={selectedRow()}>
+          {(row) => {
+            const rate = () => file()?.sampleRate ?? 48000;
+            const x = (secs: number) => xOfFrame(secs * rate());
+            return row().kind === "curve" ? (
+              <CurveGraph ed={curveEd} left={GUTTER} width={waveW()} height={area().h} x={x} secs={(px) => frameAtX(px) / rate()} />
+            ) : (
+              <FormantPicture row={row()} left={GUTTER} width={waveW()} height={area().h} x={x} />
+            );
+          }}
         </Show>
         <Show when={file() && loading()[file()!.buffer] !== undefined}>
           {(() => {
@@ -2219,7 +2397,23 @@ export default function App() {
         </Show>
       </div>
       </div>
-      <Show when={selectedProcess()}>
+      <Show when={selectedRow()?.kind === "curve"}>
+        <CurvePanel ed={curveEd} onSave={() => { const id = selectedData(); if (id !== null) void saveCurveAs(id); }} onDone={() => setSelectedData(null)} />
+      </Show>
+      <Show when={bandsPanel()}>
+        {(unit) => (
+          <BandsPanel
+            unit={unit()}
+            onClose={() => setBandsPanel(null)}
+            onExtract={(n) => {
+              const u = unit();
+              setBandsPanel(null);
+              void extractData("formants", u, n, u === "pitch" ? "Extract Formants (Pitch Bands)" : "Extract Formants (Frequency Bands)");
+            }}
+          />
+        )}
+      </Show>
+      <Show when={!selectedRow() && selectedProcess()}>
         {(key) => (
           <ProcessPanel
             processKey={key()}
@@ -2244,6 +2438,7 @@ export default function App() {
             duration={(processRange()[1] - processRange()[0]) / (file()?.sampleRate ?? 48000)}
             onClose={() => setSelectedProcess(null)}
             onBuiltinApplied={(r) => void builtinApplied(r)}
+            data={dataRows()}
           />
         )}
       </Show>

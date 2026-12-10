@@ -39,6 +39,12 @@ pub enum PortType {
     /// Any number of audio results, known only after the run (CDP glob outputs such as
     /// distcut). Downstream single-input audio nodes run once per item (design note §4.2).
     AudioSet,
+    /// A pitch curve (M1′ L).
+    Curve,
+    /// CDP formant data over time.
+    Formants,
+    /// One frozen instant of formant data.
+    Snapshot,
 }
 
 /// Where an Input node takes its audio from.
@@ -52,6 +58,22 @@ pub enum InputSource {
     File(PathBuf),
     /// A saved patch whose buffer was never saved; a source must be picked before it renders.
     Unassigned,
+    /// A pitch curve or formant data under an open file (M1′ L); `ty` is what it holds
+    /// (`Curve`, `Formants` or `Snapshot`), so ports are known without the store.
+    Data { id: crate::engine::data::DataId, ty: PortType },
+    /// A pitch curve saved as text breakpoints.
+    CurveFile(PathBuf),
+}
+
+impl InputSource {
+    /// What an Input node with this source puts out.
+    pub fn outlet(&self) -> PortType {
+        match self {
+            InputSource::Data { ty, .. } => *ty,
+            InputSource::CurveFile(_) => PortType::Curve,
+            _ => PortType::Audio,
+        }
+    }
 }
 
 /// Where an Output node sends its result.
@@ -89,6 +111,12 @@ pub enum NodeKind {
     Analyse { pvoc: PvocSettings },
     /// `pvoc synth`: spectral → audio.
     Resynthesise,
+    /// CDP pitch extraction (first channel): audio → pitch curve (M1′ L).
+    ExtractPitch,
+    /// `formants get`: audio → formant data, sized by pitch or frequency bands.
+    ExtractFormants { mode: crate::model::cdp::pipeline::FormantExtractionMode },
+    /// `formants get` then `oneform get` at `secs` into the input: audio → snapshot.
+    FormantSnapshot { secs: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -252,6 +280,34 @@ pub struct Ports {
     pub inlets: Vec<PortType>,
     /// `None` for an Output node.
     pub outlet: Option<PortType>,
+    /// Inlets that may stay empty (a pitch-curve parameter's: the node then uses its own
+    /// curve). Same length as `inlets`.
+    pub optional: Vec<bool>,
+}
+
+impl Ports {
+    pub fn new(inlets: Vec<PortType>, outlet: Option<PortType>) -> Self {
+        let optional = vec![false; inlets.len()];
+        Self { inlets, outlet, optional }
+    }
+}
+
+/// Inlets a process gets for some of its parameters, after its audio or spectral inlets, in
+/// parameter order: a formant parameter takes formant data (required); a pitch-curve
+/// parameter takes a curve (optional). `(parameter index, type, required)`.
+pub fn param_inlets(def: &ProcessDef) -> Vec<(usize, PortType, bool)> {
+    use crate::model::cdp::def::{CurveAxis, ParamKind};
+    use crate::model::formant::FormantBufferKind;
+    def.params
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| match &p.kind {
+            ParamKind::FormantBufferRef { buffer_kind: FormantBufferKind::Formant, .. } => Some((i, PortType::Formants, true)),
+            ParamKind::FormantBufferRef { buffer_kind: FormantBufferKind::Snapshot, .. } => Some((i, PortType::Snapshot, true)),
+            _ if p.required_envelope && p.curve_axis == CurveAxis::PitchTrack => Some((i, PortType::Curve, false)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The ports of a process, from its definition.
@@ -264,10 +320,10 @@ pub fn process_ports(node: NodeId, p: &ProcessNode, def: &ProcessDef) -> Result<
         if n < min {
             return Err(GraphError::TooFewInlets { node, min, got: n });
         }
-        return Ok(Ports { inlets: vec![Audio; n], outlet: Some(Audio) });
+        return Ok(Ports::new(vec![Audio; n], Some(Audio)));
     }
 
-    let inlets = match def.input {
+    let mut inlets = match def.input {
         IoKind::None | IoKind::Photo => vec![],
         IoKind::Wav | IoKind::WavGlob => vec![Audio],
         IoKind::Ana => vec![Spectral],
@@ -282,15 +338,20 @@ pub fn process_ports(node: NodeId, p: &ProcessNode, def: &ProcessDef) -> Result<
             vec![Audio; n]
         }
         IoKind::GroupedWav => return Err(unsupported("grouped multi-input processes are editor-only for now")),
-        IoKind::Curve => return Err(unsupported("curve tools are editor-only for now")),
+        IoKind::Curve => vec![Curve],
     };
     let outlet = match def.output {
         IoKind::Ana | IoKind::DualAna => Spectral,
         IoKind::WavGlob => AudioSet,
-        IoKind::Curve => return Err(unsupported("curve tools are editor-only for now")),
+        IoKind::Curve => Curve,
         _ => Audio,
     };
-    Ok(Ports { inlets, outlet: Some(outlet) })
+    let mut optional = vec![false; inlets.len()];
+    for (_, ty, required) in param_inlets(def) {
+        inlets.push(ty);
+        optional.push(!required);
+    }
+    Ok(Ports { inlets, outlet: Some(outlet), optional })
 }
 
 impl Node {
@@ -298,10 +359,13 @@ impl Node {
     pub fn ports(&self, lookup: &dyn ProcessLookup) -> Result<Ports, GraphError> {
         use PortType::*;
         match &self.kind {
-            NodeKind::Input(_) => Ok(Ports { inlets: vec![], outlet: Some(Audio) }),
-            NodeKind::Output(_) => Ok(Ports { inlets: vec![Audio], outlet: None }),
-            NodeKind::Analyse { .. } => Ok(Ports { inlets: vec![Audio], outlet: Some(Spectral) }),
-            NodeKind::Resynthesise => Ok(Ports { inlets: vec![Spectral], outlet: Some(Audio) }),
+            NodeKind::Input(src) => Ok(Ports::new(vec![], Some(src.outlet()))),
+            NodeKind::Output(_) => Ok(Ports::new(vec![Audio], None)),
+            NodeKind::Analyse { .. } => Ok(Ports::new(vec![Audio], Some(Spectral))),
+            NodeKind::Resynthesise => Ok(Ports::new(vec![Spectral], Some(Audio))),
+            NodeKind::ExtractPitch => Ok(Ports::new(vec![Audio], Some(Curve))),
+            NodeKind::ExtractFormants { .. } => Ok(Ports::new(vec![Audio], Some(Formants))),
+            NodeKind::FormantSnapshot { .. } => Ok(Ports::new(vec![Audio], Some(Snapshot))),
             NodeKind::Process(p) => {
                 let def = lookup
                     .process(&p.key)
@@ -317,6 +381,14 @@ impl Node {
 /// single-input audio node, which then runs once per item.
 fn accepts(from: PortType, to: PortType, kind: &NodeKind, inlet_count: usize) -> bool {
     if from == to {
+        return true;
+    }
+    // Formant Snapshot freezes existing formant data as well as audio.
+    if matches!(kind, NodeKind::FormantSnapshot { .. }) && from == PortType::Formants && to == PortType::Audio {
+        return true;
+    }
+    // An Output takes a pitch curve or formant data too: it goes under the source in OPEN.
+    if matches!(kind, NodeKind::Output(_)) && to == PortType::Audio && matches!(from, PortType::Curve | PortType::Formants | PortType::Snapshot) {
         return true;
     }
     if from != PortType::AudioSet || to != PortType::Audio {
@@ -397,7 +469,8 @@ impl Graph {
         };
         let edge = Edge { from, to };
         let out = out.unwrap_or(PortType::Audio);
-        if !accepts(out, inlet_ty, &dst.kind, dst_ports.inlets.len()) {
+        let signal_inlets = dst_ports.inlets.iter().filter(|t| !matches!(t, PortType::Curve | PortType::Formants | PortType::Snapshot)).count();
+        if !accepts(out, inlet_ty, &dst.kind, signal_inlets) {
             return Err(GraphError::TypeMismatch { edge, from: out, to: inlet_ty });
         }
         if self.edges.iter().any(|e| e.to == to) {
@@ -484,7 +557,7 @@ impl Graph {
             if let Some(p) = ports.get(&node.id) {
                 for i in 0..p.inlets.len() {
                     let inlet = PortRef { node: node.id, port: i as u8 };
-                    if !into.contains_key(&inlet) {
+                    if !into.contains_key(&inlet) && !p.optional.get(i).copied().unwrap_or(false) {
                         v.errors.push(GraphError::MissingInput { inlet });
                     }
                 }
@@ -526,7 +599,10 @@ impl Graph {
             for (i, &declared) in p.inlets.iter().enumerate() {
                 let Some(e) = into.get(&PortRef { node: id, port: i as u8 }) else { continue };
                 let Some(&from) = out_ty.get(&e.from.node) else { continue };
-                if !accepts(from, declared, &node.kind, p.inlets.len()) {
+                // Parameter inlets (curves, formants) don't count: a set runs per item through
+                // a node with one audio inlet.
+                let signal_inlets = p.inlets.iter().filter(|t| !matches!(t, PortType::Curve | PortType::Formants | PortType::Snapshot)).count();
+                if !accepts(from, declared, &node.kind, signal_inlets) {
                     v.errors.push(GraphError::TypeMismatch { edge: *e, from, to: declared });
                     continue;
                 }
@@ -677,7 +753,7 @@ mod tests {
         for (kind, inlets, outlet) in cases {
             let id = g.add(kind);
             let p = g.node(id).unwrap().ports(c).unwrap();
-            assert_eq!(p, Ports { inlets, outlet: Some(outlet) }, "{:?}", g.node(id).unwrap().kind);
+            assert_eq!(p, Ports::new(inlets, Some(outlet)), "{:?}", g.node(id).unwrap().kind);
         }
     }
 
@@ -694,13 +770,63 @@ mod tests {
     }
 
     #[test]
-    fn curve_and_grouped_processes_are_refused_for_now() {
+    fn grouped_processes_are_refused_for_now() {
         let c = catalog();
         let mut g = Graph::new();
-        for key in ["repitch_pitchtosil", "repair_repair"] {
-            let id = g.add(process(key));
-            assert!(matches!(g.node(id).unwrap().ports(c), Err(GraphError::UnsupportedProcess { .. })), "{key}");
-        }
+        let id = g.add(process("repair_repair"));
+        assert!(matches!(g.node(id).unwrap().ports(c), Err(GraphError::UnsupportedProcess { .. })));
+    }
+
+    #[test]
+    fn curves_and_formants_have_their_own_ports() {
+        use PortType::*;
+        let c = catalog();
+        let mut g = Graph::new();
+        let t = g.add(process("repitch_smooth_1"));
+        assert_eq!(g.node(t).unwrap().ports(c).unwrap(), Ports::new(vec![Curve], Some(Curve)));
+        // Formants Put: audio plus the formant data its parameter names (required).
+        let fp = g.add(process("formants_put_1"));
+        let p = g.node(fp).unwrap().ports(c).unwrap();
+        assert_eq!(p.inlets.last(), Some(&Formants));
+        assert_eq!(p.optional.last(), Some(&false));
+        let op = g.add(process("oneform_put_1"));
+        assert_eq!(g.node(op).unwrap().ports(c).unwrap().inlets.last(), Some(&Snapshot));
+        // Psow Stretch: audio plus an optional curve for its pitch-track parameter.
+        let ps = g.add(process("psow_stretch"));
+        let p = g.node(ps).unwrap().ports(c).unwrap();
+        assert_eq!((p.inlets.clone(), p.optional.clone()), (vec![Audio, Curve], vec![false, true]));
+        let ex = g.add(NodeKind::ExtractPitch);
+        assert_eq!(g.node(ex).unwrap().ports(c).unwrap(), Ports::new(vec![Audio], Some(Curve)));
+    }
+
+    #[test]
+    fn an_optional_curve_inlet_may_stay_empty_and_a_curve_reaches_an_output() {
+        let c = catalog();
+        let mut g = Graph::new();
+        let i = g.add(NodeKind::Input(InputSource::WholeBuffer(BufferId(1))));
+        let ps = g.add(process("psow_stretch"));
+        let o = g.add(NodeKind::Output(OutputDest::NewBuffer));
+        g.connect(out(i), inp(ps, 0), c).unwrap();
+        g.connect(out(ps), inp(o, 0), c).unwrap();
+        assert!(g.validate(c).errors.is_empty(), "{:?}", g.validate(c).errors);
+        let ex = g.add(NodeKind::ExtractPitch);
+        let o2 = g.add(NodeKind::Output(OutputDest::NewBuffer));
+        g.connect(out(i), inp(ex, 0), c).unwrap();
+        g.connect(out(ex), inp(ps, 1), c).unwrap();
+        g.connect(out(ex), inp(o2, 0), c).unwrap();
+        assert!(g.validate(c).errors.is_empty(), "{:?}", g.validate(c).errors);
+        // A set still runs per item through a pitch-curve process (its curve inlet isn't audio).
+        let set = g.add(process("distcut_distcut_1"));
+        let ps2 = g.add(process("psow_stretch"));
+        let o3 = g.add(NodeKind::Output(OutputDest::NewBuffer));
+        g.connect(out(i), inp(set, 0), c).unwrap();
+        g.connect(out(set), inp(ps2, 0), c).unwrap();
+        g.connect(out(ps2), inp(o3, 0), c).unwrap();
+        assert!(g.validate(c).errors.is_empty(), "{:?}", g.validate(c).errors);
+        // A curve can't go into an audio inlet of a process.
+        let rev = g.add(process("distort_average"));
+        let e = g.connect(out(ex), inp(rev, 0), c);
+        assert!(e.is_err() || !g.validate(c).errors.is_empty());
     }
 
     #[test]

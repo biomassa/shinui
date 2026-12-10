@@ -48,6 +48,9 @@ pub struct ApplyRequest {
     /// User-visible labels, chosen by the caller: the jobs-list entry and the undo step.
     pub job_label: String,
     pub undo_label: String,
+    /// Sources for the process's parameter inlets (`graph::param_inlets`), in that order;
+    /// `None` leaves an optional one empty (M1′ L: formant data for Formants / Oneform Put).
+    pub param_inputs: Vec<Option<InputSource>>,
 }
 
 #[derive(Debug)]
@@ -181,6 +184,13 @@ pub fn build_apply(
             connect(&mut g, src, process, i as u8)?;
         }
     }
+    // Parameter inlets come after the audio or spectral ones.
+    for (k, src) in req.param_inputs.iter().enumerate() {
+        if let Some(src) = src {
+            let n = g.add(NodeKind::Input(src.clone()));
+            connect(&mut g, n, process, (sources.len() + k) as u8)?;
+        }
+    }
     let last = if spectral {
         let r = g.add(NodeKind::Resynthesise);
         connect(&mut g, process, r, 0)?;
@@ -252,6 +262,7 @@ mod tests {
             envelopes: EnvelopeBank::default(),
             dest: ApplyDest::Selection,
             extra_inputs: vec![],
+            param_inputs: vec![],
             photo: None,
             pvoc: PvocSettings { points: 2048, overlap: 4 },
             snap_to_zero: false,
@@ -270,6 +281,7 @@ mod tests {
                 NodeKind::Resynthesise => "resynth",
                 NodeKind::Output(OutputDest::ReplaceSelection(_)) => "splice",
                 NodeKind::Output(_) => "other-output",
+                NodeKind::ExtractPitch | NodeKind::ExtractFormants { .. } | NodeKind::FormantSnapshot { .. } => "data",
             })
             .collect();
         assert_eq!(kinds, ["input", "process", "analyse2048", "resynth", "splice"]);
@@ -290,6 +302,7 @@ mod tests {
             envelopes: EnvelopeBank::default(),
             dest: ApplyDest::Selection,
             extra_inputs: vec![],
+            param_inputs: vec![],
             photo: None,
             pvoc: PvocSettings::default(),
             snap_to_zero: false,

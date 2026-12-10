@@ -40,6 +40,7 @@ use tauri::ipc::Response;
 use tauri::Emitter;
 use tauri::Manager;
 
+mod data;
 mod patch;
 
 struct AppState {
@@ -52,6 +53,8 @@ struct AppState {
     config: Config,
     /// Cut/Copy audio, shared by every open file (M1′ C).
     clipboard: Mutex<shinui_core::model::clipboard::Clipboard>,
+    /// Curve transform previews (M1′ L).
+    data: data::DataState,
     /// The folder browser's audition player (M1′ K), separate from the open files' players.
     audition: Mutex<Option<AudioEngine>>,
     /// Streamed files whose summary is still being read: their cancel flags (M1′ J).
@@ -162,6 +165,8 @@ enum UiDelivery {
     /// The result is in the cache under `key` (hex); play it with `play_result`.
     #[serde(rename_all = "camelCase")]
     Preview { node: u32, key: Option<String> },
+    /// A pitch curve or formant data added under a file in OPEN (M1′ L).
+    Data { item: u64, parent: Option<BufferId>, opened: bool },
 }
 
 fn ui_event(ev: EngineEvent) -> Option<UiEvent> {
@@ -201,6 +206,7 @@ fn ui_event(ev: EngineEvent) -> Option<UiEvent> {
                     Delivery::FileFailed { path, message, .. } => UiDelivery::FileFailed { path: path.display().to_string(), message },
                     Delivery::Pending { pending, .. } => UiDelivery::Pending { pending: pending.0 },
                     Delivery::Preview { node, key } => UiDelivery::Preview { node: node.0, key: key.map(|k| k.to_string()) },
+                    Delivery::Data { item, parent, opened, .. } => UiDelivery::Data { item: item.0, parent, opened },
                 })
                 .collect(),
         },
@@ -422,6 +428,9 @@ struct ApplyArgs {
     preview: bool,
     job_label: String,
     undo_label: String,
+    /// Formant data picked for Formants Put / Oneform Put (a row in OPEN, M1′ L).
+    #[serde(default)]
+    formant_data: Option<u64>,
 }
 
 /// Applies or previews a process. Returns the job, or why it can't start.
@@ -434,6 +443,15 @@ fn apply_process(args: ApplyArgs, state: tauri::State<'_, AppState>) -> Result<u
     }
     let title = state.engine.catalog().process(&args.key).map(|d| d.title.clone()).unwrap_or_default();
     let defaults = PvocSettings::default();
+    // Formant data for a Formants / Oneform Put's formant inlet (M1′ L).
+    let param_inputs: Vec<Option<InputSource>> = state.engine.catalog().process(&args.key).map_or_else(Vec::new, |d| {
+            shinui_core::engine::graph::param_inlets(d)
+                .into_iter()
+                .map(|(_, ty, required)| {
+                    (required && args.formant_data.is_some()).then(|| InputSource::Data { id: shinui_core::engine::data::DataId(args.formant_data.unwrap()), ty })
+                })
+                .collect()
+        });
     let req = ApplyRequest {
         buffer: args.buffer,
         key: args.key,
@@ -441,6 +459,7 @@ fn apply_process(args: ApplyArgs, state: tauri::State<'_, AppState>) -> Result<u
         envelopes: EnvelopeBank::default(),
         dest: if args.new_buffer { ApplyDest::NewBuffer } else { ApplyDest::Selection },
         extra_inputs: args.extra_buffers.into_iter().map(InputSource::WholeBuffer).collect(),
+        param_inputs: param_inputs,
         photo: args.photo.map(PathBuf::from),
         pvoc: PvocSettings { points: args.pvoc_points.unwrap_or(defaults.points), overlap: args.pvoc_overlap.unwrap_or(defaults.overlap) },
         snap_to_zero: args.snap_to_zero,
@@ -684,7 +703,9 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
         store.remove(buffer);
         drop(store);
         state.players.lock().unwrap().remove(&buffer);
-        return open_path(&target.to_string_lossy(), &app, &state);
+        let reopened = open_path(&target.to_string_lossy(), &app, &state)?;
+        state.engine.data().reparent(buffer, reopened.buffer);
+        return Ok(reopened);
     }
     let target = match path {
         Some(p) => PathBuf::from(p),
@@ -1578,6 +1599,11 @@ fn close_buffer(buffer: BufferId, state: tauri::State<'_, AppState>) {
         player.pause();
     }
     state.engine.buffers().remove(buffer);
+    // Its pitch curves and formant data close with it (decided 2026-12-10).
+    let mut data = state.engine.data();
+    for id in data.children(buffer) {
+        data.remove(id);
+    }
 }
 
 #[tauri::command]
@@ -1804,7 +1830,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None) })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None), data: data::DataState::default() })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -1896,7 +1922,21 @@ pub fn run() {
             reveal_path,
             reload_buffer,
             audition_play,
-            audition_stop
+            audition_stop,
+            data::data_list,
+            data::data_extract,
+            data::data_freeze_snapshot,
+            data::curve_points,
+            data::curve_edit,
+            data::curve_undo,
+            data::curve_transforms,
+            data::curve_transform,
+            data::curve_save,
+            data::curve_load,
+            data::data_rename,
+            data::data_close,
+            data::formant_view,
+            patch::result_data
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

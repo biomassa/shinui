@@ -51,12 +51,35 @@ impl AudioValue {
     }
 }
 
+/// A pitch curve on a cable (M1′ L): `(seconds, Hz)` points, 0 Hz where CDP found no pitch.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CurveValue {
+    pub points: Arc<Vec<(f64, f64)>>,
+    /// The CDP binary pitch file it descends from; a transform needs it (`PitchCurve`).
+    pub template: Option<Arc<Vec<u8>>>,
+    /// The length of the audio it describes, in seconds: a curve going into a parameter is
+    /// stretched from this to the input's length (decided 2026-12-10).
+    pub len_secs: f64,
+}
+
+/// CDP formant data on a cable: a whole envelope (`formants get`) or one frozen instant
+/// (`oneform get`), as CDP wrote it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormantValue {
+    pub kind: crate::model::formant::FormantBufferKind,
+    pub bytes: Arc<Vec<u8>>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Audio(AudioValue),
     Spectral(SpectralValue),
     /// Several audio results (a CDP glob output), in order.
     AudioSet(Vec<AudioValue>),
+    Curve(CurveValue),
+    Formants(FormantValue),
+    /// An optional inlet with no cable (a pitch-curve parameter's): the node uses its own value.
+    Empty,
 }
 
 impl Value {
@@ -66,6 +89,23 @@ impl Value {
             Value::Audio(a) => a.bytes(),
             Value::Spectral(s) => s.bytes(),
             Value::AudioSet(items) => items.iter().map(AudioValue::bytes).sum(),
+            Value::Curve(c) => c.points.len() as u64 * 16 + c.template.as_ref().map_or(0, |t| t.len() as u64),
+            Value::Formants(f) => f.bytes.len() as u64,
+            Value::Empty => 0,
+        }
+    }
+
+    pub fn curve(&self) -> Option<&CurveValue> {
+        match self {
+            Value::Curve(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn formants(&self) -> Option<&FormantValue> {
+        match self {
+            Value::Formants(f) => Some(f),
+            _ => None,
         }
     }
 
@@ -183,6 +223,24 @@ pub fn save(out: &NodeOutput, dir: &Path) -> io::Result<()> {
                 fs::write(dir.join(format!("c{}.ana", i + 1)), lane)?;
             }
         }
+        Value::Curve(c) => {
+            meta.push("kind=curve".into());
+            // `{:?}` writes the shortest text that reads back to the same f64.
+            meta.push(format!("len_secs={:?}", c.len_secs));
+            let text: String = c.points.iter().map(|(t, hz)| format!("{t:?} {hz:?}\n")).collect();
+            fs::write(dir.join("curve.txt"), text)?;
+            if let Some(t) = &c.template {
+                fs::write(dir.join("curve.pch"), t.as_slice())?;
+            }
+        }
+        Value::Formants(f) => {
+            meta.push(format!("kind={}", match f.kind {
+                crate::model::formant::FormantBufferKind::Formant => "formants",
+                crate::model::formant::FormantBufferKind::Snapshot => "snapshot",
+            }));
+            fs::write(dir.join("formants.for"), f.bytes.as_slice())?;
+        }
+        Value::Empty => return Err(bad("an empty inlet is never a result")),
     }
     for n in &out.side.notices {
         match n {
@@ -229,6 +287,23 @@ pub fn load(dir: &Path) -> io::Result<NodeOutput> {
                 len_samples: num("len")? as usize,
             })
         }
+        Some("curve") => {
+            let text = fs::read_to_string(dir.join("curve.txt"))?;
+            let points = text
+                .lines()
+                .filter(|l| !l.is_empty())
+                .map(|l| {
+                    let (t, hz) = l.split_once(' ').ok_or_else(|| bad("bad curve line"))?;
+                    Ok((t.parse().map_err(|_| bad("bad time"))?, hz.parse().map_err(|_| bad("bad Hz"))?))
+                })
+                .collect::<io::Result<Vec<(f64, f64)>>>()?;
+            let len_secs = get("len_secs").ok_or_else(|| bad("missing len_secs"))?.parse().map_err(|_| bad("bad len_secs"))?;
+            Value::Curve(CurveValue { points: Arc::new(points), template: fs::read(dir.join("curve.pch")).ok().map(Arc::new), len_secs })
+        }
+        Some(k @ ("formants" | "snapshot")) => Value::Formants(FormantValue {
+            kind: if k == "formants" { crate::model::formant::FormantBufferKind::Formant } else { crate::model::formant::FormantBufferKind::Snapshot },
+            bytes: Arc::new(fs::read(dir.join("formants.for"))?),
+        }),
         other => return Err(bad(format!("unknown kind {other:?}"))),
     };
     let mut side = SideOutputs::default();
@@ -283,6 +358,18 @@ mod tests {
                     sample_rate: 48_000,
                     len_samples: 12_345,
                 }),
+                side: SideOutputs::default(),
+            },
+            NodeOutput {
+                value: Value::Curve(CurveValue {
+                    points: Arc::new(vec![(0.0, 0.0), (0.011609977324263039, 220.12345678901), (1.0 / 3.0, 440.0)]),
+                    template: Some(Arc::new(vec![82, 73, 70, 70])),
+                    len_secs: 1.25,
+                }),
+                side: SideOutputs::default(),
+            },
+            NodeOutput {
+                value: Value::Formants(FormantValue { kind: crate::model::formant::FormantBufferKind::Snapshot, bytes: Arc::new(vec![1, 2, 3]) }),
                 side: SideOutputs::default(),
             },
         ];

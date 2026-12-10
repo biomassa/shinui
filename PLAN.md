@@ -445,6 +445,80 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
 - [ ] K. Files and buffers (§17, §18): a directory browser (filter, rename, delete on disk,
       audition while moving), buffer rename, reload from disk, search; pitch-curve and formant
       buffers ([p], [f], [s]) — the latter overlap M3's data types
+- [x] L decided 2026-12-10 (user): editor and node window together.
+      Editor: curves and formant data are rows in OPEN, indented under their source file, with
+      badges Pitch curve / Formants / Formant snapshot; names "<stem> pitch", "<stem>
+      formants", "<stem> @ 0:03.2" (a loaded curve keeps its file name); they close with their
+      file. Process ▸ Pitch and Formants: Extract Pitch Curve · Load Pitch Curve… · Extract
+      Formants (Pitch Bands)… · Extract Formants (Frequency Bands)… · Freeze Formant Snapshot
+      at Cursor (extracts formants first when the file has none, pitch bands 8). Band panel
+      (right, like the built-ins): "Bands per octave" 1–12 / "Channels per band" 1–256, both 8,
+      button Extract. Curve editor: the waveform area shows the source dimmed with the curve
+      in Hz (log); drag points, double-click adds, right-click removes; right panel "Pitch
+      curve" with "Time (s)" / "Hz" table, Transform…, Undo, Redo, Save Curve…, Done; its own
+      undo. Transform…: list of the 20 repitch transforms, then their parameters with Preview
+      (result dashed over the curve) and Apply (one curve-undo step); greyed on a loaded or
+      typed curve with "Transforms need a curve extracted from audio.". Pitch-curve process
+      parameters: a choice above the curve, "Detected" or a curve from OPEN, stretched to the
+      selection; editing it makes the parameter's own copy. Formant rows show a picture in the
+      waveform area (formants: time × frequency heat map; snapshot: one dB-over-Hz line), view
+      only. Formants Put / Oneform Put become available, picking formant data from OPEN.
+      Files: curves save/load as CDP text breakpoints; formant data is not saved. Row
+      right-click: curve Rename · Save Curve… · Close; formants Rename · Close; a curve edited
+      since its last save asks "Save changes to <name>?" Save / Don't save / Cancel.
+      Node window: Extract Pitch (audio → curve); the 20 transforms as curve → curve nodes;
+      Extract Formants (audio → formants, pitch/frequency bands); Formant Snapshot (audio →
+      snapshot, at a time); Input takes a curve from OPEN or a file; Formants Put / Oneform
+      Put get a formant inlet; pitch-curve parameters get a curve inlet like Envelope cables,
+      the curve stretched to the input's length; an Output fed a curve or formants adds it to
+      OPEN under the source. Cables: pitch curve green, formants mauve, snapshot mauve dashed.
+      Nodes show a small graph after render (curve line, formant heat map, snapshot line).
+      Also decided: extraction analyses the selection (whole file without one), first channel;
+      a loaded curve goes under the active file from its start (with nothing open: a row of
+      its own, own time axis); unvoiced frames are gaps in the line with marks on the bottom
+      edge (drag up voices, drag to the bottom unvoices; table "—"); while the curve editor is
+      open Ctrl+Z / Ctrl+Shift+Z undo the curve, Delete removes the selected point, Esc =
+      Done; a node Output fed a curve/formants from a file that isn't open opens that file
+      with the result under it; Freeze Snapshot extracts whole-file formants first when the
+      file's formants don't cover the cursor; node texts "Extract Pitch", "Extract Formants"
+      (Pitch bands / Frequency bands + count), "Formant Snapshot" ("Time (s)"), transforms
+      keep catalog titles, inlets "Formants" / "Snapshot" / the parameter's name, cable notes
+      "a pitch curve" / "formant data" / "a formant snapshot"; curve transforms only in the
+      curve editor's Transform… and the node browser's "Pitch curves" group.
+      Formant field (Formants / Oneform Put): a choice of the matching rows (newest of the
+      active file first); with none "Extract formants first: Process ▸ Pitch and
+      Formants." and Preview/Apply off. Pitch-curve parameter: a drop-down above the curve,
+      "Detected" then the curves of the active file and rows of their own. On a curve or
+      formant row F2 renames, Delete closes (asks for an edited curve). Catalog has 17 curve
+      transforms (not 20 as first said).
+      Node browser group renamed "Pitch and Formants" (the three extract nodes, then the
+      transforms) (user). Built and checked on Xvfb 2026-12-10: extract → curve row, editor
+      (drag, transform Preview dashed / Apply, undo/redo keys, scale that only widens),
+      Extract Formants panel → heat map, Freeze Snapshot (with and without existing formants)
+      → envelope line, Formants Put picking "voice formants", Psow's drop-down picking a curve;
+      node window Extract Pitch → small graph → Output → row in OPEN, Layer Formants' formant
+      inlet. Real-CDP tests: extract → Pitch Shift, formants → Formants Put, snapshot →
+      Oneform Put, curve inlet → Psow. Fixed on the way: submenu rows found by label (Right
+      key / click did nothing), a deadlock in Freeze (data store locked twice), lock order
+      buffers → data in the scheduler; Delete in the curve editor never reaches the audio; sets
+      still run per item through pitch-curve processes; a 0 Hz (no pitch) point goes back to
+      CDP as its NOT_PITCH (-1) and is held, not interpolated; a changed formant pick re-runs
+      the preview. Formant axes unlabelled like tui-wave (user).
+      Confirmed afterwards (user): node texts "Pitch curve file…", "Bands", "Count", legend
+      "Pitch curve" / "Formants" / "Formant snapshot"; editor texts "Transform…", "Load Pitch
+      Curve", "Save Curve", filter "Pitch curves", "Close <name>?", "1–12" / "1–256"; a dragged
+      point moves in time and Hz; Listen here / Bypass hidden on curve and formant nodes; an
+      Output fed a curve or formants always goes to OPEN. Decided: while a curve editor or
+      formant picture is open, audio edits are greyed (playback, zoom, navigation, file
+      commands still work). Not checked yet: Load/Save Curve, point add/remove, table edits,
+      the edited-curve prompts on Close/Quit, F2/Delete/right-click on the new rows, Frequency
+      Bands, Oneform Put, Formants Put Apply; in the node window a transform node, a curve cable
+      into a parameter, Formants Put rendered, Formant Snapshot, an Input from OPEN or a curve
+      file, a file Input that isn't open, a patch save/reopen with the new nodes.
+      Build order (advisor 2026-12-10): engine types (PortType/Value Curve, Formants,
+      Snapshot) → data store beside BufferStore (parent buffer, start) → editor pitch →
+      formants → node window. Keep CDP's binary template on extraction; real-CDP tests for
+      extract → transform and formants get → put.
 - [ ] L. Pitch curves and formants (§14): Extract Pitch Curve, curve table/graph editor with CDP
       transforms (quantise, smooth, vibrato, shift) and its own undo, Load/Save curve; Extract
       Formants (pitch-wise, frequency-wise), Freeze Formant Snapshot at Cursor; Formants Put /

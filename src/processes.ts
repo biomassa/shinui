@@ -15,8 +15,9 @@ export { all as processes, groups as processGroups, recent as recentProcesses };
 
 export async function loadProcesses() {
   const [list, g, r] = await Promise.all([api.listProcesses(), api.invokeGroups(), api.recentProcesses()]);
-  // Combiners only work in the node window; the editor's browser leaves them out.
-  setAll(list.filter((p) => !p.combiner));
+  // Combiners only work in the node window; the editor's browser leaves them out, and the curve
+  // transforms too: the curve editor's Transform… offers them (decided 2026-12-10).
+  setAll(list.filter((p) => !p.combiner && (p.input as string) !== "curve"));
   setEverything(list);
   setGroups(g);
   setRecent(r);

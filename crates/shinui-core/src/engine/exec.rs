@@ -19,7 +19,10 @@ use crate::engine::backends::{run_airwindows, run_cdp, run_praat};
 use crate::engine::graph::{InputSource, NodeKind, ProcessNode};
 use crate::engine::pool::{TaskCtx, PRAAT_SHARED_LANE};
 use crate::engine::spectral::{self, SpectralValue};
-use crate::engine::value::{AudioValue, NodeOutput, Notice, SideOutputs, Value};
+use crate::engine::graph::param_inlets;
+use crate::engine::value::{AudioValue, CurveValue, FormantValue, NodeOutput, Notice, SideOutputs, Value};
+use crate::model::cdp::pipeline::{plan_curve_transform_job, plan_extract_formants, plan_extract_pitch_curve, plan_oneform_get, FormantExtractionMode};
+use crate::model::formant::FormantBufferKind;
 use crate::model::cdp::def::{Backend, IoKind, ParamValue, ProcessDef};
 use crate::model::cdp::envelope_bank::{BankError, EnvelopeBank};
 use crate::model::cdp::native;
@@ -77,6 +80,10 @@ pub enum NodeError {
     TooManyChannels(String),
     /// A photo sonifier without its picture.
     MissingPhoto,
+    /// CDP found no pitch in the audio (M1′ L).
+    NoPitch,
+    /// A curve transform on a curve with no CDP pitch file behind it (loaded or typed).
+    CurveNeedsTemplate,
 }
 
 pub type NodeResult = Result<NodeOutput, Arc<NodeError>>;
@@ -110,6 +117,41 @@ impl NodeExecutor for RealExecutor {
                 };
                 plain(Value::Audio(audio))
             }
+            NodeKind::Input(InputSource::CurveFile(path)) => {
+                let c = crate::model::curve::load_curve(path).map_err(|e| NodeError::Input(e.to_string()))?;
+                let len_secs = c.points.last().map_or(0.0, |p| p.0);
+                plain(Value::Curve(CurveValue { points: Arc::new(c.points), template: None, len_secs }))
+            }
+            NodeKind::ExtractPitch => {
+                let audio = audio_input(task, 0)?;
+                self.check_cdp()?;
+                plain(Value::Curve(self.extract_pitch(audio, task.purpose, ctx)?))
+            }
+            NodeKind::ExtractFormants { mode } => {
+                let audio = audio_input(task, 0)?;
+                self.check_cdp()?;
+                let bytes = self.extract_formants(audio, *mode, task.purpose, ctx)?;
+                plain(Value::Formants(FormantValue { kind: FormantBufferKind::Formant, bytes: Arc::new(bytes) }))
+            }
+            NodeKind::FormantSnapshot { secs } => {
+                self.check_cdp()?;
+                // From formant data as it is, or from audio (pitch bands, 8, as tui-wave).
+                let (bytes, len, rate) = match task.inputs.first() {
+                    Some(Value::Formants(f)) => {
+                        let len = crate::model::formant::read_formant_duration_secs(&f.bytes).unwrap_or(f64::MAX);
+                        (f.bytes.as_ref().clone(), len, 44_100)
+                    }
+                    _ => {
+                        let audio = audio_input(task, 0)?;
+                        (self.extract_formants(audio, FormantExtractionMode::PitchWise(8), task.purpose, ctx)?, audio.duration_secs(), audio.sample_rate)
+                    }
+                };
+                let at = secs.clamp(0.0, len);
+                let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned: plan_oneform_get(&bytes, at), inputs: Vec::new(), input_sample_rate: rate, purpose: task.purpose };
+                let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+                let snap = out.formant_buffer_bytes.ok_or_else(|| NodeError::Unsupported("oneform get returned nothing".into()))?;
+                plain(Value::Formants(FormantValue { kind: FormantBufferKind::Snapshot, bytes: Arc::new(snap) }))
+            }
             NodeKind::Input(_) | NodeKind::Output(_) => {
                 return Err(NodeError::Unsupported("buffer inputs and outputs are handled by the scheduler".into()))
             }
@@ -138,6 +180,9 @@ impl NodeExecutor for RealExecutor {
             }
         };
         let empty = match &out.value {
+            Value::Curve(c) => c.points.is_empty(),
+            Value::Formants(f) => f.bytes.is_empty(),
+            Value::Empty => true,
             Value::Audio(a) => !a.has_audio(),
             Value::AudioSet(items) => items.is_empty() || items.iter().all(|a| !a.has_audio()),
             Value::Spectral(s) => s.lanes.is_empty() || s.lanes.iter().all(Vec::is_empty),
@@ -147,6 +192,11 @@ impl NodeExecutor for RealExecutor {
         }
         Ok(out)
     }
+}
+
+/// How many of a process node's inlets are audio or spectral (the rest feed parameters).
+fn process_io_inlets(def: &ProcessDef, p: &ProcessNode) -> usize {
+    crate::engine::graph::process_ports(crate::engine::graph::NodeId(0), p, def).map_or(0, |ports| ports.inlets.len() - param_inlets(def).len())
 }
 
 fn plain(value: Value) -> NodeOutput {
@@ -220,7 +270,6 @@ pub fn resolve_values(values: &[ParamValue], bank: &EnvelopeBank, duration: f64)
         .map(|v| match v {
             ParamValue::EnvelopeRef(r) => bank.resolve(r, duration).map(ParamValue::Breakpoints).map_err(NodeError::Envelope),
             ParamValue::RelativeTimes { value, column } => Ok(project_times(value, *column, duration)),
-            ParamValue::FormantBufferRef => Err(NodeError::Unsupported("formant buffers in graphs".into())),
             other => Ok(other.clone()),
         })
         .collect()
@@ -231,13 +280,80 @@ impl RealExecutor {
         crate::cdp::validate_cdp_dir(&self.config.cdp_dir).map_err(NodeError::CdpSetup)
     }
 
+    /// CDP's pitch track of the first channel, keeping its binary pitch file for transforms.
+    /// Frames with no pitch come back as 0 Hz.
+    fn extract_pitch(&self, audio: &AudioValue, purpose: JobPurpose, ctx: &TaskCtx) -> Result<CurveValue, NodeError> {
+        let first = audio.channels.first().cloned().unwrap_or_default();
+        let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned: plan_extract_pitch_curve(&PvocSettings::default()), inputs: vec![vec![first]], input_sample_rate: audio.sample_rate, purpose };
+        let out = run_cdp(&job, ctx).map_err(|e| match e {
+            CdpError::Cancelled => NodeError::Cancelled,
+            other if format!("{other:?}").contains("No valid pitch") => NodeError::NoPitch,
+            other => NodeError::Cdp(other),
+        })?;
+        let points: Vec<(f64, f64)> = out.curve_points.unwrap_or_default().into_iter().map(|(t, hz)| (t, hz.max(0.0))).collect();
+        if !points.iter().any(|p| p.1 > 0.0) {
+            return Err(NodeError::NoPitch);
+        }
+        Ok(CurveValue { points: Arc::new(points), template: out.curve_binary_template.map(Arc::new), len_secs: audio.duration_secs() })
+    }
+
+    /// `formants get` on the first channel.
+    fn extract_formants(&self, audio: &AudioValue, mode: FormantExtractionMode, purpose: JobPurpose, ctx: &TaskCtx) -> Result<Vec<u8>, NodeError> {
+        let first = audio.channels.first().cloned().unwrap_or_default();
+        let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned: plan_extract_formants(&PvocSettings::default(), mode), inputs: vec![vec![first]], input_sample_rate: audio.sample_rate, purpose };
+        let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+        out.formant_buffer_bytes.ok_or_else(|| NodeError::Unsupported("formants get returned nothing".into()))
+    }
+
+    /// A curve → curve process (CDP's repitch transforms).
+    fn run_curve_transform(&self, task: &NodeTask, def: &ProcessDef, values: &[ParamValue], ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
+        let c = task.inputs.first().and_then(Value::curve).ok_or_else(|| NodeError::Unsupported("inlet 0 has no pitch curve".into()))?;
+        let template = c.template.as_ref().ok_or(NodeError::CurveNeedsTemplate)?;
+        self.check_cdp()?;
+        let planned = plan_curve_transform_job(def, values, template, &c.points).map_err(NodeError::Plan)?;
+        let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned, inputs: Vec::new(), input_sample_rate: 44_100, purpose: task.purpose };
+        let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+        let points = out.curve_points.ok_or_else(|| NodeError::Unsupported("the transform returned no curve".into()))?;
+        Ok(plain(Value::Curve(CurveValue { points: Arc::new(points), template: out.curve_binary_template.map(Arc::new).or_else(|| c.template.clone()), len_secs: c.len_secs })))
+    }
+
     fn run_process(&self, task: &NodeTask, p: &ProcessNode, def: &ProcessDef, ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
         let duration = match task.inputs.first() {
             Some(Value::Audio(a)) => a.duration_secs(),
             Some(Value::Spectral(s)) => s.len_samples as f64 / f64::from(s.sample_rate.max(1)),
             _ => 0.0,
         };
-        let values = resolve_values(&p.values, &task.envelopes, duration)?;
+        let mut values = resolve_values(&p.values, &task.envelopes, duration)?;
+        // Inlets for parameters come after the audio or spectral ones (M1′ L): a curve replaces
+        // a pitch-curve parameter's own, stretched to this input's length; formant data goes
+        // to CDP as the file the parameter names.
+        let extra = param_inlets(def);
+        let io = task.inputs.len().min(process_io_inlets(def, p));
+        let mut binary_inputs: Vec<(String, Vec<u8>)> = Vec::new();
+        for (k, (param, _, _)) in extra.iter().enumerate() {
+            match task.inputs.get(io + k) {
+                Some(Value::Curve(c)) => {
+                    let scale = if c.len_secs > 0.0 && duration > 0.0 { duration / c.len_secs } else { 1.0 };
+                    values[*param] = ParamValue::Breakpoints(c.points.iter().map(|&(t, hz)| (t * scale, hz)).collect());
+                }
+                Some(Value::Formants(f)) => {
+                    if let crate::model::cdp::def::ParamKind::FormantBufferRef { relative_name, .. } = &def.params[*param].kind {
+                        binary_inputs.push((relative_name.clone(), f.bytes.as_ref().clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let trimmed;
+        let task = if io < task.inputs.len() {
+            trimmed = NodeTask { inputs: task.inputs[..io].to_vec(), ..task.clone() };
+            &trimmed
+        } else {
+            task
+        };
+        if def.input == IoKind::Curve {
+            return self.run_curve_transform(task, def, &values, ctx);
+        }
         // The channel-width demand some processes make of their input (tui-wave checked it
         // before enabling Apply; here it is an error rather than a silent fallback).
         if let Some(Value::Audio(a)) = task.inputs.first() {
@@ -251,11 +367,12 @@ impl RealExecutor {
             Backend::Cdp if matches!(def.input, IoKind::Ana | IoKind::DualAna) => {
                 self.check_cdp()?;
                 let inputs: Vec<&SpectralValue> = (0..task.inputs.len()).map(|i| spectral_input(task, i)).collect::<Result<_, _>>()?;
-                let job = spectral::spectral_job(0, self.config.cdp_dir.clone(), def, &values, &inputs, task.purpose).map_err(NodeError::Plan)?;
+                let mut job = spectral::spectral_job(0, self.config.cdp_dir.clone(), def, &values, &inputs, task.purpose).map_err(NodeError::Plan)?;
+                job.planned.binary_input_files.extend(binary_inputs);
                 let out = run_cdp(&job, ctx).map_err(cdp_err)?;
                 Ok(plain(Value::Spectral(spectral::spectral_value(out, inputs[0]))))
             }
-            Backend::Cdp => self.run_cdp_audio(task, def, &values, ctx),
+            Backend::Cdp => self.run_cdp_audio(task, def, &values, binary_inputs, ctx),
             Backend::Praat => self.run_praat_process(task, p, def, &values, ctx),
             Backend::Airwindows => run_airwindows_process(task, def, &values, ctx),
             Backend::Native => run_native(task, def, &values),
@@ -263,7 +380,7 @@ impl RealExecutor {
         }
     }
 
-    fn run_cdp_audio(&self, task: &NodeTask, def: &ProcessDef, values: &[ParamValue], ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
+    fn run_cdp_audio(&self, task: &NodeTask, def: &ProcessDef, values: &[ParamValue], binary_inputs: Vec<(String, Vec<u8>)>, ctx: &TaskCtx) -> Result<NodeOutput, NodeError> {
         self.check_cdp()?;
         let audios: Vec<&AudioValue> = (0..task.inputs.len()).map(|i| audio_input(task, i)).collect::<Result<_, _>>()?;
         let rate = audios.first().map_or(44_100, |a| a.sample_rate);
@@ -280,7 +397,8 @@ impl RealExecutor {
                 len_samples: ch.first().map_or(0, Vec::len),
             })
             .collect();
-        let planned = plan_job(def, values, &specs, &PvocSettings::default()).map_err(NodeError::Plan)?;
+        let mut planned = plan_job(def, values, &specs, &PvocSettings::default()).map_err(NodeError::Plan)?;
+        planned.binary_input_files.extend(binary_inputs);
         let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned, inputs, input_sample_rate: rate, purpose: task.purpose };
         let out = run_cdp(&job, ctx).map_err(cdp_err)?;
         let mut side = SideOutputs { sidecar: out.sidecar_bytes.filter(|b| !b.is_empty()), ..SideOutputs::default() };
@@ -542,6 +660,98 @@ mod tests {
 
     fn process(key: &str, values: Vec<ParamValue>) -> NodeKind {
         NodeKind::Process(ProcessNode { key: key.into(), values, seed: None, inlets: Some(2), files: NodeFiles::default() })
+    }
+
+    /// A 220 Hz tone with eight harmonics: CDP's pitch tracker finds nothing in a pure sine.
+    fn voiced(secs: f32, rate: u32) -> Vec<f32> {
+        (0..(secs * rate as f32) as usize)
+            .map(|n| (1..=8).map(|h| (2.0 * std::f32::consts::PI * 220.0 * h as f32 * n as f32 / rate as f32).sin() / h as f32).sum::<f32>() * 0.3)
+            .collect()
+    }
+
+    fn cdp_available() -> bool {
+        crate::cdp::validate_cdp_dir(&PathBuf::from(crate::REPO_ROOT).join("cdp")).is_ok()
+    }
+
+    /// Extract Pitch keeps CDP's pitch file, so a transform runs on the result (M1′ L).
+    #[test]
+    fn an_extracted_curve_runs_a_transform() {
+        if !cdp_available() {
+            eprintln!("skipping: no real CDP install");
+            return;
+        }
+        let audio = AudioValue::new(vec![voiced(1.0, 44_100)], 44_100);
+        let out = run(task(NodeKind::ExtractPitch, None, vec![Value::Audio(audio)])).unwrap();
+        let Value::Curve(curve) = out.value else { panic!() };
+        assert!(curve.template.is_some() && (curve.len_secs - 1.0).abs() < 1e-6);
+        let mut hz: Vec<f64> = curve.points.iter().map(|p| p.1).filter(|&h| h > 0.0).collect();
+        hz.sort_by(f64::total_cmp);
+        assert!((hz[hz.len() / 2] - 220.0).abs() < 10.0, "{hz:?}");
+        // Pitch Shift up an octave (12 semitones).
+        let d = def("repitch_pchshift");
+        let mut values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        values[0] = ParamValue::Number(12.0);
+        let shifted = run(task(process("repitch_pchshift", values), Some(d), vec![Value::Curve(curve.clone())])).unwrap();
+        let Value::Curve(after) = shifted.value else { panic!() };
+        let mut up: Vec<f64> = after.points.iter().map(|p| p.1).filter(|&h| h > 0.0).collect();
+        up.sort_by(f64::total_cmp);
+        assert!((up[up.len() / 2] - 440.0).abs() < 20.0, "{up:?}");
+        // A hand-made gap (0 Hz) goes back to CDP as its no-pitch value and still runs.
+        let mut gapped = after.points.as_ref().clone();
+        let mid = gapped.len() / 2;
+        gapped[mid].1 = 0.0;
+        let d = def("repitch_smooth_1");
+        let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        let smoothed = run(task(process("repitch_smooth_1", values), Some(d), vec![Value::Curve(CurveValue { points: Arc::new(gapped), ..after.clone() })]));
+        assert!(smoothed.is_ok(), "{smoothed:?}");
+        // A curve with no pitch file can't be transformed.
+        let bare = CurveValue { template: None, ..curve };
+        let d = def("repitch_smooth_1");
+        let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        assert!(matches!(run(task(process("repitch_smooth_1", values), Some(d), vec![Value::Curve(bare)])), Err(NodeError::CurveNeedsTemplate)));
+    }
+
+    /// Extract Formants into Formants Put's formant inlet; a snapshot into Oneform Put's.
+    #[test]
+    fn formant_data_feeds_the_put_processes() {
+        if !cdp_available() {
+            eprintln!("skipping: no real CDP install");
+            return;
+        }
+        let audio = AudioValue::new(vec![voiced(1.0, 44_100)], 44_100);
+        let f = run(task(NodeKind::ExtractFormants { mode: FormantExtractionMode::PitchWise(8) }, None, vec![Value::Audio(audio.clone())])).unwrap();
+        let Value::Formants(formants) = f.value else { panic!() };
+        assert_eq!(formants.kind, FormantBufferKind::Formant);
+        // The put processes work on an analysis.
+        let ana = run(task(NodeKind::Analyse { pvoc: PvocSettings::default() }, None, vec![Value::Audio(audio.clone())])).unwrap().value;
+        let spectral = |v: &Value| matches!(v, Value::Spectral(s) if s.lanes.iter().any(|l| !l.is_empty()));
+        let d = def("formants_put_1");
+        let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        let out = run(task(process("formants_put_1", values), Some(d), vec![ana.clone(), Value::Formants(formants)])).unwrap();
+        assert!(spectral(&out.value));
+        let s = run(task(NodeKind::FormantSnapshot { secs: 0.5 }, None, vec![Value::Audio(audio.clone())])).unwrap();
+        let Value::Formants(snap) = s.value else { panic!() };
+        assert_eq!(snap.kind, FormantBufferKind::Snapshot);
+        let d = def("oneform_put_1");
+        let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        let out = run(task(process("oneform_put_1", values), Some(d), vec![ana, Value::Formants(snap)])).unwrap();
+        assert!(spectral(&out.value));
+    }
+
+    /// A curve on a pitch-curve inlet replaces the parameter's own, stretched to the input.
+    #[test]
+    fn a_curve_inlet_drives_psow() {
+        if !cdp_available() {
+            eprintln!("skipping: no real CDP install");
+            return;
+        }
+        let audio = AudioValue::new(vec![voiced(1.0, 44_100)], 44_100);
+        let out = run(task(NodeKind::ExtractPitch, None, vec![Value::Audio(audio.clone())])).unwrap();
+        let Value::Curve(curve) = out.value else { panic!() };
+        let d = def("psow_stretch");
+        let (_, values) = crate::engine::forms::form_for(&d, None, None);
+        let r = run(task(process("psow_stretch", values), Some(d), vec![Value::Audio(audio), Value::Curve(curve)])).unwrap();
+        assert!(r.value.audio().is_some_and(AudioValue::has_audio));
     }
 
     #[test]

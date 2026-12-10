@@ -129,6 +129,9 @@ pub enum Delivery {
     Pending { node: NodeId, pending: PendingId },
     /// A target without an Output: its result is in the cache under `key`.
     Preview { node: NodeId, key: Option<CacheKey> },
+    /// A pitch curve or formant data added under a file in OPEN (`opened`: the file had to be
+    /// opened first, M1′ L).
+    Data { node: NodeId, item: crate::engine::data::DataId, parent: Option<BufferId>, opened: bool },
 }
 
 #[derive(Debug, Clone)]
@@ -160,7 +163,9 @@ struct InputSnapshot {
     buffer: Option<BufferId>,
     range: (usize, usize),
     generation: u64,
-    value: AudioValue,
+    value: Value,
+    /// A pitch-curve or formant input: its row (for where an Output puts its result).
+    data: Option<crate::engine::data::DataId>,
     key: CacheKey,
     bits_per_sample: u16,
 }
@@ -216,6 +221,8 @@ struct ApplyQueue {
 
 struct Shared {
     buffers: Mutex<BufferStore>,
+    /// Pitch curves and formant data under the open files (M1′ L).
+    data: Mutex<crate::engine::data::DataStore>,
     catalog: Arc<CdpCatalog>,
     catalog_fingerprint: u128,
     executor: Arc<dyn NodeExecutor>,
@@ -264,6 +271,7 @@ impl Engine {
         let disk = config.cache_root.as_ref().and_then(|root| DiskCache::open(root, config.disk_limit).ok());
         let shared = Arc::new(Shared {
             buffers: Mutex::new(BufferStore::new()),
+            data: Mutex::new(crate::engine::data::DataStore::new()),
             catalog_fingerprint: catalog_fingerprint(&catalog),
             catalog,
             executor,
@@ -294,6 +302,12 @@ impl Engine {
     /// so holding this while waiting for the other can deadlock.
     pub fn buffers(&self) -> MutexGuard<'_, BufferStore> {
         self.shared.buffers.lock().unwrap()
+    }
+
+    /// Pitch curves and formant data. The same rule as `buffers`: hold it briefly, call no
+    /// other engine method meanwhile. Never hold both; take `buffers` first if you must.
+    pub fn data(&self) -> MutexGuard<'_, crate::engine::data::DataStore> {
+        self.shared.data.lock().unwrap()
     }
 
     pub fn catalog(&self) -> &CdpCatalog {
@@ -472,7 +486,23 @@ fn snapshot_and_key(
         let NodeKind::Input(src) = &node.kind else { continue };
         let buffer_id = match src {
             InputSource::BufferSelection(b) | InputSource::WholeBuffer(b) | InputSource::BufferRange(b, _, _) => *b,
-            InputSource::File(_) => continue,
+            InputSource::File(_) | InputSource::CurveFile(_) => continue,
+            InputSource::Data { id, .. } => {
+                let snap = {
+                    // Buffers before data, the engine's lock order.
+                    let buffers = sh.buffers.lock().unwrap();
+                    let store = sh.data.lock().unwrap();
+                    store.get(*id).map(|d| data_snapshot(d, &buffers))
+                };
+                match snap {
+                    Some(s) => {
+                        snapshots.insert(node.id, s);
+                    }
+                    None if strict => return Err(RenderError::MissingInput(node.id)),
+                    None => {}
+                }
+                continue;
+            }
             InputSource::Unassigned if strict => return Err(RenderError::MissingInput(node.id)),
             InputSource::Unassigned => continue,
         };
@@ -508,7 +538,7 @@ fn snapshot_and_key(
             head_tail_marks: marks.iter().filter(|&&m| m >= s && m < e).map(|&m| m - s).collect(),
             tail_frames: 0,
         };
-        snapshots.insert(node.id, InputSnapshot { buffer: Some(buffer_id), range, generation, value, key, bits_per_sample: bits });
+        snapshots.insert(node.id, InputSnapshot { buffer: Some(buffer_id), range, generation, value: Value::Audio(value), data: None, key, bits_per_sample: bits });
     }
 
     let cfg = &sh.config;
@@ -526,7 +556,7 @@ fn snapshot_and_key(
         })
         .collect();
     let input_identity = |src: &InputSource| -> Option<CacheKey> {
-        if let InputSource::File(p) = src {
+        if let InputSource::File(p) | InputSource::CurveFile(p) = src {
             return file_identity(p).map(|id| KeyHasher::new().str("file").str(&id).finish());
         }
         snaps.iter().find(|(s, _)| s == src).map(|(_, k)| *k)
@@ -563,7 +593,7 @@ fn render_in(sh: &Shared, job: JobId, req: RenderRequest, apply_buffer: Option<B
         let order: Vec<NodeId> = validation.order.iter().copied().filter(|n| part.contains(n)).collect();
         let mut values = HashMap::new();
         for (id, snap) in &snapshots {
-            values.insert(*id, Arc::new(NodeOutput { value: Value::Audio(snap.value.clone()), side: SideOutputs::default() }));
+            values.insert(*id, Arc::new(NodeOutput { value: snap.value.clone(), side: SideOutputs::default() }));
         }
         sched.renders.insert(
             job,
@@ -746,9 +776,15 @@ fn start_node(sh: &Shared, sched: &mut Sched, job: JobId, id: NodeId) {
     let on_disk = key.is_some_and(|k| sh.disk.lock().unwrap().as_ref().is_some_and(|d| d.contains(k)));
     let node = render.graph.node(id).unwrap();
     let inputs: Vec<Value> = {
-        let mut edges: Vec<_> = render.graph.edges().iter().filter(|e| e.to.node == id).collect();
-        edges.sort_by_key(|e| e.to.port);
-        edges.iter().map(|e| render.values[&e.from.node].value.clone()).collect()
+        // By inlet: an optional inlet with no cable is `Value::Empty`, so later inlets keep
+        // their places.
+        let edges: Vec<_> = render.graph.edges().iter().filter(|e| e.to.node == id).collect();
+        let n = edges.iter().map(|e| usize::from(e.to.port) + 1).max().unwrap_or(0);
+        let mut inputs = vec![Value::Empty; n];
+        for e in edges {
+            inputs[usize::from(e.to.port)] = render.values[&e.from.node].value.clone();
+        }
+        inputs
     };
     let def = match &node.kind {
         NodeKind::Process(p) => crate::engine::graph::node_def(p, sh.catalog.as_ref()),
@@ -906,7 +942,8 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
         NodeKind::Output(d) => d.clone(),
         _ => return,
     };
-    let bits = render.snapshots.values().next().map_or(32, |s| s.bits_per_sample);
+    // The depth of a file input (a curve or formant input has none).
+    let bits = render.snapshots.values().find(|s| s.data.is_none()).map_or(32, |s| s.bits_per_sample);
     let name = render.result_name.clone();
     let delivery = match (dest, value) {
         (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name)] },
@@ -950,11 +987,132 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
                 }
             }
         }
+        (_, v @ (Value::Curve(_) | Value::Formants(_))) => match deliver_data(sh, render, out_node, v, &name) {
+            Some(d) => d,
+            None => return,
+        },
         // Validation refuses every other combination (a set into a selection, spectral data into
         // an Output); nothing to deliver.
         _ => return,
     };
     sched.renders.get_mut(&job).unwrap().delivered.push(delivery);
+}
+
+/// The source an Output's curve or formant data belongs to: the first Input up its main chain.
+/// A file Input that isn't open is opened (decided 2026-12-10).
+fn deliver_data(sh: &Shared, render: &Render, out_node: NodeId, value: Value, name: &str) -> Option<Delivery> {
+    use crate::engine::data::DataContent;
+    let mut node = out_node;
+    let mut source: Option<(Option<BufferId>, f64, bool)> = None;
+    for _ in 0..render.graph.nodes().len() {
+        let Some(first) = render.graph.edges().iter().filter(|e| e.to.node == node).min_by_key(|e| e.to.port) else { break };
+        node = first.from.node;
+        if let Some(s) = render.snapshots.get(&node) {
+            source = Some(match s.data {
+                Some(d) => {
+                    let store = sh.data.lock().unwrap();
+                    store.get(d).map_or((None, 0.0, false), |d| (d.parent, d.start_secs, false))
+                }
+                None => {
+                    let rate = match &s.value {
+                        Value::Audio(a) => a.sample_rate.max(1),
+                        _ => 1,
+                    };
+                    (s.buffer, s.range.0 as f64 / f64::from(rate), false)
+                }
+            });
+            break;
+        }
+        if let Some(NodeKind::Input(InputSource::File(path))) = render.graph.node(node).map(|n| &n.kind) {
+            let opened = {
+                let mut buffers = sh.buffers.lock().unwrap();
+                let existing = buffers.iter().find(|b| b.doc().path.as_deref() == Some(path.as_path())).map(|b| b.id());
+                match existing {
+                    Some(id) => Some((id, false)),
+                    None => crate::model::io::load_audio(path).ok().map(|doc| (buffers.insert(doc), true)),
+                }
+            };
+            if let Some((id, true)) = opened {
+                let _ = sh.events.send(EngineEvent::BufferOpened { buffer: id });
+            }
+            source = Some(opened.map_or((None, 0.0, false), |(id, o)| (Some(id), 0.0, o)));
+            break;
+        }
+    }
+    let (parent, start, opened) = source.unwrap_or((None, 0.0, false));
+    // Named after the source (decided 2026-12-10): "voice pitch", "voice formants",
+    // "voice @ 0:03.2".
+    let stem = parent
+        .and_then(|p| sh.buffers.lock().unwrap().get(p).map(|b| b.stem()))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| name.to_string());
+    let snapshot_at = {
+        let mut n = out_node;
+        let mut at = None;
+        for _ in 0..render.graph.nodes().len() {
+            let Some(first) = render.graph.edges().iter().filter(|e| e.to.node == n).min_by_key(|e| e.to.port) else { break };
+            n = first.from.node;
+            if let Some(NodeKind::FormantSnapshot { secs }) = render.graph.node(n).map(|x| &x.kind) {
+                at = Some(*secs);
+                break;
+            }
+        }
+        at
+    };
+    let name = match &value {
+        Value::Curve(_) => crate::engine::data::extracted_name(&stem, "pitch"),
+        Value::Formants(f) if f.kind == crate::model::formant::FormantBufferKind::Snapshot => crate::engine::data::snapshot_name(&stem, start + snapshot_at.unwrap_or(0.0)),
+        _ => crate::engine::data::extracted_name(&stem, "formants"),
+    };
+    let name = name.as_str();
+    let content = match value {
+        Value::Curve(c) => {
+            let mut curve = crate::model::curve::PitchCurve::new(name, c.points.as_ref().clone());
+            curve.binary_template = c.template.map(|t| t.as_ref().clone());
+            // Not edited yet: closing it asks only after an edit.
+            curve.dirty = false;
+            DataContent::Curve { curve, history: crate::model::curve_history::CurveHistory::new() }
+        }
+        Value::Formants(f) => DataContent::Formants { kind: f.kind, bytes: f.bytes.as_ref().clone() },
+        _ => return None,
+    };
+    let item = sh.data.lock().unwrap().insert(parent, start, name, content);
+    Some(Delivery::Data { node: out_node, item, parent, opened })
+}
+
+/// A curve or formant row as a node input.
+fn data_snapshot(d: &crate::engine::data::DataItem, buffers: &BufferStore) -> InputSnapshot {
+    use crate::engine::data::DataContent;
+    let mut h = KeyHasher::new();
+    h.str("data");
+    let value = match &d.content {
+        DataContent::Curve { curve, .. } => {
+            h.str("curve").u64(curve.points.len() as u64);
+            for &(t, hz) in &curve.points {
+                h.f64(t).f64(hz);
+            }
+            if let Some(t) = &curve.binary_template {
+                h.bytes(t);
+            }
+            // Its length: the parent's, from its start, else up to the last point.
+            let len = d
+                .parent
+                .and_then(|p| buffers.get(p).map(|b| b.doc().len_samples() as f64 / f64::from(b.doc().sample_rate.max(1)) - d.start_secs))
+                .filter(|l| *l > 0.0)
+                .unwrap_or_else(|| curve.points.last().map_or(0.0, |p| p.0));
+            h.f64(len);
+            Value::Curve(crate::engine::value::CurveValue {
+                points: Arc::new(curve.points.clone()),
+                template: curve.binary_template.clone().map(Arc::new),
+                len_secs: len,
+            })
+        }
+        DataContent::Formants { kind, bytes } => {
+            h.str(&format!("{kind:?}")).bytes(bytes);
+            Value::Formants(crate::engine::value::FormantValue { kind: *kind, bytes: Arc::new(bytes.clone()) })
+        }
+    };
+    InputSnapshot { buffer: None, range: (0, 0), generation: d.generation, value, data: Some(d.id), key: h.finish(), bits_per_sample: 32 }
 }
 
 fn write_file(path: &Path, a: &AudioValue) -> Result<(), String> {

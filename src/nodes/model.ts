@@ -4,7 +4,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ParamDef, ParamValue, ProcessDef } from "../api";
 
-export type Source = { type: "selection"; buffer: number } | { type: "whole"; buffer: number } | { type: "unassigned" };
+export type Source =
+  | { type: "selection"; buffer: number }
+  | { type: "whole"; buffer: number }
+  | { type: "unassigned" }
+  /** A pitch curve or formant data in OPEN (M1′ L). */
+  | { type: "data"; id: number; data: "curve" | "formants" | "snapshot" }
+  /** A pitch curve saved as text breakpoints. */
+  | { type: "curve_file"; path: string };
+/** The file an Input reads, if it reads one. */
+export const srcBuffer = (s: Source): number | null => (s.type === "selection" || s.type === "whole" ? s.buffer : null);
+
 export type Dest = { type: "new_buffer" } | { type: "replace_selection"; buffer: number } | { type: "file"; path: string };
 
 export type Kind =
@@ -30,7 +40,11 @@ export type Kind =
   | { type: "envelope"; points: [number, number][] }
   /** The Picture node: shows the picture a Praat node drew (decided 2026-12-09). The window's
    * own, like an Envelope module: the engine never sees it. */
-  | { type: "picture"; w: number; h: number };
+  | { type: "picture"; w: number; h: number }
+  /** Pitch and formants (M1′ L, decided 2026-12-10). */
+  | { type: "extract_pitch" }
+  | { type: "extract_formants"; bands: "pitch" | "frequency"; count: number }
+  | { type: "formant_snapshot"; secs: number };
 
 export interface PNode {
   id: number;
@@ -72,7 +86,7 @@ export interface EnvRef {
 export const envName = (envelopeNode: number) => `env${envelopeNode}`;
 export const ownName = (node: number, param: number) => `own${node}_${param}`;
 
-export type PortType = "audio" | "spectral" | "audioSet" | "envelope";
+export type PortType = "audio" | "spectral" | "audioSet" | "envelope" | "curve" | "formants" | "snapshot";
 
 export interface NodeCheck {
   id: number;
@@ -114,8 +128,9 @@ export const resultPeaks = (key: string, columns: number) => invoke<number[]>("r
 
 // ---- messages (decided 2026-12-08)
 
-const CARRIES: Record<PortType, string> = { audio: "audio", spectral: "spectral data", audioSet: "a set of results", envelope: "an envelope" };
-const TAKES: Record<PortType, string> = { audio: "audio", spectral: "spectral data", audioSet: "a set of results", envelope: "an envelope" };
+// Pitch and formant wording decided 2026-12-10.
+const CARRIES: Record<PortType, string> = { audio: "audio", spectral: "spectral data", audioSet: "a set of results", envelope: "an envelope", curve: "a pitch curve", formants: "formant data", snapshot: "a formant snapshot" };
+const TAKES: Record<PortType, string> = { audio: "audio", spectral: "spectral data", audioSet: "a set of results", envelope: "an envelope", curve: "a pitch curve", formants: "formant data", snapshot: "a formant snapshot" };
 
 export function message(p: Problem): string {
   switch (p.code) {
@@ -187,7 +202,7 @@ export function replaceTarget(p: Patch, outputId: number): number | null {
     if (seen.has(id)) return null;
     seen.add(id);
     const n = p.nodes.find((x) => x.id === id);
-    if (n?.kind.type === "input") return n.kind.source.type === "unassigned" ? null : n.kind.source.buffer;
+    if (n?.kind.type === "input") return srcBuffer(n.kind.source);
     for (const e of p.edges.filter((e) => e.to === id && e.param === undefined)) {
       const b = walk(e.from);
       if (b !== null) return b;
@@ -204,7 +219,7 @@ export function toWire(p: Patch): Patch {
     if (seen.has(id)) return null;
     seen.add(id);
     const n = p.nodes.find((x) => x.id === id);
-    if (n?.kind.type === "input") return n.kind.source.type === "unassigned" ? null : n.kind.source.buffer;
+    if (n?.kind.type === "input") return srcBuffer(n.kind.source);
     for (const e of p.edges.filter((e) => e.to === id && e.param === undefined)) {
       const b = inputOf(e.from, seen);
       if (b !== null) return b;

@@ -50,7 +50,8 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
   };
   function run(r: Row) {
     if (r.sub) {
-      setSub(current().indexOf(r));
+      // By label: generated rows are new objects each time the list is built.
+      setSub(current().findIndex((x) => x.sub && x.label === r.label));
       setSubFocus(0);
       return;
     }

@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::buffers::BufferId;
-use crate::engine::graph::{Graph, GraphError, InputSource, NodeFiles, NodeId, NodeKind, OutputDest, PortRef, ProcessLookup, ProcessNode};
+use crate::engine::data::DataId;
+use crate::engine::graph::{Graph, GraphError, InputSource, NodeFiles, NodeId, NodeKind, OutputDest, PortRef, PortType, ProcessLookup, ProcessNode};
+use crate::model::cdp::pipeline::FormantExtractionMode;
 use crate::model::cdp::def::ParamValue;
 use crate::model::cdp::envelope_bank::EnvelopeBank;
 use crate::model::cdp::pipeline::PvocSettings;
@@ -50,6 +52,11 @@ pub enum PatchKind {
     },
     Analyse { points: u32, overlap: u32 },
     Resynthesise,
+    /// M1′ L.
+    ExtractPitch,
+    /// `bands`: "pitch" (bands per octave) or "frequency" (channels per band).
+    ExtractFormants { bands: String, count: u32 },
+    FormantSnapshot { secs: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -60,6 +67,26 @@ pub enum PatchSource {
     Range { buffer: u64, start: usize, end: usize },
     File { path: PathBuf },
     Unassigned,
+    /// A curve or formant row in OPEN; `data`: "curve", "formants" or "snapshot".
+    Data { id: u64, data: String },
+    CurveFile { path: PathBuf },
+}
+
+/// The patch's name for a data row's type.
+fn data_type(name: &str) -> PortType {
+    match name {
+        "formants" => PortType::Formants,
+        "snapshot" => PortType::Snapshot,
+        _ => PortType::Curve,
+    }
+}
+
+fn data_name(ty: PortType) -> &'static str {
+    match ty {
+        PortType::Formants => "formants",
+        PortType::Snapshot => "snapshot",
+        _ => "curve",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,6 +121,8 @@ impl PatchSource {
             PatchSource::Range { buffer, start, end } => InputSource::BufferRange(BufferId(*buffer), *start, *end),
             PatchSource::File { path } => InputSource::File(path.clone()),
             PatchSource::Unassigned => InputSource::Unassigned,
+            PatchSource::Data { id, data } => InputSource::Data { id: DataId(*id), ty: data_type(data) },
+            PatchSource::CurveFile { path } => InputSource::CurveFile(path.clone()),
         }
     }
 
@@ -104,6 +133,8 @@ impl PatchSource {
             InputSource::BufferRange(b, start, end) => PatchSource::Range { buffer: b.0, start: *start, end: *end },
             InputSource::File(p) => PatchSource::File { path: p.clone() },
             InputSource::Unassigned => PatchSource::Unassigned,
+            InputSource::Data { id, ty } => PatchSource::Data { id: id.0, data: data_name(*ty).into() },
+            InputSource::CurveFile(p) => PatchSource::CurveFile { path: p.clone() },
         }
     }
 }
@@ -140,6 +171,11 @@ impl PatchKind {
             }),
             PatchKind::Analyse { points, overlap } => NodeKind::Analyse { pvoc: PvocSettings { points: *points, overlap: *overlap } },
             PatchKind::Resynthesise => NodeKind::Resynthesise,
+            PatchKind::ExtractPitch => NodeKind::ExtractPitch,
+            PatchKind::ExtractFormants { bands, count } => NodeKind::ExtractFormants {
+                mode: if bands == "frequency" { FormantExtractionMode::FreqWise(*count) } else { FormantExtractionMode::PitchWise(*count) },
+            },
+            PatchKind::FormantSnapshot { secs } => NodeKind::FormantSnapshot { secs: *secs },
         }
     }
 
@@ -156,6 +192,12 @@ impl PatchKind {
             },
             NodeKind::Analyse { pvoc } => PatchKind::Analyse { points: pvoc.points, overlap: pvoc.overlap },
             NodeKind::Resynthesise => PatchKind::Resynthesise,
+            NodeKind::ExtractPitch => PatchKind::ExtractPitch,
+            NodeKind::ExtractFormants { mode } => match mode {
+                FormantExtractionMode::PitchWise(n) => PatchKind::ExtractFormants { bands: "pitch".into(), count: *n },
+                FormantExtractionMode::FreqWise(n) => PatchKind::ExtractFormants { bands: "frequency".into(), count: *n },
+            },
+            NodeKind::FormantSnapshot { secs } => PatchKind::FormantSnapshot { secs: *secs },
         }
     }
 }

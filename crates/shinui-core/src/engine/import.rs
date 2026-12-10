@@ -257,6 +257,7 @@ mod tests {
                 PatchKind::Analyse { .. } => "ana",
                 PatchKind::Resynthesise => "syn",
                 PatchKind::Process { .. } => "p",
+                PatchKind::ExtractPitch | PatchKind::ExtractFormants { .. } | PatchKind::FormantSnapshot { .. } => "data",
             })
             .collect()
     }

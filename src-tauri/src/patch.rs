@@ -56,6 +56,9 @@ fn port(t: PortType) -> &'static str {
         PortType::Audio => "audio",
         PortType::Spectral => "spectral",
         PortType::AudioSet => "audioSet",
+        PortType::Curve => "curve",
+        PortType::Formants => "formants",
+        PortType::Snapshot => "snapshot",
     }
 }
 
@@ -257,6 +260,33 @@ pub fn result_peaks(key: String, columns: usize, state: tauri::State<'_, AppStat
             a.channels.iter().flat_map(|ch| ch.get(s..e.min(ch.len())).unwrap_or(&[]).iter()).fold(0.0f32, |m, x| m.max(x.abs()))
         })
         .collect()
+}
+
+/// A cached pitch curve or formant result, for the small graph on its node (M1′ L).
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ResultData {
+    Curve { points: Vec<(f64, f64)> },
+    /// Windows × bins in dB (0 = loudest); one window for a snapshot.
+    Formants { windows: usize, bins: usize, db: Vec<f32> },
+    None,
+}
+
+#[tauri::command]
+pub fn result_data(key: String, state: tauri::State<'_, AppState>) -> ResultData {
+    use shinui_core::engine::value::Value;
+    let Some(out) = parse_key(&key).and_then(|k| state.engine.result(k)) else { return ResultData::None };
+    match &out.value {
+        Value::Curve(c) => ResultData::Curve { points: c.points.as_ref().clone() },
+        Value::Formants(f) => match shinui_core::model::formant::read_formant_envelope(&f.bytes) {
+            Some(env) => {
+                let peak = env.values.iter().copied().fold(0.0f32, f32::max).max(1e-12);
+                ResultData::Formants { windows: env.windows, bins: env.specenvcnt, db: env.values.iter().map(|&v| 20.0 * (v.max(1e-12) / peak).log10()).collect() }
+            }
+            None => ResultData::None,
+        },
+        _ => ResultData::None,
+    }
 }
 
 /// Patch files (slice 2): the window builds and reads the JSON; these only touch the disk, and

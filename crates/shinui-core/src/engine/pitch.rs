@@ -40,6 +40,24 @@ pub fn detect_pitch(cdp_dir: &Path, channels: &[Vec<f32>], sample_rate: u32, min
     Ok(cleaned)
 }
 
+/// Runs a curve → curve transform (CDP's repitch family) on `points`, baked into `template`
+/// (the curve's CDP pitch file). Returns the new points and pitch file (M1′ L).
+pub fn transform_curve(
+    cdp_dir: &Path,
+    def: &crate::model::cdp::ProcessDef,
+    values: &[crate::model::cdp::ParamValue],
+    template: &[u8],
+    points: &[(f64, f64)],
+) -> Result<(Vec<(f64, f64)>, Vec<u8>), String> {
+    crate::cdp::validate_cdp_dir(cdp_dir).map_err(|e| e.to_string())?;
+    let planned = crate::model::cdp::pipeline::plan_curve_transform_job(def, values, template, points).map_err(|e| format!("{e:?}"))?;
+    let job = Job { id: 0, cdp_dir: cdp_dir.to_path_buf(), planned, inputs: Vec::new(), input_sample_rate: 44_100, purpose: JobPurpose::Preview };
+    let (tx, _rx) = crossbeam_channel::unbounded();
+    let out = run_job(&job, &tx, &AtomicBool::new(false)).map_err(|e| crate::engine::messages::describe(&crate::engine::exec::NodeError::Cdp(e)).0)?;
+    let points = out.curve_points.ok_or("the transform returned no curve")?;
+    Ok((points, out.curve_binary_template.unwrap_or_else(|| template.to_vec())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

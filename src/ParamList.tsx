@@ -43,6 +43,10 @@ export interface ParamListCtx {
   fieldNumber: (role: string, fallback: number) => number;
   /** The editors over the waveform; without them time-based kinds can't be edited. */
   editors?: ParamEditors;
+  /** Pitch-curve parameters: "Detected" or a curve from OPEN (M1′ L). */
+  pitchSource?: { options: () => { id: number; name: string }[]; value: (i: number) => number | "detected"; set: (i: number, v: number | "detected") => void };
+  /** Formants / Oneform Put: formant data from OPEN of the kind the parameter takes. */
+  formantSource?: { options: (kind: string) => { id: number; name: string }[]; value: () => number | null; set: (id: number) => void };
   /** In a node (M3): envelope inlets on automatable rows, ∿ automation inside the node, and
    * settings driven by a curve shown as that curve with the range it sweeps. */
   envelopes?: EnvelopeHooks;
@@ -318,13 +322,19 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       );
     }
     if (k.kind === "formant_buffer_ref") {
-      // Deferred to the node window's data types (decided 2026-12-07).
+      // Formant data from OPEN (decided 2026-12-10).
+      const kind = (k.buffer_kind as string) ?? "formant";
+      const opts = () => ctx.formantSource?.options(kind) ?? [];
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
             <span>{p.name}</span>
           </div>
-          <div class="prm-note-line">Needs formant data, which comes with the node window.</div>
+          <Show when={opts().length > 0} fallback={<div class="prm-note-line">Extract formants first: Process ▸ Pitch and Formants.</div>}>
+            <select class="prm-text prm-source" aria-label={p.name} value={String(ctx.formantSource?.value() ?? "")} onChange={(e) => ctx.formantSource?.set(Number(e.currentTarget.value))}>
+              <For each={opts()}>{(o) => <option value={String(o.id)}>{o.name}</option>}</For>
+            </select>
+          </Show>
         </div>
       );
     }
@@ -459,8 +469,24 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
           </div>
         );
       }
+      const pitchPick = () =>
+        k.curve_axis === "pitch_track" && ctx.pitchSource ? (
+          <select
+            class="prm-text prm-source"
+            aria-label={`${p.name}: source`}
+            value={String(ctx.pitchSource.value(i))}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              ctx.pitchSource!.set(i, v === "detected" ? "detected" : Number(v));
+            }}
+          >
+            <option value="detected">Detected</option>
+            <For each={ctx.pitchSource.options()}>{(o) => <option value={String(o.id)}>{o.name}</option>}</For>
+          </select>
+        ) : null;
       return (
         <div class="prm">
+          {pitchPick()}
           <Show
             when={points()}
             fallback={

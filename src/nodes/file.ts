@@ -9,7 +9,7 @@ export const PATCH_EXT = ".shinui-patch";
 const FORMAT = "shinui-patch";
 const VERSION = 1;
 
-type FileSource = { type: "selection" | "whole"; path: string } | { type: "unassigned" };
+type FileSource = { type: "selection" | "whole"; path: string } | { type: "unassigned" } | { type: "curve_file"; path: string };
 type FileKind = Exclude<Kind, { type: "input" }> | { type: "input"; source: FileSource; follow?: boolean };
 
 interface PatchFile {
@@ -39,6 +39,12 @@ export function toFile(patch: Patch, view: { x: number; y: number; zoom: number 
     // "Active file": no file of its own; only Selection / Whole file is kept.
     if (n.kind.follow) return { ...n, kind: { type: "input" as const, follow: true, source: { type: src.type === "whole" ? ("whole" as const) : ("selection" as const), path: "" } } };
     if (src.type === "unassigned") return { ...n, kind: { type: "input" as const, source: { type: "unassigned" as const } } };
+    if (src.type === "curve_file") return { ...n, kind: { type: "input" as const, source: { type: "curve_file" as const, path: src.path } } };
+    // A curve or formant row of OPEN lives only while open (M1′ L): saved as an Input to pick.
+    if (src.type === "data") {
+      unsaved.push(inputNo);
+      return { ...n, kind: { type: "input" as const, source: { type: "unassigned" as const } } };
+    }
     const path = buffers.find((b) => b.buffer === src.buffer)?.path ?? null;
     if (!path) {
       unsaved.push(inputNo);
@@ -64,7 +70,7 @@ export function parseFile(text: string): ParseResult {
   }
   if (!f || f.format !== FORMAT || !Array.isArray(f.nodes) || !Array.isArray(f.edges)) return { ok: false, reason: "notPatch" };
   if (typeof f.version !== "number" || f.version > VERSION) return { ok: false, reason: "newer" };
-  const paths = [...new Set(f.nodes.flatMap((n) => (n.kind.type === "input" && !n.kind.follow && n.kind.source.type !== "unassigned" ? [n.kind.source.path] : [])))];
+  const paths = [...new Set(f.nodes.flatMap((n) => (n.kind.type === "input" && !n.kind.follow && (n.kind.source.type === "selection" || n.kind.source.type === "whole") ? [n.kind.source.path] : [])))];
   return { ok: true, nodes: f.nodes, edges: f.edges, envelopes: f.envelopes ?? { envelopes: [] }, view: f.view, paths };
 }
 
@@ -78,6 +84,7 @@ export function resolveInputs(nodes: PatchFile["nodes"], edges: PEdge[], envelop
       return { ...n, kind: { type: "input", follow: true, source: active === null ? { type: "unassigned" } : { type: t, buffer: active } } };
     }
     if (src.type === "unassigned") return { ...n, kind: { type: "input", source: { type: "unassigned" } } };
+    if (src.type === "curve_file") return { ...n, kind: { type: "input", source: { type: "curve_file", path: src.path } } };
     const b = buffers.find((x) => x.path === src.path);
     return { ...n, kind: { type: "input", source: b ? { type: src.type, buffer: b.buffer } : { type: "unassigned" } } };
   });

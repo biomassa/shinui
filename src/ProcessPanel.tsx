@@ -55,6 +55,8 @@ export default function ProcessPanel(props: {
   /** Length of what will be processed (the selection, or the whole file), in seconds. */
   duration: number;
   onClose: () => void;
+  /** Pitch curves and formant data in OPEN (M1′ L). */
+  data: api.DataInfo[];
   /** A built-in's Apply (an edit of the file, or a new file): the editor takes it from here. */
   onBuiltinApplied: (r: api.BuiltinApplied) => void;
 }) {
@@ -291,6 +293,43 @@ export default function ProcessPanel(props: {
   }).then((u) => (unlistenPresets = u));
   onCleanup(() => unlistenPresets?.());
 
+  // ---- pitch curves and formant data from OPEN (M1′ L, decided 2026-12-10)
+  const ownRows = () => props.data.filter((r) => r.parent === null || r.parent === props.buffer?.buffer);
+  const formantKind = () => {
+    const p = def()?.params.find((q) => (q as unknown as { kind: string }).kind === "formant_buffer_ref") as unknown as { buffer_kind?: string } | undefined;
+    return p ? (p.buffer_kind ?? "formant") : null;
+  };
+  const formantRows = (kind: string) => ownRows().filter((r) => r.kind === (kind === "snapshot" ? "snapshot" : "formants")).reverse();
+  const [formantPick, setFormantPick] = createSignal<number | null>(null);
+  /** The pick, kept while it is still listed; else the newest of the active file. */
+  const formantData = () => {
+    const k = formantKind();
+    if (!k) return null;
+    const rows = formantRows(k);
+    return rows.find((r) => r.id === formantPick())?.id ?? rows[0]?.id ?? null;
+  };
+  const needsFormants = () => formantKind() !== null && formantData() === null;
+  const [pitchPicks, setPitchPicks] = createSignal<Record<number, number>>({});
+  async function pickPitch(i: number, v: number | "detected") {
+    if (v === "detected") {
+      setPitchPicks(({ [i]: _, ...rest }) => rest);
+      void seedPitchTracks(props.processKey, props.buffer?.buffer ?? null, def()!, [i]);
+      return;
+    }
+    const row = props.data.find((r) => r.id === v);
+    if (!row) return;
+    setPitchPicks((m) => ({ ...m, [i]: v }));
+    const k = def()!.params[i] as unknown as { min: number; max: number };
+    const pts = await api.curvePoints(v);
+    // Stretched to the selection (decided 2026-12-10); no-pitch frames stay 0.
+    const len = row.lenSecs > 0 ? row.lenSecs : 1;
+    const scale = Math.max(0.001, props.duration) / len;
+    const stretchedPts: [number, number][] = pts.map(([t, hz]) => [t * scale, hz > 0 ? Math.min(k.max, Math.max(k.min, hz)) : 0]);
+    setValues(i, reconcile({ Breakpoints: stretchedPts }));
+    detected.delete(i);
+    setPitchError(({ [i]: _, ...rest }) => rest);
+  }
+
   // ---- running
 
   function args(preview: boolean): api.ApplyArgs {
@@ -309,6 +348,7 @@ export default function ProcessPanel(props: {
       snapToZero: false,
       preview,
       jobLabel: d.title,
+      formantData: formantData(),
       // tui-wave's undo labels: "CDP: <title>", "Praat: <title>", "Airwindows: <title>".
       undoLabel: `${backend}: ${d.title}`,
     };
@@ -483,12 +523,11 @@ export default function ProcessPanel(props: {
   );
 
   /** A process this panel can't run yet (formant data comes with the node window). */
-  const unavailable = () => !!def()?.params.some((p) => p.kind === "formant_buffer_ref");
   const builtin = () => summary()?.backend === "builtin";
   const wholeFile = () => WHOLE_FILE.has(props.processKey);
   async function run(preview: boolean) {
     const d = def();
-    if (!d || unavailable()) return;
+    if (!d) return;
     // Built-ins: Apply is an undoable edit in the core (or a new file); whole-file ones have no
     // preview (decided 2026-12-09).
     if (builtin()) {
@@ -506,6 +545,7 @@ export default function ProcessPanel(props: {
       }
     }
     if (readsAudio() && !props.buffer) return;
+    if (needsFormants()) return;
     if (preview && detecting() > 0) return; // waits for the pitch track
     try {
       if (preview && previewJob !== null) void api.cancelJob(previewJob);
@@ -530,7 +570,7 @@ export default function ProcessPanel(props: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   createEffect(
     on(
-      [() => JSON.stringify(values), detecting, pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def],
+      [() => JSON.stringify(values), detecting, pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def, formantData],
       () => {
         if (!def()) return;
         clearTimeout(timer);
@@ -669,6 +709,16 @@ export default function ProcessPanel(props: {
                   inputCount,
                   hidden: (p, i) => i === presetParam() || isPlayToggle(p),
                   pitchError,
+                  pitchSource: {
+                    options: () => ownRows().filter((r) => r.kind === "curve").map((r) => ({ id: r.id, name: r.name })),
+                    value: (i) => pitchPicks()[i] ?? "detected",
+                    set: (i, v) => void pickPitch(i, v),
+                  },
+                  formantSource: {
+                    options: (kind) => formantRows(kind).map((r) => ({ id: r.id, name: r.name })),
+                    value: formantData,
+                    set: setFormantPick,
+                  },
                   curveOf,
                   laneRange,
                   currentArcs,
@@ -799,7 +849,7 @@ export default function ProcessPanel(props: {
                 </button>
               </div>
               </Show>
-              <button class="btn primary" disabled={unavailable() || (readsAudio() && !props.buffer)} onClick={() => void run(false)}>
+              <button class="btn primary" disabled={(readsAudio() && !props.buffer) || needsFormants()} onClick={() => void run(false)}>
                 Apply
               </button>
             </div>

@@ -97,6 +97,7 @@ fn apply(buffer: Option<BufferId>, key: &str, values: Vec<ParamValue>, preview: 
         envelopes: EnvelopeBank::default(),
         dest: ApplyDest::Selection,
         extra_inputs: vec![],
+        param_inputs: vec![],
         photo: None,
         pvoc: PvocSettings::default(),
         snap_to_zero: false,

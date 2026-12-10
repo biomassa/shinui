@@ -198,7 +198,9 @@ pub fn compute_keys(
             }
         }
         // A node with an empty inlet can't run, so it has no result to key.
-        let needed = node.ports(lookup).map_or(0, |p| p.inlets.len());
+        let ports = node.ports(lookup).ok();
+        let needed = ports.as_ref().map_or(0, |p| p.optional.iter().filter(|o| !**o).count());
+        let has_optional = ports.as_ref().is_some_and(|p| p.optional.iter().any(|o| *o));
         if !complete || inlets.len() < needed {
             continue;
         }
@@ -229,6 +231,18 @@ pub fn compute_keys(
                 h.str("resynthesise");
                 h.str(&(ctx.program_identity)(Backend::Cdp));
             }
+            NodeKind::ExtractPitch => {
+                h.str("extract_pitch");
+                h.str(&(ctx.program_identity)(Backend::Cdp));
+            }
+            NodeKind::ExtractFormants { mode } => {
+                h.str("extract_formants").str(&format!("{mode:?}"));
+                h.str(&(ctx.program_identity)(Backend::Cdp));
+            }
+            NodeKind::FormantSnapshot { secs } => {
+                h.str("formant_snapshot").f64(*secs);
+                h.str(&(ctx.program_identity)(Backend::Cdp));
+            }
             NodeKind::Process(p) => {
                 let Some(def) = lookup.process(&p.key) else { continue };
                 h.str("process").str(&p.key);
@@ -253,7 +267,11 @@ pub fn compute_keys(
             }
         }
         h.u64(inlets.len() as u64);
-        for (_, k) in &inlets {
+        for (port, k) in &inlets {
+            // With an optional inlet, which inlet a key came in on matters.
+            if has_optional {
+                h.u64(u64::from(*port));
+            }
             h.key(*k);
         }
         keys.insert(id, h.finish());

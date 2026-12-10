@@ -43,7 +43,8 @@ export type Delivery =
   | { kind: "files"; paths: string[] }
   | { kind: "fileFailed"; path: string; message: string }
   | { kind: "pending"; pending: number }
-  | { kind: "preview"; key: string | null };
+  | { kind: "preview"; key: string | null }
+  | { kind: "data"; item: number; parent: BufferId | null; opened: boolean };
 
 export type EngineEvent =
   | { kind: "bufferOpened"; buffer: BufferId }
@@ -84,6 +85,8 @@ export interface ApplyArgs {
   preview: boolean;
   jobLabel: string;
   undoLabel: string;
+  /** Formant data for Formants / Oneform Put (a row in OPEN). */
+  formantData?: number | null;
 }
 
 export const listProcesses = () => invoke<ProcessSummary[]>("list_processes");
@@ -264,3 +267,36 @@ export const readPatchPreset = (name: string) => invoke<string>("read_patch_pres
 export const writePatchPreset = (name: string, contents: string) => invoke<void>("write_patch_preset", { name, contents });
 export const renamePatchPreset = (from: string, to: string) => invoke<void>("rename_patch_preset", { from, to });
 export const deletePatchPreset = (name: string) => invoke<void>("delete_patch_preset", { name });
+
+// ---- pitch curves and formant data (M1′ L) ----
+export type DataId = number;
+export interface DataInfo {
+  id: DataId;
+  parent: BufferId | null;
+  name: string;
+  kind: "curve" | "formants" | "snapshot";
+  startSecs: number;
+  lenSecs: number;
+  dirty: boolean;
+  path: string | null;
+  canTransform: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  generation: number;
+}
+export interface FormantViewData { windows: number; bins: number; db: number[]; lenSecs: number }
+export const dataList = () => invoke<DataInfo[]>("data_list");
+export const dataExtract = (buffer: BufferId, what: "pitch" | "formants", bands: "pitch" | "frequency" | null, count: number | null, label: string) =>
+  invoke<number>("data_extract", { buffer, what, bands, count, label });
+export const dataFreezeSnapshot = (buffer: BufferId, secs: number, label: string) => invoke<number>("data_freeze_snapshot", { buffer, secs, label });
+export const curvePoints = (id: DataId) => invoke<[number, number][]>("curve_points", { id });
+export const curveEdit = (id: DataId, points: [number, number][], label: string) => invoke<DataInfo>("curve_edit", { id, points, label });
+export const curveUndo = (id: DataId, redo: boolean) => invoke<DataInfo>("curve_undo", { id, redo });
+export const curveTransforms = () => invoke<{ key: string; title: string }[]>("curve_transforms");
+export const curveTransform = (id: DataId, key: string, values: ParamValue[], apply: boolean) =>
+  invoke<[number, number][]>("curve_transform", { id, key, values, apply });
+export const curveSave = (id: DataId, path: string) => invoke<DataInfo>("curve_save", { id, path });
+export const curveLoad = (path: string, parent: BufferId | null) => invoke<DataInfo>("curve_load", { path, parent });
+export const dataRename = (id: DataId, name: string) => invoke<DataInfo>("data_rename", { id, name });
+export const dataClose = (id: DataId) => invoke<void>("data_close", { id });
+export const formantView = (id: DataId) => invoke<FormantViewData>("formant_view", { id });

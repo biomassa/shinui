@@ -71,6 +71,9 @@ fn lines(e: &NodeError) -> Vec<String> {
         NodeError::Panicked(message) => internal(message),
         NodeError::Channels(reason) | NodeError::TooManyChannels(reason) => vec![reason.clone()],
         NodeError::MissingPhoto => vec!["No image picked.".into()],
+        // Wording decided 2026-12-07 and 2026-12-10.
+        NodeError::NoPitch => vec!["No pitch was found in the selection.".into()],
+        NodeError::CurveNeedsTemplate => vec!["Transforms need a curve extracted from audio.".into()],
     }
 }
 

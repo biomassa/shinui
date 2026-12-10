@@ -177,7 +177,19 @@ pub fn splice_pitch_wav_data(template: &[u8], new_values: &[f64]) -> Option<Vec<
 /// transform (`splice_pitch_wav_data`'s doc comment). Clamps to the first/last point's
 /// value outside `points`' own time range, same convention as every envelope-shaped
 /// parameter elsewhere in this app.
+/// CDP's own "no pitch here" value in a binary pitch file (`NOT_PITCH`). This app shows such
+/// frames as 0 Hz; a 0 written back is read by CDP as a real pitch below its minimum and
+/// refused ("pitch data below 9Hz").
+pub const CDP_NOT_PITCH: f64 = -1.0;
+
 pub fn resample_to_grid(points: &[(f64, f64)], grid_times: &[f64]) -> Vec<f64> {
+    resample_values(points, grid_times).into_iter().map(|v| if v > 0.0 { v } else { CDP_NOT_PITCH }).collect()
+}
+
+/// `resample_to_grid` before unvoiced frames are marked: next to an unvoiced point the value
+/// is held rather than interpolated, so a stretch with no pitch never turns into a slide
+/// down to 0 Hz.
+fn resample_values(points: &[(f64, f64)], grid_times: &[f64]) -> Vec<f64> {
     let (Some(&(first_t, first_v)), Some(&(last_t, last_v))) = (points.first(), points.last())
     else {
         return vec![0.0; grid_times.len()];
@@ -206,6 +218,9 @@ pub fn resample_to_grid(points: &[(f64, f64)], grid_times: &[f64]) -> Vec<f64> {
             let (t1, v1) = points[i];
             if (t1 - t0).abs() < 1e-12 {
                 return v0;
+            }
+            if v0 <= 0.0 || v1 <= 0.0 {
+                return if t - t0 < t1 - t { v0 } else { v1 };
             }
             v0 + (v1 - v0) * (t - t0) / (t1 - t0)
         })
@@ -298,6 +313,13 @@ mod tests {
         let grid = vec![0.0, 0.25, 0.5, 0.75, 1.0];
         let resampled = resample_to_grid(&points, &grid);
         assert_eq!(resampled, vec![200.0, 250.0, 300.0, 350.0, 400.0]);
+    }
+
+    #[test]
+    fn unvoiced_points_become_cdps_no_pitch_and_are_never_interpolated() {
+        let points = vec![(0.0, 200.0), (1.0, 0.0), (2.0, 400.0)];
+        let grid = vec![0.0, 0.25, 0.75, 1.0, 1.5, 2.0];
+        assert_eq!(resample_to_grid(&points, &grid), vec![200.0, 200.0, CDP_NOT_PITCH, CDP_NOT_PITCH, 400.0, 400.0]);
     }
 
     #[test]

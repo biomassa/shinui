@@ -3,7 +3,7 @@
 // in M1′ K (decided 2026-12-10).
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Search, X } from "lucide-solid";
-import type { BufferId, BufferInfo } from "./api";
+import type { BufferId, BufferInfo, DataId, DataInfo } from "./api";
 import { duration, khz } from "./format";
 import RowMenu from "./RowMenu";
 
@@ -22,10 +22,28 @@ export default function Files(props: {
   onTrash: (id: BufferId) => void;
   /** Enter in the list: back to the waveform. */
   onDone: () => void;
+  /** Pitch curves and formant data, shown under their file (M1′ L). */
+  data: DataInfo[];
+  selectedData: DataId | null;
+  onSelectData: (id: DataId) => void;
+  onRenameData: (id: DataId, name: string) => void;
+  onCloseData: (id: DataId) => void;
+  onSaveCurve: (id: DataId) => void;
 }) {
   const [filter, setFilter] = createSignal("");
   const [renaming, setRenaming] = createSignal<BufferId | null>(null);
+  const [renamingData, setRenamingData] = createSignal<DataId | null>(null);
   const [menu, setMenu] = createSignal<{ b: BufferInfo; x: number; y: number } | null>(null);
+  const [dataMenu, setDataMenu] = createSignal<{ d: DataInfo; x: number; y: number } | null>(null);
+  const BADGE: Record<DataInfo["kind"], string> = { curve: "Pitch curve", formants: "Formants", snapshot: "Formant snapshot" };
+  const childrenOf = (b: BufferId) => props.data.filter((d) => d.parent === b);
+  /** Rows whose file isn't open (a loaded curve with nothing open). */
+  const orphans = () => props.data.filter((d) => d.parent === null || !props.buffers.some((b) => b.buffer === d.parent));
+  /** Every row in list order, for Up/Down. */
+  const flat = (): ({ t: "b"; id: BufferId } | { t: "d"; id: DataId })[] => [
+    ...rows().flatMap((b) => [{ t: "b" as const, id: b.buffer }, ...childrenOf(b.buffer).map((d) => ({ t: "d" as const, id: d.id }))]),
+    ...orphans().map((d) => ({ t: "d" as const, id: d.id })),
+  ];
   let listEl!: HTMLDivElement;
   let filterEl: HTMLInputElement | undefined;
 
@@ -36,11 +54,14 @@ export default function Files(props: {
   });
 
   function step(n: number) {
-    const list = rows();
+    const list = flat();
     if (list.length === 0) return;
-    const i = list.findIndex((b) => b.buffer === props.active);
+    const i = list.findIndex((r) => (props.selectedData !== null ? r.t === "d" && r.id === props.selectedData : r.t === "b" && r.id === props.active));
     const next = list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + n))];
-    if (next && next.buffer !== props.active) props.onSelect(next.buffer);
+    if (!next) return;
+    if (next.t === "d") {
+      if (next.id !== props.selectedData) props.onSelectData(next.id);
+    } else if (next.id !== props.active || props.selectedData !== null) props.onSelect(next.id);
   }
   function focusFilter(initial?: string) {
     if (!showFilter() || !filterEl) return;
@@ -48,7 +69,7 @@ export default function Files(props: {
     filterEl.focus();
   }
   function onListKey(e: KeyboardEvent) {
-    if (renaming() !== null) return;
+    if (renaming() !== null || renamingData() !== null) return;
     const done = () => {
       e.preventDefault();
       e.stopPropagation();
@@ -60,8 +81,15 @@ export default function Files(props: {
       case "Home": step(-rows().length); return done();
       case "End": step(rows().length); return done();
       case "Enter": props.onDone(); return done();
-      case "F2": if (cur !== null) setRenaming(cur); return done();
-      case "Delete": if (cur !== null) props.onTrash(cur); return done();
+      // On a curve or formant row: F2 renames it, Delete closes it (decided 2026-12-10).
+      case "F2":
+        if (props.selectedData !== null) setRenamingData(props.selectedData);
+        else if (cur !== null) setRenaming(cur);
+        return done();
+      case "Delete":
+        if (props.selectedData !== null) props.onCloseData(props.selectedData);
+        else if (cur !== null) props.onTrash(cur);
+        return done();
     }
     // While the list has focus, / and Ctrl+F reach the filter (decided 2026-12-10).
     if (showFilter() && (e.key === "/" || (e.ctrlKey && e.key.toLowerCase() === "f"))) {
@@ -72,6 +100,54 @@ export default function Files(props: {
       focusFilter(e.key);
       return done();
     }
+  }
+
+  function dataRow(d: DataInfo) {
+    return (
+      <div
+        class="file-row data-row"
+        classList={{ active: d.id === props.selectedData }}
+        role="button"
+        onClick={() => {
+          props.onSelectData(d.id);
+          listEl.focus();
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setDataMenu({ d, x: e.clientX, y: e.clientY });
+        }}
+      >
+        <div class="file-name">
+          <Show when={renamingData() === d.id} fallback={<span class="file-title">{d.name}</span>}>
+            <input
+              class="marker-rename browse-rename"
+              value={d.name}
+              aria-label="New name"
+              ref={(el) => setTimeout(() => { el.focus(); el.select(); })}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") {
+                  const v = e.currentTarget.value.trim();
+                  setRenamingData(null);
+                  if (v && v !== d.name) props.onRenameData(d.id, v);
+                  listEl.focus();
+                }
+                if (e.key === "Escape") {
+                  setRenamingData(null);
+                  listEl.focus();
+                }
+              }}
+              onBlur={() => setRenamingData(null)}
+            />
+          </Show>
+          <Show when={d.dirty}>
+            <span class="dirty" title="Unsaved changes" />
+          </Show>
+        </div>
+        <div class="file-meta">{BADGE[d.kind]}</div>
+      </div>
+    );
   }
 
   return (
@@ -104,9 +180,10 @@ export default function Files(props: {
       <div class="files-list" ref={listEl} tabIndex={0} onKeyDown={onListKey}>
         <For each={rows()}>
           {(b) => (
+            <>
             <div
               class="file-row"
-              classList={{ active: b.buffer === props.active }}
+              classList={{ active: b.buffer === props.active && props.selectedData === null, parent: b.buffer === props.active && props.selectedData !== null }}
               role="button"
               onClick={() => {
                 props.onSelect(b.buffer);
@@ -168,12 +245,29 @@ export default function Files(props: {
                 {b.streamed ? " · streamed, read-only" : ""}
               </div>
             </div>
+            <For each={childrenOf(b.buffer)}>{(d) => dataRow(d)}</For>
+            </>
           )}
         </For>
+        <For each={orphans()}>{(d) => dataRow(d)}</For>
         <Show when={showFilter() && rows().length === 0}>
           <div class="browse-empty">Nothing matches “{filter().trim()}”.</div>
         </Show>
       </div>
+      <Show when={dataMenu()}>
+        {(m) => (
+          <RowMenu
+            x={m().x}
+            y={m().y}
+            onClose={() => setDataMenu(null)}
+            items={[
+              { label: "Rename", run: () => setRenamingData(m().d.id) },
+              ...(m().d.kind === "curve" ? [{ label: "Save Curve…", run: () => props.onSaveCurve(m().d.id) }] : []),
+              { label: "Close", run: () => props.onCloseData(m().d.id) },
+            ]}
+          />
+        )}
+      </Show>
       <Show when={menu()}>
         {(m) => (
           <RowMenu

@@ -85,6 +85,14 @@ impl CurveHistory {
         true
     }
 
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+
     /// Label of the most recently applied (and not-yet-undone) change, for the status bar.
     pub fn last_label(&self) -> Option<&str> {
         self.undo_stack.last().map(|s| s.label.as_str())

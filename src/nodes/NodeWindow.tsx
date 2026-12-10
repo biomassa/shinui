@@ -57,6 +57,7 @@ import {
   type PNode,
   type PortType,
   type Problem,
+  srcBuffer,
 } from "./model";
 import "./nodes.css";
 
@@ -70,7 +71,8 @@ const nodeForm = (key: string) => invoke<{ def: ProcessDef; values: ParamValue[]
 const FOLDER_KEY = "shinui.patchFolder";
 const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
 const OVERLAPS = [1, 2, 3, 4];
-const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab387", audioSet: "#89dceb", envelope: "#f9e2af" };
+// Pitch curve green, formants mauve, snapshot mauve dashed (decided 2026-12-10).
+const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab387", audioSet: "#89dceb", envelope: "#f9e2af", curve: "#a6e3a1", formants: "#cba6f7", snapshot: "#cba6f7" };
 /** Picture outlets and cables (decided 2026-12-09). */
 const PICTURE_COLOR = "#b4befe";
 /** A Praat drawing switch, by name: the core's `praat::plan::is_picture_toggle_name`. */
@@ -79,7 +81,7 @@ const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7"
 
 /** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
 type CurveTarget = { module: number } | { own: [number, number] } | { bp: [number, number] } | { lane: [number, number] };
-type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope" | "picture";
+type Utility = "input" | "output" | "analyse" | "resynthesise" | "envelope" | "picture" | "extract_pitch" | "extract_formants" | "formant_snapshot";
 type DragItem = { utility: Utility } | { key: string };
 
 const NODE_BUILTINS = new Set(["builtin_reverse", "builtin_normalize", "builtin_gain", "builtin_fade_in", "builtin_fade_out", "builtin_high_pass", "builtin_mix_to_mono", "builtin_mix_to_stereo"]);
@@ -114,6 +116,8 @@ export default function NodeWindow() {
    * for the moment until the check catches up (user report 2026-12-09). */
   const [justDone, setJustDone] = createSignal<Set<number>>(new Set());
   const [buffers, setBuffers] = createSignal<BufferInfo[]>([]);
+  /** Pitch curves and formant data in OPEN, for Inputs (M1′ L). */
+  const [dataRows, setDataRows] = createSignal<api.DataInfo[]>([]);
   const [defs, setDefs] = createStore<Record<string, ProcessDef>>({});
   const [progress, setProgress] = createStore<Record<number, number | null>>({});
   const [failures, setFailures] = createStore<Record<number, string>>({});
@@ -250,7 +254,11 @@ export default function NodeWindow() {
   // ---- engine events ------------------------------------------------------------------------
 
   async function refreshBuffers() {
-    setBuffers(await api.listBuffers());
+    const [b, d] = await Promise.all([api.listBuffers(), api.dataList()]);
+    batch(() => {
+      setBuffers(b);
+      setDataRows(d);
+    });
   }
   /** The file focused in the editor (decided 2026-12-09): told by the editor on every switch. */
   const [editorActive, setEditorActive] = createSignal<number | null>(((v) => (v === null ? null : Number(v)))(localStorage.getItem("shinui.activeBuffer")));
@@ -274,7 +282,7 @@ export default function NodeWindow() {
       (n) =>
         n.kind.type === "input" &&
         follows(n.kind) &&
-        (n.kind.follow === undefined || (a === null ? n.kind.source.type !== "unassigned" : n.kind.source.type === "unassigned" || n.kind.source.buffer !== a)),
+        (n.kind.follow === undefined || (a === null ? n.kind.source.type !== "unassigned" : srcBuffer(n.kind.source) !== a)),
     );
     if (!stale.length) return;
     setPatch(
@@ -348,6 +356,8 @@ export default function NodeWindow() {
         break;
       case "jobFinished": {
         const j = jobs.get(ev.job);
+        // Curves or formant data landed in OPEN (from here or the editor).
+        if (ev.delivered.some((d) => d.kind === "data")) void refreshBuffers();
         if (!j) break;
         finish(ev.job);
         if (!j.preview) void (async () => {
@@ -363,7 +373,9 @@ export default function NodeWindow() {
                   ? [`Rendered → ${baseName(d.path)}`]
                   : d.kind === "files"
                     ? d.paths.map((p) => `Rendered → ${baseName(p)}`)
-                    : [],
+                    : d.kind === "data"
+                      ? [`Rendered → ${dataRows().find((r) => r.id === d.item)?.name ?? ""}`]
+                      : [],
           );
           batch(() => {
             setDoneOutputs(new Set(j.targets));
@@ -572,7 +584,7 @@ export default function NodeWindow() {
     const ownCurves: { name: string; points: [number, number][] }[] = [];
     if ("utility" in item) {
       const firstInput = patch.nodes.find((n) => n.kind.type === "input");
-      const buf = firstInput?.kind.type === "input" && firstInput.kind.source.type !== "unassigned" ? firstInput.kind.source.buffer : startBuffer;
+      const buf = (firstInput?.kind.type === "input" ? srcBuffer(firstInput.kind.source) : null) ?? startBuffer;
       kind =
         item.utility === "input"
           ? { type: "input", source: focused() === null ? (buf === null ? { type: "unassigned" } : { type: "selection", buffer: buf }) : { type: "selection", buffer: focused()! }, follow: true }
@@ -584,7 +596,13 @@ export default function NodeWindow() {
                 ? { type: "envelope", points: [[0, 0], [1, 1]] }
                 : item.utility === "picture"
                   ? { type: "picture", w: 320, h: 240 }
-                  : { type: "resynthesise" };
+                  : item.utility === "extract_pitch"
+                    ? { type: "extract_pitch" }
+                    : item.utility === "extract_formants"
+                      ? { type: "extract_formants", bands: "pitch", count: 8 }
+                      : item.utility === "formant_snapshot"
+                        ? { type: "formant_snapshot", secs: 0 }
+                        : { type: "resynthesise" };
     } else {
       // Starting values with times as fractions of the input (slice 3); curve-only settings
       // become curves of their own over 0–100 %.
@@ -935,6 +953,9 @@ export default function NodeWindow() {
         return ["picture" as PortType];
       case "output":
       case "analyse":
+      case "extract_pitch":
+      case "extract_formants":
+      case "formant_snapshot":
         return ["audio"];
       case "resynthesise":
         return ["spectral"];
@@ -945,6 +966,7 @@ export default function NodeWindow() {
         if (input === "none" || input === "photo") return [];
         if (input.startsWith("dual")) return input.endsWith("ana") ? ["spectral", "spectral"] : ["audio", "audio"];
         if (input === "ana") return ["spectral"];
+        if (input === "curve") return ["curve"];
         return ["audio"];
       }
     }
@@ -952,7 +974,10 @@ export default function NodeWindow() {
   const outletType = (n: PNode): PortType | null => {
     if (n.kind.type === "output" || n.kind.type === "picture") return null;
     if (n.kind.type === "envelope") return "envelope";
-    return nodeCheck(n.id)?.outlet ?? (n.kind.type === "analyse" ? "spectral" : "audio");
+    const fallback: Partial<Record<Kind["type"], PortType>> = { analyse: "spectral", extract_pitch: "curve", extract_formants: "formants", formant_snapshot: "snapshot" };
+    if (n.kind.type === "input" && n.kind.source.type === "data") return n.kind.source.data;
+    if (n.kind.type === "input" && n.kind.source.type === "curve_file") return "curve";
+    return nodeCheck(n.id)?.outlet ?? fallback[n.kind.type] ?? "audio";
   };
   const outPos = (n: PNode): [number, number] => [n.pos[0] + NODE_W, n.pos[1] + PORT_Y0];
   const inPos = (n: PNode, i: number): [number, number] => [n.pos[0], n.pos[1] + PORT_Y0 + PORT_DY * i];
@@ -1823,6 +1848,12 @@ export default function NodeWindow() {
         return "Envelope";
       case "picture":
         return "Picture";
+      case "extract_pitch":
+        return "Extract Pitch";
+      case "extract_formants":
+        return "Extract Formants";
+      case "formant_snapshot":
+        return "Formant Snapshot";
       case "process":
         return summary(n.kind.key)?.title ?? n.kind.key;
     }
@@ -1839,6 +1870,10 @@ export default function NodeWindow() {
         return ["Env", "#f9e2af"];
       case "picture":
         return ["", PICTURE_COLOR];
+      case "extract_pitch":
+      case "extract_formants":
+      case "formant_snapshot":
+        return [BACKEND_LABEL.cdp, BACKEND_COLOR.cdp];
       case "process": {
         if (n.kind.key === MIXER_KEY) return ["Mix", "#a6e3a1"];
         const s = summary(n.kind.key);
@@ -1852,7 +1887,13 @@ export default function NodeWindow() {
   // Thumbnails: the input file's outline, or a node's cached result.
   const [peaksFor, setPeaksFor] = createStore<Record<string, number[]>>({});
   function thumbKey(n: PNode): string | null {
-    if (n.kind.type === "input") return n.kind.source.type === "unassigned" ? null : `buf:${n.kind.source.buffer}:${buffers().find((b) => b.buffer === (n.kind as { source: { buffer: number } }).source.buffer)?.generation ?? 0}`;
+    if (n.kind.type === "input") {
+      const src = n.kind.source;
+      if (src.type === "data") return `data:${src.id}`;
+      if (src.type === "curve_file") return `file:${src.path}`;
+      const b = srcBuffer(src);
+      return b === null ? null : `buf:${b}:${buffers().find((x) => x.buffer === b)?.generation ?? 0}`;
+    }
     if (n.kind.type === "analyse" || n.kind.type === "output") return null;
     const c = nodeCheck(n.id);
     return c?.cached && c.outlet !== "spectral" ? c.cached : null;
@@ -1878,6 +1919,82 @@ export default function NodeWindow() {
       }
     }
   });
+  // Small graphs of pitch curves and formant data (decided 2026-12-10): the curve's line, a
+  // formant heat map, a snapshot's line.
+  type DataThumb = { line: string } | { image: string } | null;
+  const [dataThumbs, setDataThumbs] = createStore<Record<string, DataThumb>>({});
+  const curveLine = (pts: [number, number][]) => {
+    const voiced = pts.filter((p) => p[1] > 0);
+    if (!voiced.length) return "";
+    const t1 = Math.max(1e-9, pts[pts.length - 1][0]);
+    const lo = Math.log(Math.min(...voiced.map((p) => p[1])));
+    const hi = Math.log(Math.max(...voiced.map((p) => p[1])));
+    const span = hi - lo || 1;
+    let d = "";
+    let pen = false;
+    for (const [t, hz] of pts) {
+      if (hz <= 0) {
+        pen = false;
+        continue;
+      }
+      d += `${pen ? "L" : "M"}${((t / t1) * 244).toFixed(1)},${(27 - ((Math.log(hz) - lo) / span) * 24).toFixed(1)}`;
+      pen = true;
+    }
+    return d;
+  };
+  const formantThumb = (windows: number, bins: number, db: number[]): DataThumb => {
+    if (!bins) return null;
+    if (windows <= 1) {
+      const d = db.slice(0, bins).map((v, b) => `${b ? "L" : "M"}${((b / Math.max(1, bins - 1)) * 244).toFixed(1)},${(3 + (Math.min(0, Math.max(-60, v)) / -60) * 24).toFixed(1)}`).join("");
+      return { line: d };
+    }
+    const c = document.createElement("canvas");
+    c.width = 244;
+    c.height = 30;
+    const ctx = c.getContext("2d")!;
+    const img = ctx.createImageData(244, 30);
+    for (let x = 0; x < 244; x++) {
+      const w = Math.min(windows - 1, Math.floor((x / 244) * windows));
+      for (let y = 0; y < 30; y++) {
+        const b = Math.min(bins - 1, Math.floor(((29 - y) / 30) * bins));
+        const f = Math.max(0, Math.min(1, (db[w * bins + b] + 60) / 60));
+        const o = (y * 244 + x) * 4;
+        img.data[o] = 0x45 + (0xcb - 0x45) * f;
+        img.data[o + 1] = 0x47 + (0xa6 - 0x47) * f;
+        img.data[o + 2] = 0x5a + (0xf7 - 0x5a) * f;
+        img.data[o + 3] = f > 0 ? 230 : 0;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return { image: c.toDataURL() };
+  };
+  const dataKey = (n: PNode): string | null => {
+    const t = outletType(n);
+    if (t !== "curve" && t !== "formants" && t !== "snapshot") return null;
+    if (n.kind.type === "input") return n.kind.source.type === "data" ? `data:${n.kind.source.id}:${dataRows().find((d) => d.id === (n.kind as { source: { id: number } }).source.id)?.generation ?? 0}` : null;
+    return nodeCheck(n.id)?.cached ?? null;
+  };
+  createEffect(() => {
+    for (const n of patch.nodes) {
+      const k = dataKey(n);
+      if (!k || k in dataThumbs) continue;
+      setDataThumbs(k, null);
+      if (k.startsWith("data:")) {
+        const id = Number(k.split(":")[1]);
+        const row = dataRows().find((d) => d.id === id);
+        if (row?.kind === "curve") void api.curvePoints(id).then((p) => setDataThumbs(k, { line: curveLine(p) }));
+        else if (row) void api.formantView(id).then((v) => setDataThumbs(k, formantThumb(v.windows, v.bins, v.db)));
+      } else {
+        void invoke<{ kind: "curve"; points: [number, number][] } | { kind: "formants"; windows: number; bins: number; db: number[] } | { kind: "none" }>("result_data", { key: k }).then((r) => {
+          if (r.kind === "curve") setDataThumbs(k, { line: curveLine(r.points) });
+          else if (r.kind === "formants") setDataThumbs(k, formantThumb(r.windows, r.bins, r.db));
+        });
+      }
+    }
+  });
+
+  /** A node you can listen at: its result is (or becomes) sound, not a curve or formant data. */
+  const sounds = (n: PNode) => !["curve", "formants", "snapshot"].includes(outletType(n) ?? "");
   /** Nodes whose result is audio show its waveform: Input, processes, Mixer, Resynthesise. */
   const hasWaveform = (n: PNode) => n.kind.type !== "output" && n.kind.type !== "analyse" && n.kind.type !== "envelope" && n.kind.type !== "picture" && outletType(n) !== "spectral";
   const thumbPath = (p: number[]) => {
@@ -1933,14 +2050,22 @@ export default function NodeWindow() {
     { label: "Picture", item: { utility: "picture" } },
   ];
   const utilityRows = () => [...UTILITY, ...natives().map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
+  const PITCH: { label: string; item: DragItem }[] = [
+    { label: "Extract Pitch", item: { utility: "extract_pitch" } },
+    { label: "Extract Formants", item: { utility: "extract_formants" } },
+    { label: "Formant Snapshot", item: { utility: "formant_snapshot" } },
+  ];
+  /** The curve → curve transforms. */
+  const isCurveTransform = (p: ProcessSummary) => (p.input as string) === "curve";
+  const pitchRows = () => [...PITCH, ...allProcesses().filter(isCurveTransform).map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
   /** Built-ins that are nodes: the range ones (decided 2026-12-09). */
   const nodeable = (p: ProcessSummary) => p.backend !== "native" && (p.backend !== "builtin" || NODE_BUILTINS.has(p.key));
-  const byBackend = (b: string) => allProcesses().filter((p) => p.backend === b && nodeable(p)).sort((a, c) => a.title.localeCompare(c.title));
+  const byBackend = (b: string) => allProcesses().filter((p) => p.backend === b && nodeable(p) && !isCurveTransform(p)).sort((a, c) => a.title.localeCompare(c.title));
   const results = createMemo(() => {
     const q = query().trim();
     if (!q) return [];
     const words = q.toLowerCase().split(/\s+/);
-    const util = utilityRows()
+    const util = [...utilityRows(), ...PITCH]
       .filter((u) => words.every((w) => u.label.toLowerCase().includes(w)))
       .map((u) => ({ label: u.label, item: u.item, badge: "Utility", spectral: false }));
     const procs = search(q, 100, allProcesses().filter(nodeable)).map((p: ProcessSummary) => ({
@@ -1969,7 +2094,7 @@ export default function NodeWindow() {
     const q = finderQuery().trim().toLowerCase();
     if (!q) return [];
     const words = q.split(/\s+/);
-    const util = utilityRows()
+    const util = [...utilityRows(), ...PITCH]
       .filter((u) => words.every((w) => u.label.toLowerCase().includes(w)))
       .map((u) => ({ label: u.label, item: u.item, badge: "Utility" }));
     return [
@@ -2305,6 +2430,8 @@ export default function NodeWindow() {
       // Praat's own Play toggles are silenced, as in the process panel.
       hidden: (p: { kind: string; name: string }, i: number) =>
         d()?.preset_param === i ||
+        // Formant data comes in on the node's formant inlet (M1′ L).
+        p.kind === "formant_buffer_ref" ||
         // A drawing switch follows the picture cable here (decided 2026-12-09).
         (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && isPictureToggleName(p.name)) || (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && p.name.toLowerCase().startsWith("play")),
       curveOf: (i: number) => ((d()?.params[i] as unknown as { praat_drawn_curve?: null })?.praat_drawn_curve ?? null) as never,
@@ -2404,9 +2531,31 @@ export default function NodeWindow() {
                 { value: "active", label: "Active file" },
                 ...(input().source.type === "unassigned" && !input().follow ? [{ value: "", label: "—" }] : []),
                 ...buffers().map((b) => ({ value: String(b.buffer), label: b.name })),
+                // Curves and formant data of OPEN, and a curve file (M1′ L).
+                ...dataRows().map((d) => ({ value: `d:${d.id}`, label: d.name })),
+                ...(input().source.type === "curve_file" ? [{ value: "cf", label: baseName((input().source as { path: string }).path) }] : []),
+                { value: "curvefile", label: "Pitch curve file…" },
               ]}
-              value={input().follow ? "active" : input().source.type === "unassigned" ? "" : String((input().source as { buffer: number }).buffer)}
-              onChange={(x) => {
+              value={(() => {
+                const src = input().source;
+                if (input().follow) return "active";
+                if (src.type === "data") return `d:${src.id}`;
+                if (src.type === "curve_file") return "cf";
+                const b = srcBuffer(src);
+                return b === null ? "" : String(b);
+              })()}
+              onChange={async (x) => {
+                if (x === "cf") return;
+                if (x === "curvefile") {
+                  const path = await openDialog({ multiple: false, filters: [{ name: "Pitch curves", extensions: ["txt", "brk"] }] });
+                  if (typeof path === "string") setKind(id, (kk) => kk.type === "input" && ((kk.follow = false), (kk.source = { type: "curve_file", path })));
+                  return;
+                }
+                if (x.startsWith("d:")) {
+                  const row = dataRows().find((d) => d.id === Number(x.slice(2)));
+                  if (row) setKind(id, (kk) => kk.type === "input" && ((kk.follow = false), (kk.source = { type: "data", id: row.id, data: row.kind })));
+                  return;
+                }
                 setKind(id, (kk) => {
                   if (kk.type !== "input") return;
                   const t = kk.source.type === "whole" ? "whole" : "selection";
@@ -2422,7 +2571,7 @@ export default function NodeWindow() {
               }}
             />
           </div>
-          <div class="prm-oneline">
+          <div class="prm-oneline" style={{ display: srcBuffer(input().source) === null && input().source.type !== "unassigned" ? "none" : undefined }}>
             <span>Range</span>
             <ChoiceField
               label="Range"
@@ -2434,7 +2583,7 @@ export default function NodeWindow() {
               disabled={input().source.type === "unassigned"}
               onChange={(r) =>
                 setKind(id, (kk) => {
-                  if (kk.type === "input" && kk.source.type !== "unassigned") kk.source = { type: r as "whole" | "selection", buffer: kk.source.buffer };
+                  if (kk.type === "input" && srcBuffer(kk.source) !== null) kk.source = { type: r as "whole" | "selection", buffer: srcBuffer(kk.source)! };
                 })
               }
             />
@@ -2464,6 +2613,62 @@ export default function NodeWindow() {
               {(output().dest as { path: string }).path.split(/[\\/]/).pop()}
             </div>
           </Show>
+        </Show>
+        <Show when={k()?.type === "extract_formants"}>
+          <div class="prm-oneline">
+            <span>Bands</span>
+            <ChoiceField
+              label="Bands"
+              options={[
+                { value: "pitch", label: "Pitch bands" },
+                { value: "frequency", label: "Frequency bands" },
+              ]}
+              value={(k() as { bands: string }).bands}
+              onChange={(x) =>
+                setKind(id, (kk) => {
+                  if (kk.type !== "extract_formants") return;
+                  kk.bands = x as "pitch" | "frequency";
+                  kk.count = Math.min(kk.count, x === "pitch" ? 12 : 256);
+                })
+              }
+            />
+          </div>
+          <div class="prm-oneline">
+            <span>Count</span>
+            <input
+              class="prm-text nw-num"
+              type="number"
+              min="1"
+              max={(k() as { bands: string }).bands === "pitch" ? 12 : 256}
+              step="1"
+              value={(k() as { count: number }).count}
+              onMouseDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                const max = (k() as { bands: string }).bands === "pitch" ? 12 : 256;
+                const v = Math.max(1, Math.min(max, Math.round(Number(e.currentTarget.value)) || 8));
+                setKind(id, (kk) => kk.type === "extract_formants" && (kk.count = v));
+              }}
+            />
+          </div>
+        </Show>
+        <Show when={k()?.type === "formant_snapshot"}>
+          <div class="prm-oneline">
+            <span>Time (s)</span>
+            <input
+              class="prm-text nw-num"
+              type="number"
+              min="0"
+              step="0.01"
+              value={(k() as { secs: number }).secs}
+              onMouseDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                const v = Math.max(0, Number(e.currentTarget.value) || 0);
+                setKind(id, (kk) => kk.type === "formant_snapshot" && (kk.secs = v));
+              }}
+            />
+          </div>
         </Show>
         <Show when={k()?.type === "analyse"}>
           <div class="prm-oneline">
@@ -2608,6 +2813,20 @@ export default function NodeWindow() {
                   </>
                 )}
               </For>
+              {/* Pitch and Formants (decided 2026-12-10): the extract nodes, then the curve transforms. */}
+              <button class="nw-group" style={{ color: TYPE_COLOR.curve }} onClick={() => toggleGroup("pitch")}>
+                <span>Pitch and Formants</span>
+                <span class="nw-count">{pitchRows().length}</span>
+              </button>
+              <Show when={openGroups().has("pitch")}>
+                <For each={pitchRows()}>
+                  {(u) => (
+                    <div class="nw-item" draggable={true} onDragStart={(e) => dragStart(e, u.item)}>
+                      {u.label}
+                    </div>
+                  )}
+                </For>
+              </Show>
               <button class="nw-group" style={{ color: "#a6adc8" }} onClick={() => toggleGroup("utility")}>
                 <span>Utility</span>
                 <span class="nw-count">{utilityRows().length}</span>
@@ -2655,7 +2874,7 @@ export default function NodeWindow() {
                         class="nw-cable"
                         classList={{ sel: selectedEdge() === i, set: type() === "audioSet" }}
                         stroke={type() === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[type()]}
-                        stroke-dasharray={check().warnings.some((w) => w.edge === i) ? "5 4" : undefined}
+                        stroke-dasharray={check().warnings.some((w) => w.edge === i) ? "5 4" : type() === "snapshot" ? "3 3" : undefined}
                       />
                       <path
                         d={cablePath(ends()![0], ends()![1])}
@@ -2730,7 +2949,7 @@ export default function NodeWindow() {
                               {live().bypass ? "Off" : "On"}
                             </button>
                           </Show>
-                          <Show when={live().kind.type !== "envelope"}>
+                          <Show when={live().kind.type !== "envelope" && sounds(live())}>
                             <button
                               class="nw-listen-btn"
                               classList={{ on: listening() === n.id }}
@@ -2768,7 +2987,24 @@ export default function NodeWindow() {
                     <div class="nw-card-body">
                       {/* The waveform's place is kept from the start, so the card doesn't grow when the
                           first render arrives (decided 2026-12-08). */}
-                      <Show when={hasWaveform(live())}>
+                      <Show when={dataKey(live())}>
+                        {(k) => (
+                          <div class="nw-thumb">
+                            <Show when={dataThumbs[k()]}>
+                              {(t) =>
+                                "image" in t() ? (
+                                  <img src={(t() as { image: string }).image} width="244" height="30" alt="" />
+                                ) : (
+                                  <svg width="244" height="30" viewBox="0 0 244 30">
+                                    <path d={(t() as { line: string }).line} fill="none" stroke={TYPE_COLOR[outletType(live()) ?? "curve"]} stroke-width="1.5" />
+                                  </svg>
+                                )
+                              }
+                            </Show>
+                          </div>
+                        )}
+                      </Show>
+                      <Show when={hasWaveform(live()) && !dataKey(live()) && !["curve", "formants", "snapshot"].includes(outletType(live()) ?? "")}>
                         <div class="nw-thumb">
                           <Show when={thumb()}>
                             <svg width="244" height="30" viewBox="0 0 244 30">
@@ -3080,6 +3316,18 @@ export default function NodeWindow() {
               <i style={{ background: PICTURE_COLOR }} />
               Picture
             </span>
+            <span>
+              <i style={{ background: TYPE_COLOR.curve }} />
+              Pitch curve
+            </span>
+            <span>
+              <i style={{ background: TYPE_COLOR.formants }} />
+              Formants
+            </span>
+            <span>
+              <i style={{ background: `repeating-linear-gradient(90deg, ${TYPE_COLOR.snapshot} 0 3px, transparent 3px 6px)` }} />
+              Formant snapshot
+            </span>
           </div>
 
           <Show when={presetSave()}>
@@ -3325,18 +3573,22 @@ export default function NodeWindow() {
                         </div>
                       </Show>
                       <div class="nw-btn-row">
+                        <Show when={sounds(n())}>
                         <button class="nw-btn grow" classList={{ on: listening() === n().id }} onClick={() => toggleListen(n().id)}>
                           <Show when={listening() === n().id} fallback={<Play size={16} />}>
                             <Square size={16} />
                           </Show>
                           {listening() === n().id ? "Stop listening" : "Listen here"}
                         </button>
+                        </Show>
+                        <Show when={inletTypes(n())[0] === outletType(n())}>
                         <button class="nw-btn" classList={{ on: n().bypass }} aria-pressed={n().bypass} onClick={() => { remember(); setPatch("nodes", (x) => x.id === n().id, "bypass", (b) => !b); }}>
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                             <path d="M4 12h5 M15 12h5 M9 12c0-5 6-5 6 0" />
                           </svg>
                           Bypass
                         </button>
+                        </Show>
                       </div>
                       <button
                         class="nw-btn"
@@ -3354,7 +3606,7 @@ export default function NodeWindow() {
                   </Show>
                   <Show when={k().type === "input" || k().type === "output"}>
                     <div class="nw-insp-sec nw-actions">
-                      <Show when={k().type === "input" || k().type === "output"}>
+                      <Show when={(k().type === "input" || k().type === "output") && sounds(n())}>
                         <button class="nw-btn grow" classList={{ on: listening() === n().id }} onClick={() => toggleListen(n().id)}>
                           <Show when={listening() === n().id} fallback={<Play size={16} />}>
                             <Square size={16} />
