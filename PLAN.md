@@ -540,7 +540,74 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
 - [x] M. Settings (§21): configuration UI (CDP folder, Praat binary, praatAudioTools folder,
       max_resident_mb, toggles remembered), Reset to defaults, your own processes (§14), key
       reference (exists as Keyboard shortcuts; check it lists every key)
-- [x] N. Recording (live recorder later, own project) and the Keys/help reference
+- [x] N. Recording (built 2026-12-10 on its own branch, merged into main 2026-12-10) and the Keys/help reference (done with M). Decided 2026-12-10 (user): recording is a live
+      recorder in the editor; Praat's timed Record process stays in the catalog. Recorder
+      decisions (2026-12-10, mockups `shinui_recorder_placement_and_meter_options`,
+      `shinui_record_panel_labels`):
+      - **Place:** a docked Record panel on the right, **stacked above the Process panel**, each
+        collapsible. File ▸ "Record…" (Ctrl+Shift+R) under Open and a "● Record" toolbar button after
+        Loop (tooltip "Record panel (Ctrl+Shift+R)") show/hide it. While recording the toolbar button is
+        red with the elapsed time; closing or collapsing the panel does not stop the take.
+      - **Input:** a dropdown of inputs, "System default" first, remembered. Rate (44.1/48/96 kHz)
+        and Channels (Mono/Stereo), starting at the device's own format, remembered. With Mono a
+        "Source" choice: Left / Right / Mix (default Left).
+      - **Arm:** the input opens only after "Arm" (Shift+R toggles it); the meter and monitoring run
+        only while armed. Record (R or the button) does nothing until armed. After Stop the input
+        stays armed. Closing the panel releases the input unless a take is running.
+      - **Meter:** horizontal bar per channel, green/yellow/red zones, peak-hold tick (1.5 s, then
+        falls), a clip light per channel that stays lit until clicked, scale −60 −24 −12 −6 0.
+      - **Monitor:** a checkbox, off by default, remembered once changed.
+      - **Keys:** Ctrl+Shift+R panel (was Ctrl+R; Reverse keeps Ctrl+R, user 2026-12-10 at the merge), Shift+R arm, R start/stop, P pause/resume the take while recording,
+        M adds a marker into the take at the recording position. Playback stops when recording
+        starts and Play is disabled while recording.
+      - **Extras:** Pause/resume; "Stop after" (checkbox off by default, value 1:00.0, remembered,
+        counts recorded time); Count-in 0-5 s (0 = off, default off, remembered), shown as a
+        countdown with a 30 ms tick each second, the first higher, about −12 dBFS.
+      - **Takes:** written to a temp WAV in the cache folder while recording. At start, a leftover
+        temp take shows a corner card "Unfinished take found (m:ss)" with Open / Delete.
+      - **Record to** (a dropdown under Channels, remembered, default "New buffer"):
+        - "New buffer": on Stop the take opens as a new unsaved buffer named "Take N" (skipping
+          open names) and becomes active.
+        - "Insert at cursor" / "Replace selection": the take goes into the active buffer as one
+          undo step and becomes the selection, cursor at its start. Buffer, cursor and selection
+          are fixed when Record is pressed. Rate and Channels then follow that buffer and are
+          greyed out (PipeWire converts the input). "Replace selection" is greyed out without a
+          selection; if it is the remembered choice, Record is disabled and the status reads "No
+          selection". If the target buffer was edited or closed during the take, a card
+          "Recording finished, but <buffer> was edited/closed" offers "Open as new buffer" /
+          "Discard".
+        - Status line while recording into a buffer: "Recording into <buffer>".
+        - A buffer with more than 2 channels or any rate: record in its exact format; the greyed
+          fields show its values ("22.05 kHz", "6 ch").
+      - **Menus:** File ▸ "Record…" (Ctrl+Shift+R), "Arm input" (Shift+R), "Start or stop recording"
+        (R), under Open. Play's P item reads "Pause or resume (playback or take)".
+      - **Quit during a take:** a dialog "A take is recording" with "Stop and keep", "Discard and
+        quit", "Cancel"; "Stop and keep" delivers the take, then the usual unsaved-files prompt.
+      - **Input lost:** mid-take, the take stops and is delivered, card "Input lost; the take was
+        kept (m:ss)". If Arm can't open the input it stays unarmed, status "Can't open <input>".
+      - **Process panel while recording:** Apply works; Play preview is disabled like Play.
+      - Arm can't be turned off during a take. A take recorded into a buffer that is no longer
+        active switches to it. Write failure card: "Recording failed: <reason>" with "Dismiss".
+      - **Technical:** capture runs PipeWire's `pw-record` (raw f32 on a pipe) with
+        `node.dont-fallback`, so a missing input fails ("Can't open") instead of recording the
+        default mic; a "<sink>.monitor" input is captured as the sink with `stream.capture.sink`
+        (decided 2026-12-10 after the ALSA route recorded the room mic in a test and couldn't
+        open monitors). The input list comes from `pactl -f json list sources`. Takes live in
+        `~/.cache/shinui/takes` (not `nodes`, which is evicted); the WAV header is rewritten each
+        second for recovery.
+      - [x] Built and checked on Xvfb 2026-12-10, null sink only ("Monitor of shinui-tests"):
+        new-buffer take (−6 dBFS 440 Hz tone exact, marker), Insert at cursor with count-in 1 and
+        Stop after 1.0 s (+1.000 s exactly), Replace selection with Pause (paused time not
+        recorded), Undo, the edited-buffer card and Open as new buffer, kill -9 mid-take then the
+        recovery card and Open, the quit dialog and Discard and quit, pw-record ends with the app,
+        a missing input sends nothing. Not checked: Monitor and the count-in tick by ear, a real
+        unplug (input lost card), Mono Left/Right/Mix in the app (unit-tested).
+      - Follow-ups: Undo/Redo don't update the editor's selection (any edit, not only takes);
+        keys are ignored while a panel field has focus (existing app rule).
+      - **Labels:** as in the mockup: Record, Input, System default, Rate, Channels, Source, Left,
+        Right, Mix, Record to, New buffer, Insert at cursor, Replace selection, Arm, ● Record, Pause, Stop, Monitor, Count-in "s (0 = off)", Stop after;
+        status line "Not armed", "Armed", "Counting in 3", "Recording Take 3 · stops at 1:00.0",
+        "Paused"; shortcuts list "Record panel", "Arm input", "Start or stop recording".
 
 ### M2. Process browser + parameter forms (editor side)
 Decided 2026-12-07:

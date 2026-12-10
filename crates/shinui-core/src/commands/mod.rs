@@ -9,6 +9,7 @@ pub mod high_pass;
 pub mod marker;
 pub mod normalize;
 pub mod paste;
+pub mod record;
 pub mod remove_channels;
 pub mod remove_dc;
 pub mod resample;

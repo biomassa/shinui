@@ -42,6 +42,7 @@ use tauri::Manager;
 
 mod data;
 mod patch;
+mod recording;
 
 struct AppState {
     engine: Arc<Engine>,
@@ -59,6 +60,8 @@ struct AppState {
     audition: Mutex<Option<AudioEngine>>,
     /// Streamed files whose summary is still being read: their cancel flags (M1′ J).
     streams: Mutex<HashMap<BufferId, Arc<std::sync::atomic::AtomicBool>>>,
+    /// The armed input and the take in progress (PLAN.md M1′ N).
+    recorder: Mutex<recording::RecState>,
 }
 
 /// What the frontend shows about a buffer.
@@ -1830,7 +1833,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None), data: data::DataState::default() })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None), data: data::DataState::default(), recorder: Mutex::new(Default::default()) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -1936,7 +1939,16 @@ pub fn run() {
             data::data_rename,
             data::data_close,
             data::formant_view,
-            patch::result_data
+            patch::result_data,
+            recording::recorder_inputs,
+            recording::recorder_arm,
+            recording::recorder_disarm,
+            recording::recorder_start,
+            recording::recorder_control,
+            recording::recorder_status,
+            recording::recorder_decide,
+            recording::recorder_leftovers,
+            recording::recorder_recover
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");
