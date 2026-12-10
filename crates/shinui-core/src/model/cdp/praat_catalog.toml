@@ -11685,9 +11685,7 @@ output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
-  { before = 0, text = "Scale source", section = true },
-  { before = 1, text = "Reuse last scale is the default after the first successful selection." },
-  { before = 1, text = "Curated_scale is used only when Scale_source = Curated built-in." },
+  { before = 0, text = "Scale", section = true },
   { before = 1, text = "Tuning", section = true },
   { before = 3, text = "Reference degree uses Scala indexing: 0 = implicit 1/1." },
   { before = 6, text = "Playback", section = true },
@@ -11770,6 +11768,7 @@ description = ""
 automatable = false
 kind = "choice"
 options = ["Single tone (1/1 fundamental)", "Ascending scale", "Descending scale", "Ping-pong", "Arpeggio (broken chord of degree subset)", "Sustained chord of degree subset", "Scale against drone on 1/1", "A/B compare (this scale vs second built-in)"]
+option_labels = ["Single tone (1/1 fundamental)", "Ascending scale", "Descending scale", "Ping-pong", "Arpeggio (broken chord of degree subset)", "Sustained chord of degree subset", "Scale against drone on 1/1", "A/B compare (this scale vs Compare with)"]
 default = 1
 
 [[process.params]]

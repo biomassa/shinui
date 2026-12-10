@@ -549,7 +549,8 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       );
     }
     if (k.kind === "choice") {
-      const options = k.options as string[];
+      // Labels shown in place of the script's own (`option_labels`); the index is what's stored.
+      const options = ((p as unknown as { option_labels?: string[] | null }).option_labels ?? k.options) as string[];
       const cur = () => (v()?.Choice as number) ?? 0;
       const choiceOptions = options.map((o, j) => ({ value: String(j), label: o }));
       if (props.limit !== undefined)

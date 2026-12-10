@@ -2833,6 +2833,8 @@ class Param:
     # A `scala_scale` param (Scala Scale Auralizer, 2026-12-10).
     stage_as: str = ""
     shown_when: tuple[str, int] | None = None
+    # Labels the dialog shows for a choice's options; the script still gets `options`.
+    option_labels: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -3719,6 +3721,15 @@ PHOTO_INPUTS: dict[str, str] = {
 # one. All are loud when the row or the text is gone, so an upstream edit is noticed instead of
 # silently undone.
 NOTE_EDITS: dict[str, dict] = {
+    # The source menu these notes explain is replaced by the Scale drop-down, and the A/B
+    # partner is picked in "Compare with" (PAUSE_HOISTS). Asked 2026-12-10.
+    "Analysis/Scala_Scale_Auralizer.praat": {
+        "replace": {"Scale source": "Scale"},
+        "remove": ["Reuse last scale is the default after the first successful selection.",
+                   "Curated_scale is used only when Scale_source = Curated built-in."],
+        "option_labels": {"Mode": {"A/B compare (this scale vs second built-in)":
+                                   "A/B compare (this scale vs Compare with)"}},
+    },
     # Its keys (click, U, Enter, Esc) are the Demo window's, which the app replaces with its own
     # drawing editor (DRAWING_HOISTS).
     "Dynamics & Envelope/Draw_Intensity_Envelope.praat": {
@@ -3764,6 +3775,16 @@ def apply_note_edits(params: list, edits: dict) -> str | None:
             return f"comment {old!r} found {len(hits)} times, expected once (upstream changed it?)"
         p, i, attr = hits[0]
         getattr(p, attr)[i] = Note(text=new, section=getattr(p, attr)[i].section)
+    # `option_labels`: {param: {script's option: label shown}}. Display only: a form choice is
+    # passed to the script by its own option text.
+    for name, labels in edits.get("option_labels", {}).items():
+        target = next((p for p in params if p.name == name and p.kind == "choice"), None)
+        if target is None:
+            return f"no form choice named {name!r} to relabel (upstream renamed it?)"
+        for old in labels:
+            if old not in target.options:
+                return f"{name!r} has no option {old!r} to relabel (upstream reworded it?)"
+        target.option_labels = [labels.get(o, o) for o in target.options]
     for old in edits.get("remove", []):
         hits = [(p, i, attr) for p in params for attr in ("notes", "notes_after")
                 for i, n in enumerate(getattr(p, attr)) if n.text == old]
@@ -4982,6 +5003,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append('kind = "choice"')
                 joined = ", ".join(toml_string(o) for o in param.options)
                 out.append(f"options = [{joined}]")
+                if param.option_labels:
+                    out.append(f"option_labels = [{', '.join(toml_string(o) for o in param.option_labels)}]")
                 out.append(f"default = {int(param.default)}")
             out.append("")
 

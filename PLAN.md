@@ -908,9 +908,9 @@ Sub-steps:
         Real-Praat test: Partch 43 renders; A/B with 12-EDO vs 31-EDO differs. Checked on Xvfb:
         drop-down, Compare with in A/B only, preview and Apply with no file open. Not checked:
         Load .scl… (dialog), Remove from list, a missing loaded file dropping off.
-        Open: the script's notes "Reuse last scale is the default…" and "Curated_scale is used
-        only when…" and the Mode option "A/B compare (this scale vs second built-in)" now
-        describe options the panel no longer has (asked 2026-12-10).
+        Decided after: both notes removed, heading "Scale source" → "Scale", Mode option shown
+        as "A/B compare (this scale vs Compare with)" (`option_labels`, display only; the
+        script still gets its own text). Checked on Xvfb.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

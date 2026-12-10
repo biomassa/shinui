@@ -729,6 +729,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,

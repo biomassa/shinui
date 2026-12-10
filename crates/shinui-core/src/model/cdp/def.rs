@@ -944,6 +944,10 @@ pub struct ParamDef {
     /// "Compare with", only in A/B compare mode (decided 2026-12-10).
     #[serde(default)]
     pub shown_when: Option<(String, u32)>,
+    /// Labels shown for a choice's options in place of the script's own; the script still
+    /// gets `options` (Scala's A/B option, 2026-12-10).
+    #[serde(default)]
+    pub option_labels: Option<Vec<String>>,
     /// `Some(seed)` for a hoisted pause field whose default is **computed by the script at run
     /// time** rather than written as a number — `seed` is the variable the script pre-fills
     /// the field from (`real: "Dual_A_Start_sec", fixed$(dual_A_Start_sec, 3)` → `dual_A_Start_sec`).
@@ -1877,6 +1881,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -1959,6 +1964,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -1981,6 +1987,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2059,6 +2066,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2168,6 +2176,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2258,6 +2267,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2335,6 +2345,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
