@@ -849,6 +849,8 @@ Sub-steps:
 - [ ] gui_blocking review, one script at a time (started 2026-12-10, user):
   The user answers quickly in this review and will refine while testing (2026-12-10): these
   decisions are provisional.
+  Keep `docs/TEST-CHECKLIST.md` current: the user wants the full list of features to test
+  (2026-12-10).
   - [x] `Analysis/CHORD DETECTION.praat` (decided 2026-12-10): an analysis writing a TextGrid
         (tier 1 chord segments, tier 2 per-frame pitch classes) and an Info report; blocked only
         by its optional TextGrid editor, locked off and hidden. Preview runs it and shows the
