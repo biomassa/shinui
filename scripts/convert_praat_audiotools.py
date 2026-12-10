@@ -796,6 +796,21 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "why": "its library search pages and file dialog; the app picks the scale",
     },
+    # Phrase boundaries as a TextGrid (decided 2026-12-10): "Phrase N" intervals come back as
+    # marks ("Add phrase markers"); with Extract_segments_as_sounds on, the phrase Sounds
+    # (named "<sound>_phrase<N>_<t>s") come back too and Apply also opens them as files
+    # ("Add markers and open phrases"). Its only GUI is the optional editor, locked off.
+    "Analysis/Sonic_Syntax.praat": {
+        "blocks": [],
+        "no_pauses": True,
+        "lock_values": {"Open_in_editor": False, "Create_TextGrid": True,
+                        "Output_tier_name": "Boundaries"},
+        "textgrid_tiers": [1],
+        "report": True,
+        "apply_label": "Add phrase markers",
+        "extra_sounds": ["Extract_segments_as_sounds", "_phrase", "Add markers and open phrases"],
+        "why": "its optional TextGrid editor; the app adds the phrases as markers instead",
+    },
     # Loops found as a TextGrid (decided 2026-12-10): tier 1 "Loop N" and tier 2 "Repeat N"
     # come back as marks the app adds as markers ("Add loop markers"); the Info text is its
     # report. Its only GUI is the optional TextGrid editor, locked off.
@@ -4872,6 +4887,10 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_report = true")
         if ph.get("apply_label"):
             out.append(f"praat_apply_label = {toml_string(ph['apply_label'])}")
+        if ph.get("extra_sounds"):
+            toggle, filt, label = ph["extra_sounds"]
+            out.append(f"praat_extra_sounds = [{toml_string(toggle)}, {toml_string(filt)}]")
+            out.append(f"praat_apply_label_extra = {toml_string(label)}")
         if proc.drawing:
             d = proc.drawing
             parts = [f"title = {toml_string(d['title'])}",

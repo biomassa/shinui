@@ -99,6 +99,11 @@ in the gui_blocking review and planned to refine while testing.
   restart; "Remove from list" takes it out; a loaded file you delete drops off. Mode ▸ A/B
   compare shows "Compare with". **Listen**: do the scales sound right (A, then B)? Apply →
   new file. Bundled ratios are **(P)**.
+- Sonic Syntax: Preview shows "Phrase N" dashed; "Add phrase markers" adds them. Tick
+  Extract_segments_as_sounds → button reads "Add markers and open phrases"; it adds the
+  markers and opens <file>_phrase1, _phrase2… behind the source file, which stays active.
+  **Try Fully Adaptive mode on real speech/music** (on a synthetic signal it found no pauses;
+  Manual worked). **(P)**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Score-related scripts (OM Score Transformer, Pitch Contour Graphic Score, Formant to MusicXML)

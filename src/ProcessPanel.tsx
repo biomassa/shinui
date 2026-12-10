@@ -52,6 +52,8 @@ export default function ProcessPanel(props: {
   editArcs: (spec: ArcsSpec) => Promise<Arc[] | null>;
   /** Makes a file the active one (UPIC's main result after its kept arcs). */
   focusFile: (id: api.BufferId) => void;
+  /** Open results behind the active file while on (Sonic Syntax's phrases). */
+  holdFocus: (on: boolean) => void;
   /** An analysis's marks shown dashed on the waveform, (frame, name), or none (2026-12-10). */
   showFindings: (marks: [number, string][] | null) => void;
   /** "Add chord markers" added markers: the editor takes the new info. */
@@ -411,7 +413,46 @@ export default function ProcessPanel(props: {
       await message(String(e), { title: "Open in Praat", kind: "error" });
     }
   }
-  const applyLabel = () => (def() as unknown as { praat_apply_label?: string | null } | null)?.praat_apply_label ?? null;
+  /** Extra Sounds (Sonic Syntax's phrases): while their toggle is on, Apply adds the markers
+   * and opens each as <file>_phrase<N> (decided 2026-12-10). */
+  const extraOn = () => {
+    const d = def() as unknown as { praat_extra_sounds?: [string, string] | null; params: { name: string }[] } | null;
+    const t = d?.praat_extra_sounds?.[0];
+    if (!d || !t) return false;
+    const k = d.params.findIndex((p) => p.name === t);
+    return k >= 0 && (values[k] as { Toggle?: boolean } | undefined)?.Toggle === true;
+  };
+  const applyLabel = () => {
+    const d = def() as unknown as { praat_apply_label?: string | null; praat_apply_label_extra?: string | null } | null;
+    return (extraOn() ? d?.praat_apply_label_extra : null) ?? d?.praat_apply_label ?? null;
+  };
+  async function addMarksAndOpen() {
+    await addMarks();
+    if (!extraOn() || !props.buffer) return;
+    const stem = props.buffer.name.replace(/\.[^.]+$/, "");
+    // The phrases open behind the source file, which stays active (decided 2026-12-10).
+    let job: number | null = null;
+    const early: api.EngineEvent[] = [];
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      un();
+      props.holdFocus(false);
+    };
+    const handle = (ev: api.EngineEvent) => {
+      if ("job" in ev && ev.job === job && ["jobFinished", "jobFailed", "jobCancelled", "jobRefused"].includes(ev.kind)) release();
+    };
+    props.holdFocus(true);
+    const un = subscribe((ev) => (job === null ? early.push(ev) : handle(ev)));
+    try {
+      job = await api.applyProcess({ ...args(false), newBuffer: true, resultName: `${stem}_phrase{n}` });
+      early.splice(0).forEach(handle);
+    } catch (e) {
+      release();
+      await message(String(e), { title: applyLabel() ?? "Apply", kind: "error" });
+    }
+  }
   const findingsKind = () => {
     const d = def() as unknown as { praat_textgrid_tiers?: number[]; praat_report?: boolean } | null;
     return !!d && ((d.praat_textgrid_tiers?.length ?? 0) > 0 || !!d.praat_report);
@@ -1190,7 +1231,7 @@ export default function ProcessPanel(props: {
               <button
                 class="btn primary"
                 disabled={(readsAudio() && !props.buffer) || blocked() || (!!applyLabel() && status().kind !== "ready")}
-                onClick={() => void (applyLabel() ? addMarks() : run(false))}
+                onClick={() => void (applyLabel() ? addMarksAndOpen() : run(false))}
               >
                 {applyLabel() ?? "Apply"}
               </button>

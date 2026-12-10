@@ -486,7 +486,12 @@ impl RealExecutor {
             img.write_to(&mut bytes, image::ImageFormat::Png).ok().map(|_| bytes.into_inner())
         });
         Ok(NodeOutput {
-            value: Value::Audio(AudioValue::new(out.result, out.sample_rate)),
+            // Extra Sounds (Sonic Syntax's phrases) are the result when the run returned any.
+            value: if out.extras.is_empty() {
+                Value::Audio(AudioValue::new(out.result, out.sample_rate))
+            } else {
+                Value::AudioSet(out.extras.into_iter().map(|(rate, ch)| AudioValue::new(ch, rate)).collect())
+            },
             side: SideOutputs { picture_png, pages: out.pages, marks: out.marks, report: out.report, sidecar: out.side_file, ..SideOutputs::default() },
         })
     }

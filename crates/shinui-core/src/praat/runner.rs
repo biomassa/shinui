@@ -125,6 +125,8 @@ pub struct PraatJobOutput {
     pub report: Option<String>,
     /// A side file the script wrote into its folder (`praat_side_file`): MusicXML.
     pub side_file: Option<Vec<u8>>,
+    /// Extra Sounds (`extra_sounds`), in Objects-list order: (rate, channels).
+    pub extras: Vec<(u32, Vec<Vec<f32>>)>,
 }
 
 /// One tier of a TextGrid in Praat's long text format, as (start seconds, label) for each
@@ -580,7 +582,18 @@ fn run_job_body(
     marks.sort_by(|a, b| a.0.total_cmp(&b.0));
     let report = job.planned.keep_report.then_some(info_text);
     let side_file = job.planned.side_file.as_ref().and_then(|n| std::fs::read(temp_dir.join(n)).ok());
-    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file })
+    let mut extras = Vec::new();
+    if job.planned.extra_sounds.is_some() {
+        for k in 1.. {
+            let path = temp_dir.join(format!("extra_{k}.wav"));
+            if !path.exists() {
+                break;
+            }
+            let w = load_wav(&path).map_err(|e| PraatError::OutputRead { path: path.display().to_string(), message: e.to_string() })?;
+            extras.push((w.sample_rate, w.channels.into_inner()));
+        }
+    }
+    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file, extras })
 }
 
 fn run_praat(
@@ -976,6 +989,7 @@ mod tests {
                 keep_report: false,
                 side_file: None,
                 staged: Vec::new(),
+                extra_sounds: None,
                 gui_driver: None,
                 photo_input: false,
                 script_path: PathBuf::from("/unused"),
@@ -1599,6 +1613,54 @@ mod tests {
         let ab12 = render("bundled:just-5-limit-12.scl", 7, "bundled:12-edo.scl");
         let ab31 = render("bundled:just-5-limit-12.scl", 7, "bundled:31-edo.scl");
         assert!(ab12[0] != ab31[0], "Compare with reaches the script");
+    }
+
+    /// Sonic Syntax: three gliding tones with gaps come back as "Phrase N" marks, and with
+    /// Extract_segments_as_sounds on, one extra Sound per phrase (decided 2026-12-10).
+    #[test]
+    fn sonic_syntax_returns_phrases_and_their_sounds() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Analysis/Sonic_Syntax.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_analysis_sonic_syntax").expect("in catalog");
+        let mut tone: Vec<f32> = Vec::new();
+        for (f0, f1) in [(180.0f32, 260.0f32), (300.0, 200.0), (220.0, 330.0)] {
+            let n = 66_150;
+            let mut phase = 0.0f32;
+            for i in 0..n {
+                let f = f0 + (f1 - f0) * i as f32 / n as f32;
+                phase += std::f32::consts::TAU * f / 44_100.0;
+                let env = (i as f32 / 2000.0).min(1.0) * ((n - i) as f32 / 2000.0).min(1.0);
+                tone.push((1..=5).map(|h| (phase * h as f32).sin() / h as f32).sum::<f32>() * 0.3 * env);
+            }
+            tone.extend(std::iter::repeat(0.0).take(30_000));
+        }
+        // A real recording's floor (about -60 dB): digital silence gives the script a 380 dB
+        // range and its auto threshold finds no pauses.
+        let mut seed = 1u32;
+        for x in tone.iter_mut() {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *x += ((seed >> 8) as f32 / 16_777_216.0 - 0.5) * 0.002;
+        }
+        let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        let k = def.params.iter().position(|p| p.name == "Extract_segments_as_sounds").unwrap();
+        values[k] = ParamValue::Toggle(true);
+        // Manual mode (its -25 dB threshold): this checks the app's side, not the script's
+        // auto-tuning, which a synthetic signal can throw.
+        let m = def.params.iter().position(|p| p.name == "Analysis_mode").unwrap();
+        values[m] = ParamValue::Choice(2);
+        let mut job = job_with("", Duration::from_secs(180));
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+        let out = run(&job).expect("runs");
+        let phrases = out.marks.iter().filter(|(_, n)| n.starts_with("Phrase")).count();
+        assert!(phrases >= 2, "{:?}\n{:?}", out.marks, out.report);
+        assert_eq!(out.extras.len(), phrases, "one Sound per phrase");
     }
 
     #[test]

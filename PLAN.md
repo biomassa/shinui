@@ -911,6 +911,17 @@ Sub-steps:
         Decided after: both notes removed, heading "Scale source" → "Scale", Mode option shown
         as "A/B compare (this scale vs Compare with)" (`option_labels`, display only; the
         script still gets its own text). Checked on Xvfb.
+  - [x] `Analysis/Sonic_Syntax.praat` (decided 2026-12-10): as CHORD DETECTION, "Add phrase
+        markers" adds a marker at each "Phrase N" start; dashed preview; Report; editor locked
+        off, Create_TextGrid locked on, Output_tier_name hidden. Extract_segments_as_sounds kept:
+        while on, the button reads "Add markers and open phrases" and also opens each phrase as
+        <file>_phrase<N>; the source file stays active (phrases open behind it, `holdFocus`).
+        Built: `praat_extra_sounds` / `praat_apply_label_extra`, driver option `extra_sounds`
+        (Sounds whose name contains "_phrase", saved as extra_<k>.wav), the result is an
+        AudioSet when any come back, `{n}` in a result name. Real-Praat test (Manual mode):
+        phrases as marks and one Sound per phrase. Checked on Xvfb. Note: the script's Fully
+        Adaptive mode found no pauses in a synthetic test signal (Manual did); try it on real
+        speech or music.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

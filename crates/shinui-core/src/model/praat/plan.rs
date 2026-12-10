@@ -54,6 +54,8 @@ pub struct PraatPlannedJob {
     pub side_file: Option<String>,
     /// Files written into the run's folder before the run: (name, bytes).
     pub staged: Vec<(String, Vec<u8>)>,
+    /// The Praat-name filter of extra Sounds to read back (`praat_extra_sounds`, toggle on).
+    pub extra_sounds: Option<String>,
     /// For a script that runs in Praat's own window (`ProcessDef::praat_open_in_praat`): the
     /// GUI driver, without and with an input sound.
     pub gui_driver: Option<(String, String)>,
@@ -580,10 +582,15 @@ pub fn plan_praat_job_with(
     } else {
         None
     };
+    // Extra Sounds read back only while their toggle is on.
+    let extra_sounds = def.praat_extra_sounds.as_ref().and_then(|(toggle, filter)| {
+        let k = def.params.iter().position(|p| &p.name == toggle)?;
+        matches!(values.get(k), Some(ParamValue::Toggle(true))).then(|| filter.clone())
+    });
     let driver_source = driver_script(
         &called_script,
         &args,
-        DriverOptions { input_count, save_picture, photo_input, save_textgrid: !def.praat_textgrid_tiers.is_empty() },
+        DriverOptions { input_count, save_picture, photo_input, save_textgrid: !def.praat_textgrid_tiers.is_empty(), extra_sounds: extra_sounds.clone() },
     )
     .map_err(PraatPlanError::Driver)?;
 
@@ -598,6 +605,7 @@ pub fn plan_praat_job_with(
         keep_report: def.praat_report,
         side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()),
         staged,
+        extra_sounds,
         gui_driver,
         photo_input,
         script_path,
@@ -779,6 +787,8 @@ mod tests {
             praat_apply_label: None,
             praat_open_in_praat: false,
             praat_side_file: None,
+            praat_extra_sounds: None,
+            praat_apply_label_extra: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

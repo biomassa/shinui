@@ -949,7 +949,7 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
         (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name)] },
         (OutputDest::NewBuffer, Value::AudioSet(items)) => Delivery::NewBuffers {
             node: out_node,
-            buffers: items.iter().enumerate().map(|(i, a)| open_buffer(sh, a, bits, &format!("{name} {}", i + 1))).collect(),
+            buffers: items.iter().enumerate().map(|(i, a)| open_buffer(sh, a, bits, &if name.contains("{n}") { name.replace("{n}", &(i + 1).to_string()) } else { format!("{name} {}", i + 1) })).collect(),
         },
         (OutputDest::File(path), Value::Audio(a)) => match write_file(&path, &a) {
             Ok(()) => Delivery::File { node: out_node, path },

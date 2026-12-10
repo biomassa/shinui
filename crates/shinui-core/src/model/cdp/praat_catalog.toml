@@ -11961,6 +11961,140 @@ exponential = false
 scale = "plain"
 
 [[process]]
+key = "praat_analysis_sonic_syntax"
+bin = "Analysis/Sonic_Syntax.praat"
+title = "Sonic Syntax"
+category = "praat"
+subcategory = "Analysis"
+short_description = "Phrase-boundary detection via dynamic programming over candidate silence intervals"
+description = "Phrase-boundary detection via dynamic programming over candidate silence intervals. Scoring combines register-invariant pitch motion, silence depth/duration, and optional boundary-edge intensity contrast. Input-adaptive tuning derives pitch range, silence threshold, minimum boundary distance, pitch-motion weight, and boundary bias from the input's intensity distribution, robust pitch variability, and intensity-peak spacing. Spectral centroid is reported as a content descriptor rather than used to weight an unrelated intensity cue. This is NOT machine learning; it is heuristics over summary statistics."
+praat_form_locks = [["Open_in_editor", 0], ["Create_TextGrid", 1], ["Output_tier_name", "Boundaries"]]
+input = "wav"
+praat_textgrid_tiers = [1]
+praat_report = true
+praat_apply_label = "Add phrase markers"
+praat_extra_sounds = ["Extract_segments_as_sounds", "_phrase"]
+praat_apply_label_extra = "Add markers and open phrases"
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+param_notes = [
+  { before = 0, text = "MODE", section = true },
+  { before = 1, text = "MANUAL OVERRIDES (if not Fully Adaptive)", section = true },
+  { before = 6, text = "(0=conservative, 50=neutral, 100=aggressive)" },
+  { before = 6, text = "ANALYSIS TUNING", section = true },
+  { before = 8, text = "OUTPUT", section = true },
+]
+
+[[process.params]]
+name = "Analysis_mode"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Fully Adaptive (Recommended)", "Semi-Adaptive (Keep weights)", "Manual (Original behavior)"]
+default = 0
+
+[[process.params]]
+name = "Silence_threshold_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -25.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Min_duration_between_cuts_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Weight_Pitch_Slope"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 2.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Weight_Silence_Depth"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Boundary_bias"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 50.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Silent_interval_min_duration_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Use_boundary_edge_contrast"
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Extract_segments_as_sounds"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Draw_analysis_report"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Print_debug_log"
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process]]
 key = "praat_analysis_spatial_trajectory_tracker"
 bin = "Analysis/Spatial trajectory tracker.praat"
 title = "Spatial trajectory tracker"

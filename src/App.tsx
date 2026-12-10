@@ -76,6 +76,8 @@ const BUILTIN_KEYS: Record<string, string> = {
 };
 
 export default function App() {
+  // Nonzero while the process panel opens results behind the active file (`holdFocus`).
+  let holdFocus = 0;
   const [buffers, setBuffers] = createSignal<BufferInfo[]>([]);
   const [active, setActive] = createSignal<BufferId | null>(null);
   const file = createMemo(() => buffers().find((b) => b.buffer === active()) ?? null);
@@ -612,12 +614,16 @@ export default function App() {
     // A process result opened as a buffer is shown at once (decided 2026-12-07); a buffer the
     // engine changed (a splice) is redrawn.
     let unlistenEngine: (() => void) | undefined;
+    // Results the process panel opens behind the active file (Sonic Syntax's phrases, decided
+    // 2026-12-10) are listed but not switched to.
     void api
       .onEngineEvent(async (ev) => {
         jobStore.onEngineEvent(ev);
         if (ev.kind === "bufferOpened") {
+          // Read before the await: the job's end can release the hold meanwhile.
+          const show = holdFocus === 0;
           setBuffers(await api.listBuffers());
-          await switchTo(ev.buffer);
+          if (show) await switchTo(ev.buffer);
         } else if (ev.kind === "bufferChanged") {
           await refresh(ev.buffer);
         }
@@ -2750,6 +2756,7 @@ export default function App() {
             data={dataRows()}
             headTailCount={htList().length}
             focusFile={(id) => void switchTo(id)}
+            holdFocus={(on) => (holdFocus = Math.max(0, holdFocus + (on ? 1 : -1)))}
             showFindings={setFindings}
             onMarkersAdded={(info) => {
               updateInfo(info);

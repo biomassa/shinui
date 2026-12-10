@@ -89,7 +89,7 @@ pub enum DriverError {
 /// says nothing about what the `true` selects, and both fields already need explaining.
 /// [`Default`] is the pre-picture behaviour exactly — one input, no picture — which is what most
 /// call sites and tests want.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DriverOptions {
     /// How many Sound objects the script expects selected.
     ///
@@ -117,13 +117,16 @@ pub struct DriverOptions {
     /// Save the last TextGrid the script made to one more `outfile` path, after the picture
     /// (an analysis that writes its result as a TextGrid, CHORD DETECTION, M2′ 2026-12-10).
     pub save_textgrid: bool,
+    /// Also save every Sound whose name contains this text, in Objects-list order, as
+    /// `extra_<k>.wav` beside the output (Sonic Syntax's phrases, decided 2026-12-10).
+    pub extra_sounds: Option<String>,
 }
 
 impl Default for DriverOptions {
     /// One input, no picture, no photo — what all but two of the catalogued processes want, and
     /// exactly the behaviour that existed before any of these fields did.
     fn default() -> Self {
-        Self { input_count: 1, save_picture: false, photo_input: false, save_textgrid: false }
+        Self { input_count: 1, save_picture: false, photo_input: false, save_textgrid: false, extra_sounds: None }
     }
 }
 
@@ -247,6 +250,27 @@ pub fn driver_script(
         ""
     };
 
+    let extras = match &options.extra_sounds {
+        Some(filter) => format!(
+            "select all\n\
+             nx = numberOfSelected(\"Sound\")\n\
+             for ix to nx\n\
+             \x20   idx[ix] = selected(\"Sound\", ix)\n\
+             endfor\n\
+             outDir$ = left$(output_file$, rindex(output_file$, \"/\"))\n\
+             kx = 0\n\
+             for ix to nx\n\
+             \x20   selectObject: idx[ix]\n\
+             \x20   if index(selected$(\"Sound\"), {f}) > 0\n\
+             \x20       kx += 1\n\
+             \x20       Save as 32-bit WAV file: outDir$ + \"extra_\" + string$(kx) + \".wav\"\n\
+             \x20   endif\n\
+             endfor\n",
+            f = praat_string_literal(filter)
+        ),
+        None => String::new(),
+    };
+
     // `Save as 32-bit WAV file:` rather than the plain `Save as WAV file:`, which writes 16-bit.
     // Praat cannot write float at all (its WAV writer only ever emits PCM), so int32 is the
     // widest return leg available; `model::wavread` already reads it, including the
@@ -265,7 +289,8 @@ pub fn driver_script(
          selectObject: last\n\
          Save as 32-bit WAV file: output_file$\n\
          {picture}\
-         {textgrid}"
+         {textgrid}\
+         {extras}"
     ))
 }
 

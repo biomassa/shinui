@@ -1373,6 +1373,14 @@ pub struct ProcessDef {
     /// ("Save MusicXML…", decided 2026-12-10).
     #[serde(default)]
     pub praat_side_file: Option<(String, String)>,
+    /// Sounds the script leaves besides its result, returned as separate files while a toggle
+    /// is on: (toggle param, text their Praat names contain). Sonic Syntax's phrases with
+    /// Extract_segments_as_sounds on (decided 2026-12-10).
+    #[serde(default)]
+    pub praat_extra_sounds: Option<(String, String)>,
+    /// The Apply label while that toggle is on (Apply adds the markers and opens the Sounds).
+    #[serde(default)]
+    pub praat_apply_label_extra: Option<String>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1925,6 +1933,8 @@ mod tests {
             praat_apply_label: None,
             praat_open_in_praat: false,
             praat_side_file: None,
+            praat_extra_sounds: None,
+            praat_apply_label_extra: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2022,6 +2032,8 @@ mod tests {
             praat_apply_label: None,
             praat_open_in_praat: false,
             praat_side_file: None,
+            praat_extra_sounds: None,
+            praat_apply_label_extra: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2133,6 +2145,8 @@ mod tests {
             praat_apply_label: None,
             praat_open_in_praat: false,
             praat_side_file: None,
+            praat_extra_sounds: None,
+            praat_apply_label_extra: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2215,6 +2229,8 @@ mod tests {
             praat_apply_label: None,
             praat_open_in_praat: false,
             praat_side_file: None,
+            praat_extra_sounds: None,
+            praat_apply_label_extra: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2305,6 +2321,8 @@ mod tests {
             praat_apply_label: None,
             praat_open_in_praat: false,
             praat_side_file: None,
+            praat_extra_sounds: None,
+            praat_apply_label_extra: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2380,6 +2398,8 @@ mod tests {
             praat_apply_label: None,
             praat_open_in_praat: false,
             praat_side_file: None,
+            praat_extra_sounds: None,
+            praat_apply_label_extra: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,
