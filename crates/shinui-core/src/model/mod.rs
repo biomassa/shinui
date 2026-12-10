@@ -15,6 +15,7 @@ pub mod history;
 pub mod io;
 pub mod par;
 pub mod praat;
+pub mod region_export;
 pub mod riff;
 pub mod selection;
 pub mod silence;

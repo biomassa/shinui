@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { homeDir } from "@tauri-apps/api/path";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -19,6 +20,7 @@ import LanesEditor, { type LanesSpec } from "./LanesEditor";
 import ArcsEditor, { type Arc, type ArcsSpec } from "./ArcsEditor";
 import { loadProcesses } from "./processes";
 import MenuBar from "./MenuBar";
+import { ChannelsPanel, ExportPanel, RegionsPanel } from "./ExportPanels";
 import ChoiceField from "./ChoiceField";
 import { Cards, JobsButton } from "./Jobs";
 import * as jobStore from "./jobs";
@@ -1284,6 +1286,38 @@ export default function App() {
     if (!isWav(info.path)) return saveFileAs(id);
     return writeFile(id, null, null, ditherFor.get(id) ?? false);
   }
+  // ---- export (M1′ B, decided 2026-12-10) ----
+  const [exportPath, setExportPath] = createSignal<string | null>(null);
+  const [regionsOpen, setRegionsOpen] = createSignal<string | null>(null);
+  const [channelsOpen, setChannelsOpen] = createSignal<string | null>(null);
+  /** A short note in the status bar ("Exported …"), gone after a few seconds. */
+  const [statusNote, setStatusNote] = createSignal<string | null>(null);
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  function note(text: string) {
+    setStatusNote(text);
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => setStatusNote(null), 5000);
+  }
+  async function exportFolder(): Promise<string> {
+    const f = file();
+    if (f?.path) return folderOf(f.path);
+    return lastSaveFolder ?? (await homeDir());
+  }
+  async function startExport() {
+    const f = file();
+    if (!f) return;
+    const stem = f.name.replace(/\.[^.]+$/, "");
+    const chosen = await saveDialog({
+      defaultPath: `${await exportFolder()}/${stem}.flac`,
+      filters: [
+        { name: "FLAC", extensions: ["flac"] },
+        { name: "MP3", extensions: ["mp3"] },
+      ],
+    });
+    if (!chosen) return;
+    setExportPath(/\.(flac|mp3)$/i.test(chosen) ? chosen : `${chosen}.flac`);
+  }
+
   async function saveAll() {
     for (const b of buffers().filter((x) => x.dirty)) await saveFile(b.buffer);
   }
@@ -1317,6 +1351,9 @@ export default function App() {
     save: { label: "Save", keys: ["Ctrl+S"], run: () => { const id = active(); if (id !== null) void saveFile(id); }, enabled: hasFile },
     saveAs: { label: "Save As…", keys: ["Ctrl+Shift+S"], run: () => { const id = active(); if (id !== null) void saveFileAs(id); }, enabled: hasFile },
     saveAll: { label: "Save All", keys: ["Ctrl+Alt+S"], run: () => void saveAll(), enabled: () => buffers().some((b) => b.dirty) },
+    exportFile: { label: "Export…", run: () => void startExport(), enabled: hasFile },
+    exportRegions: { label: "Export Regions…", keys: ["Ctrl+Shift+E"], run: () => void exportFolder().then(setRegionsOpen), enabled: () => hasFile() && markerList().length > 0 },
+    exportChannels: { label: "Export Channels…", run: () => void exportFolder().then(setChannelsOpen), enabled: hasFile },
     close: { label: "Close", keys: ["Ctrl+W"], run: () => { const id = active(); if (id !== null) void closeBuffer(id); }, enabled: hasFile },
     quit: { label: "Quit", keys: ["Ctrl+Q"], run: () => void requestQuit() },
     undo: { label: "Undo", keys: ["Ctrl+Z"], run: () => void stepHistory(false), enabled: () => !!file()?.canUndo },
@@ -1396,7 +1433,7 @@ export default function App() {
 
   // Menus as in the mockup (2026-12-07). Items appear only once they work; Process comes with M2.
   const menus: MenuDef[] = [
-    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "close" }, { command: "quit" }] },
+    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "close" }, { command: "quit" }] },
     {
       label: "Edit",
       mnemonic: "e",
@@ -1553,6 +1590,15 @@ export default function App() {
   return (
     <div class="app">
       <MenuBar menus={menus} commands={commands} />
+      <Show when={exportPath() && file()}>
+        <ExportPanel file={file()!} path={exportPath()!} onClose={() => setExportPath(null)} onDone={(t) => { setExportPath(null); note(t); }} />
+      </Show>
+      <Show when={regionsOpen() && file()}>
+        <RegionsPanel file={file()!} folder={regionsOpen()!} onClose={() => setRegionsOpen(null)} onDone={(t) => { setRegionsOpen(null); note(t); }} />
+      </Show>
+      <Show when={channelsOpen() && file()}>
+        <ChannelsPanel file={file()!} folder={channelsOpen()!} onClose={() => setChannelsOpen(null)} onDone={(t) => { setChannelsOpen(null); note(t); }} />
+      </Show>
       <Show when={pastePanel()}>
         {(p) => {
           const c = () => p().clip;
@@ -1943,6 +1989,9 @@ export default function App() {
               </span>
               <Show when={snap()}>
                 <span class="status-flag">Snap</span>
+              </Show>
+              <Show when={statusNote()}>
+                <span class="status-flag">{statusNote()}</span>
               </Show>
               <Show when={thresholdFlash()}>
                 <span class="status-flag">Transients {threshold()} dB</span>

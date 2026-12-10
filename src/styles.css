@@ -602,3 +602,15 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 }
 .marker-rename { width: 120px; height: 16px; font-size: 11.5px; padding: 0 3px; background: var(--base); color: var(--text); border: 1px solid #fab387; border-radius: 2px; }
 .flag-menu { position: fixed; z-index: 9000; }
+
+/* Export panels (M1′ B, 2026-12-10). */
+.export-card { width: 440px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.export-folder { flex: 1; min-width: 0; font-size: 12.5px; color: var(--subtext0); overflow-wrap: anywhere; }
+.export-opt { display: flex; align-items: center; gap: 8px; }
+.export-opt .prm-check { flex: 1; }
+.export-opt .prm-text { width: 90px; }
+.export-reason { font-size: 12.5px; color: var(--red); }
+.export-channels { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.export-ch-row { display: flex; align-items: center; gap: 8px; }
+.export-ch-row .seg button { white-space: nowrap; padding: 0 8px; }
+.export-ch-name { flex: 1; min-width: 0; font-size: 12px; color: var(--subtext0); overflow-wrap: anywhere; }

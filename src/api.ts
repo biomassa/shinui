@@ -133,6 +133,23 @@ export const markerEdit = (buffer: BufferId, op: "insert" | "delete" | "rename" 
   invoke<BufferInfo>("marker_edit", { buffer, op, position, label, to });
 export const markersAtTransients = (buffer: BufferId, thresholdDb: number) => invoke<[BufferInfo, number]>("markers_at_transients", { buffer, thresholdDb });
 export const risingEdge = (buffer: BufferId, from: number, forward: boolean, thresholdDb: number) => invoke<number | null>("rising_edge", { buffer, from, forward, thresholdDb });
+// ---- Export (M1′ B) ----
+export interface ExportPlan { files: string[]; existing: number }
+export const exportBlocker = (buffer: BufferId, bitrate: number | null) => invoke<string | null>("export_blocker", { buffer, bitrate });
+export const exportFile = (buffer: BufferId, path: string, bits: number | null, bitrate: number | null) => invoke<void>("export_file", { buffer, path, bits, bitrate });
+export const exportRegionsPlan = (buffer: BufferId, folder: string, subfolder: string, base: string) => invoke<ExportPlan>("export_regions_plan", { buffer, folder, subfolder, base });
+export const exportRegions = (
+  buffer: BufferId,
+  folder: string,
+  subfolder: string,
+  base: string,
+  bits: number,
+  dither: boolean,
+  o: { limitMs: number | null; normalizeDb: number | null; fadeInMs: number | null; fadeOutMs: number | null },
+) => invoke<number>("export_regions", { buffer, folder, subfolder, base, bits, dither, ...o });
+export const exportChannelsStart = (buffer: BufferId) => invoke<{ modes: string[]; originalChannels: number[]; stem: string }>("export_channels_start", { buffer });
+export const exportChannelsPlan = (buffer: BufferId, folder: string, subfolder: string, modes: string[]) => invoke<ExportPlan>("export_channels_plan", { buffer, folder, subfolder, modes });
+export const exportChannels = (buffer: BufferId, folder: string, subfolder: string, modes: string[]) => invoke<number>("export_channels", { buffer, folder, subfolder, modes });
 export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
   invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });
 export const undo = (buffer: BufferId) => invoke<BufferInfo>("undo", { buffer });

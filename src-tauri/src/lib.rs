@@ -582,6 +582,148 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
     Ok(info(buf, available))
 }
 
+// ---- Export (M1′ B, decided 2026-12-10) ----------------------------------------------------------
+
+/// Why `buffer` can't be exported in this format (None: it can). `bitrate` picks MP3.
+#[tauri::command]
+fn export_blocker(buffer: BufferId, bitrate: Option<u16>, state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
+    use shinui_core::model::export::{blocker, ExportSettings};
+    use shinui_core::model::io::BitDepth;
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    let settings = match bitrate {
+        Some(b) => ExportSettings::Mp3 { bitrate_kbps: b },
+        None => ExportSettings::Flac { depth: BitDepth::Int24, dither: false },
+    };
+    Ok(blocker(doc, settings))
+}
+
+/// Export… : the whole file as FLAC (`bits` 16 or 24) or MP3 (`bitrate`).
+#[tauri::command]
+fn export_file(buffer: BufferId, path: String, bits: Option<u16>, bitrate: Option<u16>, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    use shinui_core::model::export::{export, ExportSettings};
+    use shinui_core::model::io::BitDepth;
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    let settings = match bitrate {
+        Some(b) => ExportSettings::Mp3 { bitrate_kbps: b },
+        None => ExportSettings::Flac { depth: BitDepth::from_bits(bits.unwrap_or(24)), dither: false },
+    };
+    export(doc, std::path::Path::new(&path), settings).map_err(|e| e.to_string())
+}
+
+/// What an export into a folder would write, and how many of those files exist already.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportPlan {
+    files: Vec<String>,
+    existing: usize,
+}
+fn plan_of(paths: &[PathBuf]) -> ExportPlan {
+    ExportPlan {
+        files: paths.iter().map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect(),
+        existing: paths.iter().filter(|p| p.exists()).count(),
+    }
+}
+fn channel_modes(modes: &[String]) -> Vec<shinui_core::model::channel_export::ChannelExportMode> {
+    use shinui_core::model::channel_export::ChannelExportMode as M;
+    modes.iter().map(|m| match m.as_str() { "skip" => M::Skip, "pair" => M::PairWithNext, _ => M::Mono }).collect()
+}
+
+#[tauri::command]
+fn export_regions_plan(buffer: BufferId, folder: String, subfolder: String, base: String, state: tauri::State<'_, AppState>) -> Result<ExportPlan, String> {
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    let dir = PathBuf::from(folder).join(subfolder);
+    Ok(plan_of(&shinui_core::model::region_export::region_paths(doc, &dir, &base)))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+fn export_regions(
+    buffer: BufferId,
+    folder: String,
+    subfolder: String,
+    base: String,
+    bits: u16,
+    dither: bool,
+    limit_ms: Option<f64>,
+    normalize_db: Option<f32>,
+    fade_in_ms: Option<f64>,
+    fade_out_ms: Option<f64>,
+    state: tauri::State<'_, AppState>,
+) -> Result<usize, String> {
+    use shinui_core::model::io::BitDepth;
+    use shinui_core::model::region_export::{export_regions, RegionOptions};
+    let store = state.engine.buffers();
+    let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    let dir = PathBuf::from(folder).join(subfolder);
+    let depth = BitDepth::from_bits(bits);
+    let opts = RegionOptions { limit_length_ms: limit_ms, normalize_db, fade_in_ms, fade_out_ms };
+    export_regions(doc, &dir, &base, depth, dither && depth.supports_dither(), opts).map(|f| f.len()).map_err(|e| e.to_string())
+}
+
+/// Export Channels' starting point: tui-wave's default modes per channel, and the channels'
+/// original numbers (names keep them after Remove Empty Channels).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChannelsStart {
+    modes: Vec<String>,
+    original_channels: Vec<usize>,
+    stem: String,
+}
+#[tauri::command]
+fn export_channels_start(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<ChannelsStart, String> {
+    use shinui_core::model::channel_export::{default_modes_for, ChannelExportMode as M};
+    let store = state.engine.buffers();
+    let buf = store.get(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
+    let originals: Vec<usize> = (0..doc.channel_count()).map(|c| doc.original_channel_number(c)).collect();
+    let modes = default_modes_for(&originals).into_iter().map(|m| match m { M::Mono => "mono", M::Skip => "skip", M::PairWithNext => "pair" }.to_string()).collect();
+    Ok(ChannelsStart { modes, original_channels: originals, stem: buf.stem() })
+}
+
+#[tauri::command]
+fn export_channels_plan(buffer: BufferId, folder: String, subfolder: String, modes: Vec<String>, state: tauri::State<'_, AppState>) -> Result<ExportPlan, String> {
+    use shinui_core::model::channel_export::plan_for;
+    let store = state.engine.buffers();
+    let buf = store.get(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
+    let originals: Vec<usize> = (0..doc.channel_count()).map(|c| doc.original_channel_number(c)).collect();
+    let dir = PathBuf::from(folder).join(subfolder);
+    let stem = buf.stem();
+    let paths: Vec<PathBuf> = plan_for(&channel_modes(&modes), &originals).iter().map(|f| dir.join(format!("{stem}_{}.wav", f.suffix))).collect();
+    Ok(plan_of(&paths))
+}
+
+#[tauri::command]
+fn export_channels(buffer: BufferId, folder: String, subfolder: String, modes: Vec<String>, state: tauri::State<'_, AppState>) -> Result<usize, String> {
+    use shinui_core::model::channel_export::{export_streaming, plan_for};
+    use shinui_core::model::io::BitDepth;
+    let store = state.engine.buffers();
+    let buf = store.get(buffer).ok_or("that buffer is no longer open")?;
+    let doc = buf.doc();
+    let originals: Vec<usize> = (0..doc.channel_count()).map(|c| doc.original_channel_number(c)).collect();
+    let files = plan_for(&channel_modes(&modes), &originals);
+    if files.is_empty() {
+        return Err("Every channel is set to Skip.".into());
+    }
+    let dir = PathBuf::from(folder).join(subfolder);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let total = doc.len_samples() as u64;
+    let read = |first: u64, frames: usize, out: &mut Vec<Vec<f32>>| -> std::io::Result<usize> {
+        let s = first as usize;
+        let e = (s + frames).min(doc.len_samples());
+        out.clear();
+        for ch in doc.channels.iter() {
+            out.push(ch[s.min(e)..e].to_vec());
+        }
+        Ok(e.saturating_sub(s))
+    };
+    export_streaming(total, read, &files, &dir, &buf.stem(), BitDepth::from_bits(doc.bits_per_sample), doc.sample_rate, &doc.markers, &doc.head_tail_marks, |_, _| true)
+        .map_err(|e| e.to_string())
+}
+
 // ---- Markers (M1′ E, decided 2026-12-09) -------------------------------------------------------
 
 #[derive(Serialize, Clone)]
@@ -1219,7 +1361,14 @@ pub fn run() {
             markers,
             marker_edit,
             markers_at_transients,
-            rising_edge
+            rising_edge,
+            export_blocker,
+            export_file,
+            export_regions_plan,
+            export_regions,
+            export_channels_start,
+            export_channels_plan,
+            export_channels
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

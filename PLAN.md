@@ -290,7 +290,19 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
       Cancel skips one and leaves it marked; errors "Can't save file", "<file>: <reason>".
       tui-wave's spec: Save, Save As (16/24-bit int or 32-bit float, dither), Save All;
       staged writes; FLAC/AIFF sources redirect to Save As; dirty state; close/quit prompts
-- [ ] B. Export (§11, §13): FLAC and MP3 (1-2 channels, CBR, rate checks), Export Regions
+- [x] B. Export (§11, §13) — built and checked on Xvfb 2026-12-10 (regions, channels, MP3 refusal). Decided 2026-12-10 (user): File menu Export… (FLAC/MP3), Export
+      Regions… (Ctrl+Shift+E, greyed without markers), Export Channels…, after Save All, no
+      toolbar buttons. Export… like Save As: save dialog first (FLAC/MP3 by its file type), then a
+      panel "Export": FLAC "Depth" 16-bit / 24-bit (the file's own if 16, else 24), MP3 "Bitrate"
+      128–320 "<n> kbps" (320); the reason replaces Export when >2 channels or an MP3-illegal
+      rate. Regions and Channels: a panel with Folder (the file's folder, "Choose…"),
+      Subfolder, options; Regions: Base name, Depth (the file's), Dither (off), Limit length (ms,
+      off 1000), Normalize (dBFS, off 0.0), Fade in (ms, on 5), Fade out (ms, on 5), line "<n>
+      regions → <base>-001.wav … <base>-<n>.wav"; Channels: rows "Ch <n>" Mono / Skip / Pair
+      with next (tui-wave's defaults) with the output name. Existing files: "<n> files already
+      exist in <folder>. Replace them?" Replace / Cancel. Done: status bar "Exported <file>" /
+      "Exported <n> files to <folder>"; errors "Can't export".
+      tui-wave's spec: FLAC and MP3 (1-2 channels, CBR, rate checks), Export Regions
       (subfolder, base name, depth, dither, optional limit length / normalize / fade in / fade
       out per region), Export Channels (Mono / Skip / Pair with next per channel, zero-padded names,
       markers carried over)
