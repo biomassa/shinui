@@ -881,6 +881,10 @@ Sub-steps:
         catalog `praat_side_file`, the runner keeps the file as the result's sidecar,
         `save_result_side_file`. Real-Praat test: score-partwise MusicXML. Checked on Xvfb:
         the button and New buffer only (the save dialog itself not driven on Xvfb).
+  - [x] `Analysis/OM_Score_Transformer.praat`: left out, "exclude score-related stuff" (user,
+        2026-12-10); in NEVER_PLANNED. Score-related scripts in the rest of the review are
+        treated the same; the two built before (Formant to MusicXML's score, Pitch Contour
+        Graphic Score) are kept unless the user says otherwise.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

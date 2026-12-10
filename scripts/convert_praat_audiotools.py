@@ -3731,6 +3731,9 @@ def apply_note_edits(params: list, edits: dict) -> str | None:
 # is pure install cost, so anything imported by these helpers and nothing else comes back out of
 # `PY_ALLOWED_IMPORTS` -- see `cv2` there.
 NEVER_PLANNED: dict[str, str] = {
+    # Score-related scripts are left out (the user, 2026-12-10, in the gui_blocking review).
+    "Analysis/OM_Score_Transformer.praat":
+        "score-related: left out (decided 2026-12-10)",
     # An older copy upstream kept beside the current one: same author, same idea, v0.2 against
     # `Spectral_Painter.praat` v0.7, which is in the catalog (decided 2026-12-07).
     "Spectral/Spectral Painter.praat":

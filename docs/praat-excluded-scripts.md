@@ -21,11 +21,10 @@ asks for a folder with chooseDirectory$, a modal that cannot be answered under -
 
 - `Analysis/Recursive WAV opener.praat`
 
-## `gui_blocking` (23)
+## `gui_blocking` (22)
 
 uses an interactive/GUI construct that segfaults or hangs under --run
 
-- `Analysis/OM_Score_Transformer.praat`
 - `Analysis/Pitch Loop Finder.praat`
 - `Analysis/Pitch_Loop_Finder.praat`
 - `Analysis/Scala_Scale_Auralizer.praat`
@@ -57,9 +56,10 @@ contains a hardcoded absolute path that only resolves on its author's machine
 - `Vector Chain/Matrix_Chain.praat`
 - `Vector Chain/Send_to_Ableton.praat`
 
-## `never_planned` (10)
+## `never_planned` (11)
 
 - `Analysis/Batch_Channel_Format_Exporter.praat` — writes a folder of files elsewhere; nothing returns to the editor
+- `Analysis/OM_Score_Transformer.praat` — score-related: left out (decided 2026-12-10)
 - `CDP/CDP_Process_Explorer.praat` — an interactive browser of CDP processes, which the app's CDP backend already provides
 - `CDP/internal/cdp_engine.praat` — shared library of the CDP scripts, not a process
 - `Spatial & Surround/22_2_Stem_Renderer.praat` — needs an external HRIR library on disk, which this app does not manage
