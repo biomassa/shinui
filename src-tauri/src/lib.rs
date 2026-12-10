@@ -501,17 +501,38 @@ fn decide(pending: u64, open_as_new: bool, state: tauri::State<'_, AppState>) ->
 /// Plays a cached result (a preview) from `from`, looped over its whole length. A new key
 /// replaces what is looping, keeping the position, so a fresh render takes over seamlessly.
 #[tauri::command]
-fn play_result(key: String, from: Option<usize>, state: tauri::State<'_, AppState>) -> Result<(), String> {
+fn play_result(key: String, from: Option<usize>, mix: Option<Vec<(f32, f32)>>, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let k = CacheKey::parse(&key).ok_or("bad result key")?;
     let out = state.engine.result(k).ok_or("that result is no longer cached")?;
     let audio = out.value.audio().ok_or("that result isn't audio")?;
     let len = audio.frames();
+    // A stereo monitor of a multichannel result: per channel (left, right) gains, then the
+    // peak to 0.9 (Spatial Trajectory Painter's monitor, decided 2026-12-10).
+    let channels: Vec<Vec<f32>> = match &mix {
+        Some(gains) => {
+            let mut lr = vec![vec![0.0f32; len]; 2];
+            for (c, ch) in audio.channels.iter().enumerate() {
+                let Some(&(gl, gr)) = gains.get(c) else { continue };
+                for (i, &x) in ch.iter().enumerate() {
+                    lr[0][i] += x * gl;
+                    lr[1][i] += x * gr;
+                }
+            }
+            let peak = lr.iter().flatten().fold(0.0f32, |m, x| m.max(x.abs()));
+            if peak > 0.0 {
+                let g = 0.9 / peak;
+                lr.iter_mut().flatten().for_each(|x| *x *= g);
+            }
+            lr
+        }
+        None => audio.channels.as_ref().clone(),
+    };
     let mut slot = state.preview.lock().unwrap();
     let position = slot.as_ref().map(|(_, p)| p.position.load(Ordering::Relaxed)).unwrap_or(0);
     if let Some((_, p)) = slot.as_ref() {
         p.pause();
     }
-    let player = AudioEngine::try_new(audio.channels.as_ref().clone(), audio.sample_rate).ok_or("no audio output device")?;
+    let player = AudioEngine::try_new(channels, audio.sample_rate).ok_or("no audio output device")?;
     let start = from.unwrap_or(position).min(len.saturating_sub(1));
     player.play_looped(start, 0, len);
     *slot = Some((k, player));

@@ -14,6 +14,54 @@ export interface Lane {
   /** Values within this of 0 snap to 0. */
   snapZero: number;
   marks: [number, string][];
+  /** A lane whose values go round (azimuth, a ring of speakers): between points it takes the
+   * shorter way, across the edge if need be (Spatial Trajectory Painter, 2026-12-10). */
+  wrap?: boolean;
+}
+
+/** A small top view of lane 1's path (decided 2026-12-10): azimuth in degrees (0 front, +90
+ * left), or channel positions of a ring (1 at the front, clockwise) or a line (left → right). */
+export type LanesMap = { kind: "azimuth" } | { kind: "ring" | "line"; n: number };
+
+/** `pts` as runs of [t, v] to draw: a wrapping lane's step that is shorter across the edge is
+ * split there. */
+export function wrapRuns(pts: [number, number][], lo: number, hi: number, wrap: boolean): [number, number][][] {
+  if (!wrap || pts.length < 2) return [pts];
+  const period = hi - lo;
+  const runs: [number, number][][] = [[pts[0]]];
+  for (let i = 1; i < pts.length; i++) {
+    const [t0, v0] = pts[i - 1];
+    const [t1, v1] = pts[i];
+    let d = v1 - v0;
+    if (Math.abs(d) > period / 2) d -= Math.sign(d) * period;
+    const end = v0 + d;
+    if (end > hi || end < lo) {
+      const edge = end > hi ? hi : lo;
+      const f = (edge - v0) / (end - v0);
+      const tc = t0 + f * (t1 - t0);
+      runs[runs.length - 1].push([tc, edge]);
+      runs.push([[tc, edge === hi ? lo : hi], [t1, v1]]);
+    } else runs[runs.length - 1].push([t1, v1]);
+  }
+  return runs;
+}
+
+/** Lane 1's value at `t`: linear between points (the shorter way round when it wraps), held
+ * outside them. */
+function valueAt(pts: [number, number][], t: number, lo: number, hi: number, wrap: boolean): number {
+  if (!pts.length) return 0;
+  if (t <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [t0, v0] = pts[i - 1];
+    const [t1, v1] = pts[i];
+    if (t <= t1) {
+      let d = v1 - v0;
+      const period = hi - lo;
+      if (wrap && Math.abs(d) > period / 2) d -= Math.sign(d) * period;
+      return v0 + (t1 > t0 ? (t - t0) / (t1 - t0) : 0) * d;
+    }
+  }
+  return pts[pts.length - 1][1];
 }
 
 export interface LanesSpec {
@@ -23,6 +71,7 @@ export interface LanesSpec {
   duration: number;
   /** Render: applies every lane and renders the preview, keeping the editor open. */
   render?: (lanes: [number, number][][]) => void;
+  map?: LanesMap;
 }
 
 export default function LanesEditor(props: {
@@ -204,7 +253,9 @@ export default function LanesEditor(props: {
                     y2={vy(k, pts()[pts().length - 1][1])}
                     class="lane-hold"
                   />
-                  <polyline points={pts().map(([t, v]) => `${tx(t)},${vy(k, v)}`).join(" ")} class="auto-line" />
+                  <For each={wrapRuns(pts(), lane().min, lane().max, !!lane().wrap)}>
+                    {(run) => <polyline points={run.map(([t, v]) => `${tx(t)},${vy(k, v)}`).join(" ")} class="auto-line" />}
+                  </For>
                   <For each={pts()}>
                     {([t, v], i) => {
                       const on = () => sel()?.[0] === k && sel()?.[1] === i();
@@ -216,6 +267,54 @@ export default function LanesEditor(props: {
             );
           }}
         </Index>
+        <Show when={s.map}>
+          {(m) => {
+            const R = 44;
+            const cx = () => props.width - R - 64;
+            const cy = () => top + R + 20;
+            const l0 = () => s.lanes[0];
+            /** A value as a point on the map. */
+            const at = (v: number): [number, number] => {
+              const mm = m();
+              if (mm.kind === "azimuth") {
+                const a = (v * Math.PI) / 180;
+                return [cx() - R * Math.sin(a), cy() - R * Math.cos(a)];
+              }
+              if (mm.kind === "ring") {
+                const a = ((v - 1) / mm.n) * 2 * Math.PI;
+                return [cx() + R * Math.sin(a), cy() - R * Math.cos(a)];
+              }
+              const f = mm.n > 1 ? (v - 1) / (mm.n - 1) : 0.5;
+              return [cx() - R + f * 2 * R, cy()];
+            };
+            const path = () => {
+              const pts = lanes()[0] ?? [];
+              if (!pts.length) return "";
+              return Array.from({ length: 121 }, (_, i) => at(valueAt(pts, (i / 120) * s.duration, l0().min, l0().max, !!l0().wrap)))
+                .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
+                .join(" ");
+            };
+            const start = () => at(valueAt(lanes()[0] ?? [], 0, l0().min, l0().max, !!l0().wrap));
+            const speakers = () => {
+              const mm = m();
+              return mm.kind === "azimuth" ? [] : Array.from({ length: mm.n }, (_, c) => at(c + 1));
+            };
+            return (
+              <g class="lanes-map">
+                <rect x={cx() - R - 14} y={cy() - R - 14} width={2 * R + 28} height={2 * R + 28} rx="8" class="lanes-map-bg" />
+                <Show when={m().kind !== "line"} fallback={<line x1={cx() - R} x2={cx() + R} y1={cy()} y2={cy()} class="lanes-map-ring" />}>
+                  <circle cx={cx()} cy={cy()} r={R} class="lanes-map-ring" />
+                  <line x1={cx()} x2={cx()} y1={cy() - R - 6} y2={cy() - R + 4} class="lanes-map-front" />
+                </Show>
+                <For each={speakers()}>{([x, y]) => <circle cx={x} cy={y} r="2.5" class="lanes-map-spk" />}</For>
+                <polyline points={path()} class="lanes-map-path" />
+                <Show when={(lanes()[0] ?? []).length}>
+                  <circle cx={start()[0]} cy={start()[1]} r="3.5" class="lanes-map-start" />
+                </Show>
+              </g>
+            );
+          }}
+        </Show>
       </svg>
     </div>
   );

@@ -158,7 +158,14 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
     const n = untitled.indexOf(b);
     return n <= 0 ? "More settings" : `More settings ${n + 1}`;
   };
-  const notesBefore = (i: number) => def()?.param_notes.filter((n) => n.before === i) ?? [];
+  /** A note written after a settings page's last field belongs to that page, not to the field
+   * after it (Spatial Trajectory Painter's Distance note, 2026-12-10). */
+  const pageTail = (i: number) => i > 0 && pageOf(i - 1) !== null && (i >= (def()?.params.length ?? 0) || pageOf(i) !== pageOf(i - 1));
+  const allNotesBefore = (i: number) => def()?.param_notes.filter((n) => n.before === i) ?? [];
+  const isTail = (i: number, n: object) => pageTail(i) && !(n as { section?: boolean }).section;
+  const notesBefore = (i: number) => allNotesBefore(i).filter((n) => !isTail(i, n));
+  /** The notes ending the page `i` is the last field of. */
+  const notesAfter = (i: number) => allNotesBefore(i + 1).filter((n) => isTail(i + 1, n));
 
   const Param = (p: ParamDef, i: number) => {
     const own = ctx.envelopes?.custom?.(i);
@@ -623,6 +630,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
             <Show when={pageOf(i()) === null || openPages().has(pageOf(i())!)}>
               <For each={notesBefore(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
               <Show when={!ctx.hidden(p, i())}>{Param(p, i())}</Show>
+              <For each={notesAfter(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
             </Show>
           </>
         )}

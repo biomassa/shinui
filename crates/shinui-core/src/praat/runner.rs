@@ -1308,6 +1308,52 @@ mod tests {
         assert!(middle < start * 0.3, "the −20 dB dip: middle {middle}, start {start}");
     }
 
+    /// Spatial Trajectory Painter runs headless with a path drawn in the app (M2′, decided
+    /// 2026-12-10): an 8-channel line array, position 1 → 8 over two seconds. Channel 1 is loud
+    /// at the start and quiet at the end, channel 8 the other way round. Ambisonic, a turn from
+    /// 0° to 90° makes four ACN channels.
+    #[test]
+    fn spatial_trajectory_painter_runs_with_a_path_drawn_in_the_app() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Spatial & Surround/Spatial_Trajectory_Painter.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_spatial_surround_spatial_trajectory_painter").expect("in catalog");
+        use crate::model::cdp::ParamValue as V;
+        let tone: Vec<f32> = (0..88_200).map(|i| (i as f32 * 220.0 * std::f32::consts::TAU / 44_100.0).sin() * 0.5).collect();
+        let peak = |ch: &[f32], at: f64| {
+            let i = (at * 44_100.0) as usize;
+            ch[i..i + 2_000].iter().fold(0f32, |m, x| m.max(x.abs()))
+        };
+        let run_with = |amb: bool, path: Vec<(f64, f64)>| {
+            let values: Vec<_> = def
+                .params
+                .iter()
+                .map(|p| match p.name.as_str() {
+                    "Output_representation" => V::Choice(usize::from(amb)),
+                    "Number_of_channels" => V::Choice(2),
+                    "Trajectory" => V::Breakpoints(path.clone()),
+                    "Elevation" => V::Breakpoints(vec![]),
+                    _ => p.kind.default_value(),
+                })
+                .collect();
+            let mut job = job_with("", Duration::from_secs(120));
+            job.inputs = vec![vec![tone.clone()]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let out = run_with(false, vec![(0.0, 1.0), (2.0, 8.0)]);
+        assert_eq!(out.result.len(), 8, "an 8-channel speaker array");
+        let (first, last) = (&out.result[0], &out.result[7]);
+        assert!(peak(first, 0.05) > 4.0 * peak(first, 1.9), "channel 1 fades out");
+        assert!(peak(last, 1.9) > 4.0 * peak(last, 0.05), "channel 8 fades in");
+        let amb = run_with(true, vec![(0.0, 0.0), (2.0, 90.0)]);
+        assert_eq!(amb.result.len(), 4, "first-order ambiX");
+    }
+
     /// UPIC Draw Synthesis runs headless with arcs drawn in the app (M2′): arc 1 as seeded, arc 2
     /// left empty (a gap the script skips), arc 3 drawn and set to Line. `Number_of_arcs` comes
     /// from the drawing (3). One second, so the mix must be ~1 s and not silent.

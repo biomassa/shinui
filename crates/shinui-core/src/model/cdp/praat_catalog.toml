@@ -68632,6 +68632,132 @@ kind = "toggle"
 default = false
 
 [[process]]
+key = "praat_spatial_surround_spatial_trajectory_painter"
+bin = "Spatial & Surround/Spatial_Trajectory_Painter.praat"
+title = "Spatial Trajectory Painter"
+category = "praat"
+subcategory = "Spatial"
+short_description = "Draw a spatial trajectory for a Sound directly in the Demo window, in real units, hear a stereo monitor of it, and commit the multichannel result - one session "
+description = "Draw a spatial trajectory for a Sound directly in the Demo window, in real units, hear a stereo monitor of it, and commit the multichannel result - one session instead of v0.7.5's two phases (RealTier editors with Ctrl-T points, Set range..., reselect the mono Sound + tiers, run again).\n\nLanes (time runs left to right, aligned with the source waveform): SPEAKER ARRAY   Position lane in channel numbers (1..N; Ring: 1..N+1, where N+1 is channel 1 again) AMBISONIC       Azimuth lane in degrees, ambiX convention: 0 = front, +90 = LEFT, -90 = right, +-180 = back Elevation lane in degrees (-90..+90); no points = 0 deg for the whole sound (v0.7.5 \"Fixed elevation\") Between points the path is linear; azimuth (and Ring position) take the SHORTER way round: 170 -> -170 crosses behind the listener (20 deg), not through the front (340 deg). A full turn therefore needs points less than 180 deg (Ring: N/2 channels) apart. The map shows the path taken.\n\nThe DSP uses frame sampling, equal-power speaker gains or full-3D ACN/SN3D gain tiers, Formula multiply, shared peak protection, stacking, and a general real-spherical-harmonic encoder supporting HOA orders 1-5. It is fed RealTiers built from the drawn points in its Absolute mode (speaker: Base 1, Step 1; ambisonic: degrees). A commit here equals v0.7.5 Phase 2 on the same tiers."
+praat_form_locks = [["Edit_details", 1], ["Output_name", "movement_output"]]
+input = "wav"
+praat_drawing = { title = "Trajectory", lines_after = ["action$ = \"commit\""], kind = "trajectory", fields = { channels = "Number_of_channels", order = "Ambisonic_order", representation = "Output_representation", topology = "Topology" } }
+praat_pause_titles = ["Distance and rendering details"]
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+param_notes = [
+  { before = 0, text = "Draw the trajectory over the waveform; these fix the output format." },
+  { before = 5, text = "Ambisonic trajectory" },
+  { before = 7, text = "Rendering" },
+  { before = 8, text = "Distance is inverse-distance amplitude only; no near-field compensation." },
+]
+
+[[process.params]]
+name = "Output_representation"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Speaker array", "Ambisonic trajectory (ambiX ACN/SN3D)"]
+default = 0
+
+[[process.params]]
+name = "Number_of_channels"
+description = ""
+automatable = false
+kind = "choice"
+options = ["4", "6", "8", "12", "16"]
+default = 2
+
+[[process.params]]
+name = "Topology"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Line (clamp at ends)", "Ring (wrap around)"]
+default = 0
+
+[[process.params]]
+name = "Ambisonic_order"
+description = ""
+automatable = false
+kind = "choice"
+options = ["First order (4 ch)", "Second order (9 ch)", "Third order (16 ch)", "Fourth order (25 ch)", "Fifth order (36 ch)"]
+default = 0
+
+[[process.params]]
+name = "Draw_visualization"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Distance (meters)"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trajectory rotation (degrees)"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Control rate (Hz)"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 100.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trajectory"
+praat_drawn_curve = { count = "nP[1]", times = "pT[1, {i}]", values = "pV[1, {i}]", base = 0, lane = "Position (channel)" }
+description = ""
+automatable = false
+kind = "number"
+min = -180.0
+max = 180.0
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Elevation"
+praat_drawn_curve = { count = "nP[2]", times = "pT[2, {i}]", values = "pV[2, {i}]", base = 0, lane = "Elevation (°)", optional = true, snap_zero = 2.0 }
+description = ""
+automatable = false
+kind = "number"
+min = -90.0
+max = 90.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process]]
 key = "praat_spatial_surround_spectral_panning_mapper"
 bin = "Spatial & Surround/Spectral_Panning_Mapper.praat"
 title = "Spectral Panning Mapper"

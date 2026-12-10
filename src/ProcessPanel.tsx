@@ -398,6 +398,11 @@ export default function ProcessPanel(props: {
   const laneRange = (i: number): [number, number] => {
     const c = curveOf(i);
     const p = def()!.params[i] as unknown as { min: number; max: number };
+    // The trajectory's range follows the representation (channels, or degrees).
+    if (trajKind() && c?.lane === "Position (channel)") {
+      const t = traj();
+      return t.amb ? [-180, 180] : [1, t.ring ? t.n + 1 : t.n];
+    }
     if (c?.range_param) {
       const j = def()!.params.findIndex((q) => q.name === c.range_param);
       const r = j >= 0 ? ((values[j] as { Number?: number })?.Number ?? NaN) : NaN;
@@ -419,10 +424,62 @@ export default function ProcessPanel(props: {
   const snapshot = (idx: number[]) => idx.map((i) => [i, JSON.parse(JSON.stringify(values[i])) as ParamValue] as const);
   const restore = (snap: (readonly [number, ParamValue])[]) => snap.forEach(([i, v]) => setValue(i, v));
 
+  // ---- Spatial Trajectory Painter (decided 2026-12-10) ----
+  const trajKind = () => (drawing() as { kind?: string | null } | null)?.kind === "trajectory";
+  /** The representation its form fields choose. */
+  const traj = () => {
+    const amb = fieldNumber("representation", 0) === 1;
+    const chOpt = fieldIndex("channels") >= 0 ? (def()!.params[fieldIndex("channels")] as unknown as { options: string[] }).options : ["8"];
+    const n = Number(chOpt[fieldNumber("channels", 2)] ?? 8);
+    const ring = fieldNumber("topology", 0) === 1;
+    const order = fieldNumber("order", 0) + 1;
+    return { amb, n, ring, channels: amb ? (order + 1) * (order + 1) : n };
+  };
+  /** The script's stereo monitor gains per output channel (its `monitorMix`). */
+  const monitorGains = (): [number, number][] | null => {
+    if (!trajKind()) return null;
+    const t = traj();
+    return Array.from({ length: t.channels }, (_, i): [number, number] => {
+      const c = i + 1;
+      if (t.amb) return c === 1 ? [0.5, 0.5] : c === 2 ? [0.5, -0.5] : [0, 0];
+      if (t.ring) {
+        const a = ((c - 1) / t.n) * 2 * Math.PI;
+        return [0.5 * (1 - Math.sin(a)), 0.5 * (1 + Math.sin(a))];
+      }
+      const x = t.n > 1 ? (c - 1) / (t.n - 1) : 0.5;
+      return [Math.cos((x * Math.PI) / 2), Math.sin((x * Math.PI) / 2)];
+    });
+  };
+  /** Fields that don't apply to the chosen representation, and the Elevation row (it is drawn
+   * in the Trajectory editor). */
+  const trajHidden = (p: ParamDef) => {
+    if (!trajKind()) return false;
+    const f = (drawing() as { fields?: Record<string, string> }).fields ?? {};
+    const amb = traj().amb;
+    if (p.name === f.channels || p.name === f.topology) return amb;
+    if (p.name === f.order) return !amb;
+    return (p as unknown as { praat_drawn_curve?: { lane?: string } }).praat_drawn_curve?.lane === "Elevation (°)";
+  };
+  // An untouched path follows the representation: still at the front (decided 2026-12-10).
+  createEffect(
+    on(
+      () => (trajKind() ? traj().amb : null),
+      (amb, prev) => {
+        if (amb === null || prev === undefined || prev === null || amb === prev) return;
+        const i = def()!.params.findIndex((p) => (p as unknown as { praat_drawn_curve?: unknown }).praat_drawn_curve);
+        const pts = (values[i] as { Breakpoints?: [number, number][] })?.Breakpoints ?? [];
+        const still = pts.every(([, v]) => v === (prev ? 0 : 1));
+        const v = amb ? 0 : 1;
+        if (still) setValue(i, { Breakpoints: [[0, v], [Math.max(0.001, props.duration), v]] });
+      },
+    ),
+  );
+
   async function openLanes() {
     const d = def();
     const dr = drawing();
     if (!d || !dr) return;
+    if (trajKind()) return openTrajectory();
     const idx = d.params.map((_, i) => i).filter((i) => curveOf(i));
     const before = snapshot(idx);
     const put = (lanes: [number, number][][]) => idx.forEach((i, k) => setValue(i, { Breakpoints: lanes[k] }));
@@ -443,6 +500,45 @@ export default function ProcessPanel(props: {
           marks: c.marks ?? [],
         };
       }),
+    });
+    if (r) put(r);
+    else restore(before);
+  }
+
+  /** The Trajectory editor: lane 1 relabelled and ranged by the representation, Elevation for
+   * ambisonic only, and the top-view map. */
+  async function openTrajectory() {
+    const d = def()!;
+    const idx = d.params.map((_, i) => i).filter((i) => curveOf(i));
+    const [posI, elI] = idx;
+    const t = traj();
+    const pts = (i: number) => ((values[i] as { Breakpoints?: [number, number][] })?.Breakpoints ?? []).map(([a, b]) => [a, b] as [number, number]);
+    const before = snapshot(idx);
+    const lanes = [
+      t.amb
+        ? { label: "Azimuth (°)", min: -180, max: 180, points: pts(posI), optional: false, snapZero: 2, marks: [[180, "Back"], [90, "Left"], [0, "Front"], [-90, "Right"], [-180, "Back"]] as [number, string][], wrap: true }
+        : {
+            label: "Position (channel)",
+            min: 1,
+            max: t.ring ? t.n + 1 : t.n,
+            points: pts(posI).map(([a, v]) => [a, Math.min(t.ring ? t.n + 1 : t.n, Math.max(1, v))] as [number, number]),
+            optional: false,
+            snapZero: 0,
+            marks: Array.from({ length: t.ring ? t.n + 1 : t.n }, (_, c) => [c + 1, String(c >= t.n ? 1 : c + 1)] as [number, string]),
+            wrap: t.ring,
+          },
+      ...(t.amb ? [{ label: "Elevation (°)", min: -90, max: 90, points: pts(elI), optional: true, snapZero: 2, marks: [] as [number, string][] }] : []),
+    ];
+    const put = (r: [number, number][][]) => {
+      setValue(posI, { Breakpoints: r[0] });
+      if (t.amb) setValue(elI, { Breakpoints: r[1] ?? [] });
+    };
+    const r = await props.editLanes({
+      render: rendering(put),
+      title: drawing()!.title,
+      duration: Math.max(0.001, props.duration),
+      lanes,
+      map: t.amb ? { kind: "azimuth" } : { kind: t.ring ? "ring" : "line", n: t.n },
     });
     if (r) put(r);
     else restore(before);
@@ -664,7 +760,7 @@ export default function ProcessPanel(props: {
         if (playOnReady()) {
           setPlayOnReady(false);
           void playWet();
-        } else if (playing() === "wet") void api.playResult(key, null);
+        } else if (playing() === "wet") void api.playResult(key, null, monitorGains());
       }
     } else if (ev.kind === "jobFailed" && ev.job === previewJob && !ev.cancelled) {
       setPlayOnReady(false);
@@ -686,7 +782,7 @@ export default function ProcessPanel(props: {
     const s = status();
     if (s.kind !== "ready") return;
     await props.stopEditorPlayback();
-    await api.playResult(s.key, playing() === null ? 0 : null);
+    await api.playResult(s.key, playing() === null ? 0 : null, monitorGains());
     setPlaying("wet");
   }
 
@@ -786,7 +882,7 @@ export default function ProcessPanel(props: {
                   setValue,
                   duration: () => props.duration,
                   inputCount,
-                  hidden: (p, i) => i === presetParam() || isPlayToggle(p),
+                  hidden: (p, i) => i === presetParam() || isPlayToggle(p) || trajHidden(p),
                   pitchError,
                   pitchSource: {
                     options: () => ownRows().filter((r) => r.kind === "curve").map((r) => ({ id: r.id, name: r.name })),

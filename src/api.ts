@@ -96,7 +96,8 @@ export const processDef = (key: string) => invoke<unknown>("process_def", { key 
 export const applyProcess = (args: ApplyArgs) => invoke<number>("apply_process", { args });
 export const cancelJob = (job: number) => invoke<void>("cancel_job", { job });
 export const decide = (pending: number, openAsNew: boolean) => invoke<BufferId | null>("decide", { pending, openAsNew });
-export const playResult = (key: string, from: number | null) => invoke<void>("play_result", { key, from });
+/** `mix`: per-channel (left, right) gains for a stereo monitor of a multichannel result. */
+export const playResult = (key: string, from: number | null, mix: [number, number][] | null = null) => invoke<void>("play_result", { key, from, mix });
 export const stopResult = () => invoke<void>("stop_result");
 export const resultTransport = () => invoke<{ key: string | null; playing: boolean; position: number }>("result_transport");
 

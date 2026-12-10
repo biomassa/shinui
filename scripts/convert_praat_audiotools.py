@@ -470,6 +470,25 @@ DRAWING_HOISTS: dict[str, dict] = {
         "curves": upic_curves(),
         "choices": upic_choices(),
     },
+    # Spatial Trajectory Painter (decided 2026-12-10): lane 1 is the position (channel numbers,
+    # speaker array) or the azimuth (degrees, ambisonic); lane 2 the elevation (ambisonic only,
+    # optional: no points = 0 deg). The app relabels and ranges lane 1 from the representation
+    # fields; the script unwraps the shorter way round itself. On Enter it commits.
+    "Spatial & Surround/Spatial_Trajectory_Painter.praat": {
+        "title": "Trajectory",
+        "kind": "trajectory",
+        "fields": {"representation": "Output_representation", "channels": "Number_of_channels",
+                   "topology": "Topology", "order": "Ambisonic_order"},
+        "lines_after": ['action$ = "commit"'],
+        "curves": [
+            {"name": "Trajectory", "count": "nP[1]", "times": "pT[1, {i}]", "values": "pV[1, {i}]",
+             "base": 0, "lane": "Position (channel)", "min": -180.0, "max": 180.0, "step": 0.01,
+             "default": 1.0},
+            {"name": "Elevation", "count": "nP[2]", "times": "pT[2, {i}]", "values": "pV[2, {i}]",
+             "base": 0, "lane": "Elevation (°)", "min": -90.0, "max": 90.0, "step": 0.1,
+             "default": 0.0, "optional": True, "snap_zero": 2.0},
+        ],
+    },
     "Dynamics & Envelope/Draw_Intensity_Envelope.praat": {
         "title": "Gain and pan",
         # Upstream bug: the pan's last segment is `Formula (part): <last point>, tEnd, ...`, and
@@ -718,6 +737,12 @@ PAUSE_HOISTS: dict[str, dict] = {
     # from the preset name, so it gets a fixed one. `Keep_individual_arcs` leaves Sounds the
     # driver does not return yet: locked off until the app can open them (slice 4). The drawing
     # itself is a DRAWING_HOISTS entry.
+    "Spatial & Surround/Spatial_Trajectory_Painter.praat": {
+        "lock_on": ["Edit_details"],
+        "lock_values": {"Output_name": "movement_output"},
+        "titles": {0: "Distance and rendering details"},
+        "why": "distance and rendering details page",
+    },
     "Generative & Synthesis/UPIC_Draw_Synthesis.praat": {
         "lock_on": ["Edit_mass_and_GENDYN_details"],
         "lock_values": {"Keep_individual_arcs": False},
@@ -3596,6 +3621,12 @@ NOTE_EDITS: dict[str, dict] = {
     },
     # Presets set only the adaptive (right) channel's decays, and Balanced Memory repeats
     # Custom's defaults, so on a first listen the presets seem to do nothing. Asked 2026-11-03.
+    # There is no Demo window in shinui: the trajectory is drawn over the waveform. Asked
+    # 2026-12-10.
+    "Spatial & Surround/Spatial_Trajectory_Painter.praat": {
+        "replace": {"Draw the trajectory in the Demo window; these fix the output format.":
+                    "Draw the trajectory over the waveform; these fix the output format."},
+    },
     "CDP/Spectral_Hysteresis.praat": {
         "add": {"Preset": "Presets change only the right channel: how long its resonance holds. "
                           "Balanced Memory matches Custom's defaults."},

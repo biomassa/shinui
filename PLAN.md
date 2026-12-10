@@ -813,7 +813,23 @@ Sub-steps:
       as its own new file after Apply, "UPIC Draw Synthesis – arc N" (apply requests can now
       carry a result name). Checked on Xvfb: three files from two arcs; the last arc ends up
       as the active file. UPIC done.
-- [ ] Spatial_Trajectory_Painter
+- [x] Spatial_Trajectory_Painter (decided 2026-12-10, user): the script's lanes over the
+      waveform plus a small top-view map of the path in a corner. Speaker array: "Position
+      (channel)" 1..N (Ring: 1..N+1), marks at each channel. Ambisonic: "Azimuth (°)" with
+      Front / Left / Right / Back marks, the shorter way round drawn; "Elevation (°)" optional
+      (empty = 0° throughout). Preview plays the script's stereo monitor (ambisonic: cardioids
+      from W and Y; speakers: Line left→right, Ring with channel 1 at the front); Apply makes
+      the multichannel file. Lanes start still at the front (channel 1 / 0°), elevation off.
+      Panel: the script's form (Output representation, Number of channels, Topology, Ambisonic
+      order, Draw visualization; fields shown for the chosen representation), its details page
+      as "Distance and rendering details" (Distance, Trajectory rotation, Control rate),
+      Output_name dropped; row "Trajectory" with a thumbnail opens the editor.
+      Notes (user): the first reads "Draw the trajectory over the waveform; these fix the
+      output format."; a note after a page's last field now ends that page (general fix).
+      Built 2026-12-10: converter entries (DRAWING_HOISTS kind "trajectory", PAUSE_HOISTS with
+      Output_name locked), wrap-around lanes and the map in LanesEditor, stereo-monitor gains
+      on preview playback (`play_result` mix). Real-Praat test: 8-ch line 1 → 8, 1st-order
+      ambiX. Checked on Xvfb: both representations, fields switching, map, wrap, preview.
 - [ ] Draw_Intensity_Envelope
 - [ ] Pitch_Contour_Graphic_Score
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
