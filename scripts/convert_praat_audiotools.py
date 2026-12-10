@@ -772,6 +772,30 @@ PAUSE_HOISTS: dict[str, dict] = {
         "side_file": ["xmlPath$", "score.xml"],
         "why": "its MusicXML save dialog; the app saves the score itself",
     },
+    # Scales from one drop-down of the app's own (decided 2026-12-10): the source menu is locked
+    # to "Browse", whose read-file dialog is answered with the chosen scale copied into the
+    # run's folder; the A/B menu is locked to its pyth_12 entry, whose file the script looks
+    # for beside scale A, and the "Compare with" scale is copied there under that name. The
+    # library search pages are behind the other sources, so the code is left as it is.
+    "Analysis/Scala_Scale_Auralizer.praat": {
+        "blocks": [],
+        "pauses_unreachable": True,
+        "lock_values": {
+            "Scale_source": "Browse external .scl file",
+            "Curated_scale": "Pythagorean 12 (pyth_12)",
+            "Second_builtin_for_AB": "Pythagorean 12 (pyth_12)",
+        },
+        "replace_with": {
+            "Scale_source": {"name": "Scale", "kind": "scala_scale",
+                             "default": "bundled:just-5-limit-12.scl",
+                             "stage_as": "scale.scl", "directory_var": "loadedFromPath$"},
+            "Second_builtin_for_AB": {"name": "Compare with", "kind": "scala_scale",
+                                      "default": "bundled:12-edo.scl",
+                                      "stage_as": "pyth_12.scl", "shown_when": ["Mode", 8]},
+        },
+        "new_buffer": True,
+        "why": "its library search pages and file dialog; the app picks the scale",
+    },
     # Loops found as a TextGrid (decided 2026-12-10): tier 1 "Loop N" and tier 2 "Repeat N"
     # come back as marks the app adds as markers ("Add loop markers"); the Info text is its
     # report. Its only GUI is the optional TextGrid editor, locked off.
@@ -1756,6 +1780,14 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
         dropped = form_params.index(param)
         carried = param.notes + param.notes_after
         form_params = [p for p in form_params if p is not param]
+        # A param of the app's own that takes the locked field's place (`replace_with`):
+        # Scala's "Scale" for its source menu, "Compare with" for its A/B menu.
+        spec = hoist.get("replace_with", {}).get(name)
+        if spec:
+            form_params.insert(dropped, Param(
+                name=spec["name"], kind=spec["kind"], default=0, text_default=spec["default"],
+                directory_var=spec.get("directory_var", ""), stage_as=spec.get("stage_as", ""),
+                shown_when=tuple(spec["shown_when"]) if spec.get("shown_when") else None))
         if carried:
             if dropped < len(form_params):
                 form_params[dropped].notes[:0] = carried
@@ -2798,6 +2830,9 @@ class Param:
     drawn_curve: dict | None = None
     # A hidden choice set in the drawing editor; emits `praat_assign` (a template with {v}).
     assign: str = ""
+    # A `scala_scale` param (Scala Scale Auralizer, 2026-12-10).
+    stage_as: str = ""
+    shown_when: tuple[str, int] | None = None
 
 
 @dataclass
@@ -3595,6 +3630,8 @@ def zero_or_photo_input_kind(rel_key: str) -> str:
         return "photo"
     if rel_key in VARIADIC_INPUTS:
         return "variadic_wav"
+    if rel_key in ZERO_INPUTS:
+        return "none"
     in_zero_input_dir = rel_key.split("/")[0] == ZERO_INPUT_DIR
     if in_zero_input_dir and rel_key not in ZERO_INPUT_EXCEPTIONS:
         return "none"
@@ -3632,6 +3669,11 @@ VARIADIC_INPUTS: dict[str, dict] = {
     },
 }
 
+
+# Scripts outside `ZERO_INPUT_DIR` that read no Sound (read, not inferred).
+ZERO_INPUTS: dict[str, str] = {
+    "Analysis/Scala_Scale_Auralizer.praat": "synthesises a scale; reads no Sound",
+}
 
 ZERO_INPUT_EXCEPTIONS: dict[str, str] = {
     # Hard-requires exactly one Sound and `exitScript`s without it -- the Sound *is* the
@@ -4888,6 +4930,10 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"praat_assign = {toml_string(param.assign)}")
             if param.directory_var:
                 out.append(f"praat_directory_var = {toml_string(param.directory_var)}")
+            if param.stage_as:
+                out.append(f"praat_stage_as = {toml_string(param.stage_as)}")
+            if param.shown_when:
+                out.append(f"shown_when = [{toml_string(param.shown_when[0])}, {param.shown_when[1]}]")
             if param.auto_seed:
                 out.append(f"praat_auto_seed = {toml_string(param.auto_seed)}")
             if param.key_value_group:
@@ -4910,6 +4956,9 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"default = {toml_string(param.text_default)}")
             elif param.kind == "folder_path":
                 out.append('kind = "folder_path"')
+            elif param.kind == "scala_scale":
+                out.append('kind = "scala_scale"')
+                out.append(f"default = {toml_string(param.text_default)}")
             elif param.kind == "file_path":
                 out.append('kind = "file_path"')
                 out.append(f"extension = {toml_string(param.text_default)}")

@@ -93,6 +93,12 @@ in the gui_blocking review and planned to refine while testing.
   markers" adds them as markers (undoable). **(P)**
 - Pitch Loop Finder: Preview shows "Loop N" / "Repeat N" dashed; "Add loop markers" adds them.
   **(P)** **Not driven in the app yet.**
+- Scala Scale Auralizer (no file needed): Scale drop-down lists 12/19/22/31-EDO, Just 5-limit
+  (12), Pythagorean (12), Just 7-limit (7), Partch 43, then your loaded files, then
+  "Load .scl…" / "Remove from list". **Load a .scl of yours**; it stays in the list after a
+  restart; "Remove from list" takes it out; a loaded file you delete drops off. Mode ▸ A/B
+  compare shows "Compare with". **Listen**: do the scales sound right (A, then B)? Apply →
+  new file. Bundled ratios are **(P)**.
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Score-related scripts (OM Score Transformer, Pitch Contour Graphic Score, Formant to MusicXML)

@@ -520,6 +520,7 @@ mod tests {
                     | ParamKind::FilePath { .. }
                     | ParamKind::Text { .. }
                     | ParamKind::FolderPath
+                    | ParamKind::ScalaScale { .. }
                     | ParamKind::CrystalVdat => {}
                 }
             }

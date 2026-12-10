@@ -13,6 +13,7 @@ import HiliteBands from "./HiliteBands";
 import BarField, { EnvBar } from "./BarField";
 import ChoiceField from "./ChoiceField";
 import { ArcsThumb, type Arc } from "./ArcsEditor";
+import ScalaPicker from "./ScalaPicker";
 
 export type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
 
@@ -94,6 +95,15 @@ export function nodeParams(ctx: ParamListCtx, limit: number): number[] {
   return all.filter((i) => auto.has(i) || others.has(i));
 }
 
+/** A param shown only while another has a given choice (`shown_when`, 1-based). */
+export function shownNow(ctx: ParamListCtx, p: ParamDef): boolean {
+  const w = (p as unknown as { shown_when?: [string, number] | null }).shown_when;
+  if (!w) return true;
+  const j = ctx.def().params.findIndex((q) => q.name === w[0]);
+  const v = j >= 0 ? (ctx.values[j] as { Choice?: number } | undefined) : undefined;
+  return v?.Choice === w[1] - 1;
+}
+
 /** The parameters a list shows, in the order a node shows them: hidden ones and the fields an
  * arcs drawing edits itself left out, Praat's extra pages after the main ones. */
 export function visibleParams(ctx: ParamListCtx): number[] {
@@ -103,6 +113,7 @@ export function visibleParams(ctx: ParamListCtx): number[] {
     .map((p, i) => [p, i] as const)
     .filter(([p, i]) => {
       if (ctx.hidden(p, i)) return false;
+      if (!shownNow(ctx, p)) return false;
       const c = ctx.curveOf(i);
       if (c?.arc && !(c.arc === 1 && c.role === "pitch")) return false;
       if ((p as unknown as { praat_assign?: string | null }).praat_assign) return false;
@@ -582,6 +593,17 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
         </div>
       );
     }
+    if (k.kind === "scala_scale") {
+      const fallback = String((k as unknown as { default: string }).default);
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <ScalaPicker label={p.name} value={(v()?.Text as string) ?? fallback} fallback={fallback} onChange={(s) => setValue(i, { Text: s })} />
+        </div>
+      );
+    }
     if (k.kind === "folder_path" || k.kind === "file_path") {
       const cur = () => ((v()?.Text as string) ?? (v()?.FilePath as string) ?? "") || "";
       return (
@@ -629,7 +651,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
             </Show>
             <Show when={pageOf(i()) === null || openPages().has(pageOf(i())!)}>
               <For each={notesBefore(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
-              <Show when={!ctx.hidden(p, i())}>{Param(p, i())}</Show>
+              <Show when={!ctx.hidden(p, i()) && shownNow(ctx, p)}>{Param(p, i())}</Show>
               <For each={notesAfter(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
             </Show>
           </>

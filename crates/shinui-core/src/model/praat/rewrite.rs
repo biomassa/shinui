@@ -899,7 +899,12 @@ fn directory_chooser_target(line: &str) -> Option<&str> {
     // A save-file dialog is answered the same way: a script that saves a side file into a path
     // it asks for gets a fixed name in the run's folder (`praat_side_file`, 2026-12-10).
     let rest = rhs.trim_start();
-    let rest = rest.strip_prefix("chooseDirectory$").or_else(|| rest.strip_prefix("chooseWriteFile$"))?;
+    // And a read-file dialog: a file the app copies into the run's folder (a Scala scale,
+    // `praat_stage_as`, 2026-12-10).
+    let rest = rest
+        .strip_prefix("chooseDirectory$")
+        .or_else(|| rest.strip_prefix("chooseWriteFile$"))
+        .or_else(|| rest.strip_prefix("chooseReadFile$"))?;
     (rest.is_empty() || rest.starts_with([':', '(', ' ', '\t'])).then_some(name)
 }
 
@@ -1192,7 +1197,7 @@ mod tests {
     /// this before the fix, 1 after.
     ///
     /// Params the converter *invents* are excluded, having no form field to correspond to: a
-    /// hoisted folder, a number split out of a `key=value` field, and the renamed preset menu.
+    /// hoisted folder, a staged file (a Scala scale), a number split out of a `key=value` field, and the renamed preset menu.
     /// A `$`-variable counts as a match, since a `sentence`/`text`/`optionmenu` field declares
     /// one.
     #[test]
@@ -1215,6 +1220,7 @@ mod tests {
             for param in &def.params {
                 if param.name == "Internal Preset"
                     || param.praat_directory_var.is_some()
+                    || param.praat_stage_as.is_some()
                     || param.praat_drawn_curve.is_some()
                     || param.praat_assign.is_some()
                     || param.key_value_group.is_some()

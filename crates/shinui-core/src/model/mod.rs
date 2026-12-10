@@ -17,6 +17,7 @@ pub mod par;
 pub mod praat;
 pub mod region_export;
 pub mod riff;
+pub mod scala;
 pub mod selection;
 pub mod silence;
 pub mod stereo_mix;

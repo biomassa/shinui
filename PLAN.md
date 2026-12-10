@@ -887,6 +887,30 @@ Sub-steps:
         (v0.3) is left out as superseded. `praat_textgrid_tier` became `praat_textgrid_tiers`.
         Real-Praat test: a phrase played three times → Loop / Repeat. Not driven on Xvfb (same
         panel as CHORD DETECTION).
+  - [x] `Analysis/Scala_Scale_Auralizer.praat` (decided 2026-12-10): shinui bundles .scl files
+        written by us from step sizes / ratios (no licence question): 12, 19, 22, 31 EDO; 5-limit
+        12-tone just, Pythagorean 12; 7-limit ji_7, Partch 43. One "Scale" drop-down replaces
+        Scale_source and Curated_scale: bundled scales, then the user's loaded ones
+        (remembered across sessions), then "Load .scl…". A/B compare mode gets a second
+        drop-down "Compare with" (same list), shown only in that mode. The script's library
+        search pages and "Reuse last scale" are not used. Result: a new file; runs with no
+        file open.
+        Names: 12-EDO · 19-EDO · 22-EDO · 31-EDO · Just 5-limit (12) · Pythagorean (12) ·
+        Just 7-limit (7) · Partch 43 (also each file's description line, which the script shows
+        as the scale's name). Loaded files show their name without .scl; "Remove from list"
+        under "Load .scl…" removes the selected loaded one. Defaults: Scale Just 5-limit (12),
+        Compare with 12-EDO. Ratios (P): Just 5-limit 1/1 16/15 9/8 6/5 5/4 4/3 45/32 3/2 8/5
+        5/3 9/5 15/8; Pythagorean with 729/512; ji_7 and Partch 43 from the Scala archive's
+        ratio sets. Built: `ParamKind::ScalaScale`, `model::scala` (files in
+        crates/shinui-core/resources/scl), `praat_stage_as` (file copied into the run folder,
+        its `chooseReadFile$` answered with ./name), `shown_when`, `replace_with` and
+        `ZERO_INPUTS` in the converter, `ScalaPicker.tsx` (loaded list in localStorage).
+        Real-Praat test: Partch 43 renders; A/B with 12-EDO vs 31-EDO differs. Checked on Xvfb:
+        drop-down, Compare with in A/B only, preview and Apply with no file open. Not checked:
+        Load .scl… (dialog), Remove from list, a missing loaded file dropping off.
+        Open: the script's notes "Reuse last scale is the default…" and "Curated_scale is used
+        only when…" and the Mode option "A/B compare (this scale vs second built-in)" now
+        describe options the panel no longer has (asked 2026-12-10).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

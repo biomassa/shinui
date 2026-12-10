@@ -664,6 +664,10 @@ pub enum ParamKind {
     /// window). Supplying a path is therefore not a convenience but the thing that keeps the
     /// script runnable.
     FolderPath,
+    /// A Scala scale: a bundled one (`bundled:<file>`) or the user's .scl file (an absolute
+    /// path), picked from one drop-down (Scala Scale Auralizer, decided 2026-12-10). The value
+    /// is a [`ParamValue::Text`]; `model::scala::read_scale` reads it.
+    ScalaScale { default: String },
     /// A Praat `sentence` field that really holds a **delimited list of numbers**, edited as a
     /// list and joined back into one string on the way to the script.
     ///
@@ -745,6 +749,7 @@ impl ParamKind {
             // No sensible default directory exists to invent, and `cdp_validate_fields` blocks
             // Apply until one is picked — same "never set" start as `FilePath`.
             ParamKind::FolderPath => ParamValue::Text(String::new()),
+            ParamKind::ScalaScale { default } => ParamValue::Text(default.clone()),
             // One row, each column at its own default — mirrors how the UI seeds a
             // never-yet-configured table field (`App::open_cdp_table_editor`).
             ParamKind::Table { columns, .. } => {
@@ -930,6 +935,15 @@ pub struct ParamDef {
     /// `praat::rewrite::rewrite_directory_choosers`.
     #[serde(default)]
     pub praat_directory_var: Option<String>,
+    /// A file param whose file is copied into the run's folder under this name before the run
+    /// (a [`ParamKind::ScalaScale`]). With `praat_directory_var` set too, that variable's
+    /// chooser is answered with `./<name>`.
+    #[serde(default)]
+    pub praat_stage_as: Option<String>,
+    /// Shown only while another param (by name) has this 1-based choice: Scala's
+    /// "Compare with", only in A/B compare mode (decided 2026-12-10).
+    #[serde(default)]
+    pub shown_when: Option<(String, u32)>,
     /// `Some(seed)` for a hoisted pause field whose default is **computed by the script at run
     /// time** rather than written as a number — `seed` is the variable the script pre-fills
     /// the field from (`real: "Dual_A_Start_sec", fixed$(dual_A_Start_sec, 3)` → `dual_A_Start_sec`).
@@ -1627,7 +1641,7 @@ impl ParamDef {
             ParamKind::Toggle { default } => ParamValue::Toggle(*default),
             ParamKind::Choice { default, .. } => ParamValue::Choice(*default),
             ParamKind::NumberList { default, .. } => ParamValue::List(default.clone()),
-            ParamKind::Text { default } => ParamValue::Text(default.clone()),
+            ParamKind::Text { default } | ParamKind::ScalaScale { default } => ParamValue::Text(default.clone()),
             ParamKind::MarkerTimeList { .. } => ParamValue::MarkerTimeList(Vec::new()),
             ParamKind::Table { .. } => ParamValue::Table(Vec::new()),
             ParamKind::HiliteBand { .. } => ParamValue::HiliteBand(Vec::new()),
@@ -1861,6 +1875,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -1941,6 +1957,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -1961,6 +1979,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2037,6 +2057,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2144,6 +2166,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2232,6 +2256,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,
@@ -2307,6 +2333,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,

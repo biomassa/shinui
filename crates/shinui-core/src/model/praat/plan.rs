@@ -52,6 +52,8 @@ pub struct PraatPlannedJob {
     pub keep_report: bool,
     /// A side file the script writes into its folder, read back after the run.
     pub side_file: Option<String>,
+    /// Files written into the run's folder before the run: (name, bytes).
+    pub staged: Vec<(String, Vec<u8>)>,
     /// For a script that runs in Praat's own window (`ProcessDef::praat_open_in_praat`): the
     /// GUI driver, without and with an input sound.
     pub gui_driver: Option<(String, String)>,
@@ -252,6 +254,8 @@ pub enum PraatPlanError {
     ChoiceOutOfRange { param: String, index: usize, options: usize },
     /// A value with no Praat spelling (see `DriverError`).
     Driver(DriverError),
+    /// A file param's file could not be read (a Scala scale that was moved or deleted).
+    StagedFile { param: String, message: String },
 }
 
 impl std::fmt::Display for PraatPlanError {
@@ -272,6 +276,7 @@ impl std::fmt::Display for PraatPlanError {
                 "parameter “{param}” selected option {index} but only {options} exist"
             ),
             PraatPlanError::Driver(err) => write!(f, "{err}"),
+            PraatPlanError::StagedFile { param, message } => write!(f, "“{param}”: {message}"),
         }
     }
 }
@@ -380,6 +385,7 @@ pub fn plan_praat_job_with(
     // Same split, for the folder a script would otherwise ask for with `chooseDirectory$`: the
     // form has no slot for it either, so it is assigned in the copy rather than passed.
     let mut directories: Vec<(String, String)> = Vec::new();
+    let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
     // A side file's save dialog answered with a name in the run's folder (relative: the
     // rewritten copy runs from there).
     if let Some((variable, name)) = &def.praat_side_file {
@@ -455,6 +461,20 @@ pub fn plan_praat_job_with(
                 .max()
                 .unwrap_or(1);
             args.push(argument_for(def, i, &ParamValue::Number(highest as f64))?);
+            continue;
+        }
+        // A file copied into the run's folder (a Scala scale), its chooser answered with the
+        // copy's relative path ("./": the script derives its folder from the last slash).
+        if let Some(name) = &param.praat_stage_as {
+            let ParamValue::Text(v) = value else {
+                return Err(PraatPlanError::ParamTypeMismatch { param: param.name.clone() });
+            };
+            let bytes = crate::model::scala::read_scale(v)
+                .map_err(|message| PraatPlanError::StagedFile { param: param.name.clone(), message })?;
+            staged.push((name.clone(), bytes));
+            if let Some(variable) = &param.praat_directory_var {
+                directories.push((variable.clone(), format!("./{name}")));
+            }
             continue;
         }
         if let Some(variable) = &param.praat_directory_var {
@@ -577,6 +597,7 @@ pub fn plan_praat_job_with(
         textgrid_tiers: def.praat_textgrid_tiers.clone(),
         keep_report: def.praat_report,
         side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()),
+        staged,
         gui_driver,
         photo_input,
         script_path,
@@ -706,6 +727,8 @@ mod tests {
             before_outfile: false,
             praat_pause_block: None, praat_drawn_curve: None, praat_assign: None,
             praat_directory_var: None,
+            praat_stage_as: None,
+            shown_when: None,
             praat_auto_seed: None,
             key_value_group: None,
             key_value_key: None,

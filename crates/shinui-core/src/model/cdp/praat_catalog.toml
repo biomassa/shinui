@@ -11670,6 +11670,220 @@ kind = "toggle"
 default = false
 
 [[process]]
+key = "praat_analysis_scala_scale_auralizer"
+bin = "Analysis/Scala_Scale_Auralizer.praat"
+title = "Scala Scale Auralizer"
+category = "praat"
+subcategory = "Analysis"
+short_description = "Scala Scale Archive auralizer"
+description = "Scala Scale Archive auralizer. Loads a scale from the AudioTools Scala library, a native file chooser, or a curated list, then maps degrees to frequencies through an explicit tuning layer, synthesises tones with a separately-specified spectrum and envelope, and plays the scale in several modes (ascending, descending, ping-pong, arpeggio, sustained chord, broken chord, scale against drone, A/B comparison with a second scale)."
+praat_form_locks = [["Scale_source", 3], ["Curated_scale", 1], ["Second_builtin_for_AB", 2]]
+output_new_buffer = true
+input = "none"
+praat_pauses_unreachable = true
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+param_notes = [
+  { before = 0, text = "Scale source", section = true },
+  { before = 1, text = "Reuse last scale is the default after the first successful selection." },
+  { before = 1, text = "Curated_scale is used only when Scale_source = Curated built-in." },
+  { before = 1, text = "Tuning", section = true },
+  { before = 3, text = "Reference degree uses Scala indexing: 0 = implicit 1/1." },
+  { before = 6, text = "Playback", section = true },
+  { before = 7, text = "Subset degrees use Scala indices: 0 = 1/1, 1 = first .scl interval." },
+  { before = 9, text = "Voicing (respace)", section = true },
+  { before = 10, text = "Spectrum", section = true },
+  { before = 11, text = "Envelope (per note)", section = true },
+  { before = 15, text = "Output", section = true },
+]
+
+[[process.params]]
+name = "Scale"
+praat_directory_var = "loadedFromPath$"
+praat_stage_as = "scale.scl"
+description = ""
+automatable = false
+kind = "scala_scale"
+default = "bundled:just-5-limit-12.scl"
+
+[[process.params]]
+name = "Fundamental_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Use_reference_anchor"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Reference_degree"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Reference_Hz"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 220.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Transpose_periods"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Mode"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Single tone (1/1 fundamental)", "Ascending scale", "Descending scale", "Ping-pong", "Arpeggio (broken chord of degree subset)", "Sustained chord of degree subset", "Scale against drone on 1/1", "A/B compare (this scale vs second built-in)"]
+default = 1
+
+[[process.params]]
+name = "Subset_degrees"
+description = ""
+automatable = false
+kind = "number_list"
+separator = " "
+min = -inf
+max = inf
+step = 1.0
+default = [0.0, 2.0, 4.0]
+integer = true
+
+[[process.params]]
+name = "Compare with"
+praat_stage_as = "pyth_12.scl"
+shown_when = ["Mode", 8]
+description = ""
+automatable = false
+kind = "scala_scale"
+default = "bundled:12-edo.scl"
+
+[[process.params]]
+name = "Voicing"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Closed (same period)", "Open (alternate-degree period up)", "Compact (minimum-span period folding)", "Expanded (span two periods)"]
+default = 0
+
+[[process.params]]
+name = "Spectrum"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Pure sine", "Harmonic (8 partials, 1/n)", "Harmonic (16 partials, 1/n)", "Odd harmonics only (8 partials)", "Bright (flat 8 partials)", "Dark (steep 1/n^2 roll-off, 8 partials)"]
+default = 1
+
+[[process.params]]
+name = "Note_duration_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.6
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Gap_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Attack_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 15.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Release_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 80.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Output_gain"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.7
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Show_visualization"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Play_result"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process]]
 key = "praat_analysis_self_similarity_matrix_calculator"
 bin = "Analysis/Self-Similarity_Matrix_Calculator.praat"
 title = "Self-Similarity Matrix Calculator"

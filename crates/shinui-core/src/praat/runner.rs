@@ -367,6 +367,13 @@ fn run_job_body(
         input_paths.push(path);
     }
 
+    // Files the script reads from its own folder (a Scala scale and its A/B partner).
+    for (name, bytes) in &job.planned.staged {
+        let path = temp_dir.join(name);
+        std::fs::write(&path, bytes)
+            .map_err(|e| PraatError::OutputRead { path: path.display().to_string(), message: e.to_string() })?;
+    }
+
     // A built-in process's script ships with the app rather than living in the submodule, so
     // there is no file to read — the text travels in the plan and is written here beside the
     // driver, which calls it by bare filename. See `model::praat::builtin` for why it is
@@ -968,6 +975,7 @@ mod tests {
                 textgrid_tiers: Vec::new(),
                 keep_report: false,
                 side_file: None,
+                staged: Vec::new(),
                 gui_driver: None,
                 photo_input: false,
                 script_path: PathBuf::from("/unused"),
@@ -1559,6 +1567,38 @@ mod tests {
         assert!(out.marks.iter().any(|(_, n)| n.starts_with("Loop")), "{:?}\n{:?}", out.marks, out.report);
         assert!(out.marks.iter().any(|(_, n)| n.starts_with("Repeat")), "{:?}", out.marks);
         assert!(out.marks.windows(2).all(|w| w[0].0 <= w[1].0), "in time order");
+    }
+
+    /// Scala Scale Auralizer with a bundled scale, and A/B compare: the "Compare with" scale
+    /// really reaches the script (12-EDO and 31-EDO give different audio; the script would fall
+    /// back to 12-TET silently if its file were not found). Decided 2026-12-10.
+    #[test]
+    fn scala_scales_reach_the_script() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Analysis/Scala_Scale_Auralizer.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_analysis_scala_scale_auralizer").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let render = |scale: &str, mode: usize, compare: &str| {
+            let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+            values[idx("Scale")] = ParamValue::Text(scale.into());
+            values[idx("Mode")] = ParamValue::Choice(mode);
+            values[idx("Compare with")] = ParamValue::Text(compare.into());
+            let mut job = job_with("", Duration::from_secs(180));
+            job.inputs = Vec::new();
+            job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 0).expect("plans");
+            run(&job).expect("runs").result
+        };
+        let ascending = render("bundled:partch-43.scl", 1, "bundled:12-edo.scl");
+        assert!(ascending[0].iter().any(|s| s.abs() > 0.01), "audible");
+        let ab12 = render("bundled:just-5-limit-12.scl", 7, "bundled:12-edo.scl");
+        let ab31 = render("bundled:just-5-limit-12.scl", 7, "bundled:31-edo.scl");
+        assert!(ab12[0] != ab31[0], "Compare with reaches the script");
     }
 
     #[test]

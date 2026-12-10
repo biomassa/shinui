@@ -1915,6 +1915,21 @@ fn transport(buffer: BufferId, state: tauri::State<'_, AppState>) -> Transport {
     Transport { playing, position }
 }
 
+/// The bundled Scala scales: (value, name shown), in drop-down order.
+#[tauri::command]
+fn scala_bundled() -> Vec<(String, String)> {
+    shinui_core::model::scala::BUNDLED
+        .iter()
+        .map(|(file, name, _)| (format!("{}{file}", shinui_core::model::scala::BUNDLED_PREFIX), name.to_string()))
+        .collect()
+}
+
+/// Which of these files still exist (loaded Scala scales drop off when theirs is gone).
+#[tauri::command]
+fn files_exist(paths: Vec<String>) -> Vec<bool> {
+    paths.iter().map(|p| std::path::Path::new(p).is_file()).collect()
+}
+
 /// Saves a cached result's side file (a script's MusicXML score) to `path`.
 #[tauri::command]
 fn save_result_side_file(key: String, path: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
@@ -2149,7 +2164,9 @@ pub fn run() {
             result_findings,
             add_result_markers,
             open_in_praat,
-            save_result_side_file
+            save_result_side_file,
+            scala_bundled,
+            files_exist
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");
