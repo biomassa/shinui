@@ -308,11 +308,10 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 /* Sidebar tabs, process browser and palette (decided 2026-12-07) */
 .side-tabs { display: flex; align-items: center; gap: 2px; padding: 8px 10px 6px; }
 .side-tabs button {
-  height: 22px; padding: 0 8px; border: 0; border-radius: 5px; background: none;
+  height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: none;
   color: var(--subtext0); font: inherit; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
 }
 .side-tabs button.on { background: var(--surface0); color: var(--text); }
-.side-count { margin-left: auto; font-size: 11px; color: var(--subtext0); }
 .browser { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .browser-search {
   display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px 10px; padding: 0 8px; height: 28px;
@@ -645,3 +644,25 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 }
 .stream-bar { width: 320px; height: 6px; border-radius: 3px; background: var(--surface0); overflow: hidden; }
 .stream-bar > div { height: 100%; background: var(--sky); }
+
+/* BROWSE tab (M1′ K). */
+.browse-head { display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px 10px; min-width: 0; }
+.browse-path {
+  flex: 1; min-width: 0; font-size: 11px; color: var(--subtext0);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left;
+}
+.browse-filter { display: flex; align-items: center; gap: 4px; margin-right: 8px; min-width: 0; }
+.browse-filter .browser-search { flex: 1; min-width: 0; margin-right: 0; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: none;
+  border: 0; border-radius: 6px; background: none; color: var(--subtext0); cursor: pointer;
+}
+.icon-btn:hover:not(:disabled) { background: var(--surface0); color: var(--text); }
+.icon-btn:disabled { opacity: 0.4; cursor: default; }
+.icon-btn.on { background: var(--surface1); color: var(--text); box-shadow: inset 0 0 0 1px var(--sky); }
+.browse-icon { display: inline-flex; color: var(--subtext0); flex: none; }
+.browse-list:focus, .files-list:focus { outline: none; }
+.browse-list:focus .file-row.active, .files-list:focus .file-row.active { box-shadow: inset 0 0 0 1px var(--surface2); }
+.browse-rename { flex: 1; min-width: 0; }
+.browse-empty { padding: 10px 14px; font-size: 12px; color: var(--subtext0); }
+.btn.small { height: 24px; padding: 0 8px; font-size: 12px; }

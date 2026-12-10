@@ -52,6 +52,8 @@ struct AppState {
     config: Config,
     /// Cut/Copy audio, shared by every open file (M1′ C).
     clipboard: Mutex<shinui_core::model::clipboard::Clipboard>,
+    /// The folder browser's audition player (M1′ K), separate from the open files' players.
+    audition: Mutex<Option<AudioEngine>>,
     /// Streamed files whose summary is still being read: their cancel flags (M1′ J).
     streams: Mutex<HashMap<BufferId, Arc<std::sync::atomic::AtomicBool>>>,
 }
@@ -789,6 +791,232 @@ fn open_folder(path: String) -> Result<(), String> {
     std::process::Command::new("xdg-open").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+// ---- Files and buffers (M1′ K, decided 2026-12-10) -----------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DirEntry {
+    name: String,
+    path: String,
+    dir: bool,
+    /// An audio file's header: rate, depth, channels, length. None for folders or unreadable files.
+    info: Option<HeaderRow>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeaderRow {
+    sample_rate: u32,
+    bits_per_sample: u16,
+    channels: usize,
+    frames: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DirListing {
+    path: String,
+    parent: Option<String>,
+    entries: Vec<DirEntry>,
+}
+
+/// A folder's sub-folders and the audio files shinui opens, hidden entries left out; folders
+/// first, each group by name. `None`: the home folder.
+#[tauri::command]
+async fn list_dir(path: Option<String>) -> Result<DirListing, String> {
+    use shinui_core::model::io::{probe_header, IMPORT_EXTENSIONS};
+    let dir = match path {
+        Some(p) => PathBuf::from(p),
+        None => std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/")),
+    };
+    let mut entries = Vec::new();
+    for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = e.path();
+        // Follows links, so a linked folder lists as a folder.
+        let is_dir = path.is_dir();
+        let audio = !is_dir && path.extension().is_some_and(|x| IMPORT_EXTENSIONS.contains(&x.to_string_lossy().to_ascii_lowercase().as_str()));
+        if !is_dir && !audio {
+            continue;
+        }
+        let info = if audio {
+            probe_header(&path).map(|h| HeaderRow { sample_rate: h.sample_rate, bits_per_sample: h.bits_per_sample, channels: h.channels, frames: h.frames })
+        } else {
+            None
+        };
+        entries.push(DirEntry { name, path: path.to_string_lossy().into_owned(), dir: is_dir, info });
+    }
+    entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    Ok(DirListing {
+        path: dir.to_string_lossy().into_owned(),
+        parent: dir.parent().map(|p| p.to_string_lossy().into_owned()),
+        entries,
+    })
+}
+
+/// A new name in the same folder; refuses a name that's taken or isn't a plain name.
+fn renamed(from: &std::path::Path, name: &str) -> Result<PathBuf, String> {
+    let name = name.trim();
+    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+        return Err("Not a file name.".into());
+    }
+    let to = from.with_file_name(name);
+    if to != from && to.exists() {
+        return Err(format!("{name} already exists."));
+    }
+    Ok(to)
+}
+
+/// Renames a file or folder on disk (with an audio file's .headstails sidecar). Open files at
+/// that path follow it. Returns the new path.
+#[tauri::command]
+fn rename_path(path: String, name: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let from = PathBuf::from(&path);
+    let to = renamed(&from, &name)?;
+    if to == from {
+        return Ok(path);
+    }
+    std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+    if to.is_file() {
+        shinui_core::model::headstails::rename_sidecar(&from, &to);
+    }
+    let mut store = state.engine.buffers();
+    for id in store.ids() {
+        if let Some(b) = store.get_mut(id) {
+            let doc = b.view_mut();
+            // A renamed folder moves every open file inside it.
+            if let Some(p) = doc.path.as_ref().and_then(|p| moved_path(p, &from, &to)) {
+                doc.path = Some(p);
+            }
+        }
+    }
+    Ok(to.to_string_lossy().into_owned())
+}
+
+/// Where `path` is after `from` was renamed to `to`: the item itself, or something inside a
+/// renamed folder. `join("")` would add a trailing separator, so the item maps to `to` as is.
+fn moved_path(path: &std::path::Path, from: &std::path::Path, to: &std::path::Path) -> Option<PathBuf> {
+    let rest = path.strip_prefix(from).ok()?;
+    Some(if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) })
+}
+
+/// Renames an open file: on disk when it has a path (tui-wave's rule), else only its name.
+#[tauri::command]
+fn rename_buffer(buffer: BufferId, name: String, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    let available = playback_available(&state, buffer);
+    let path = state.engine.buffers().get(buffer).ok_or("that buffer is no longer open")?.doc().path.clone();
+    match path {
+        Some(p) => {
+            rename_path(p.to_string_lossy().into_owned(), name, state.clone())?;
+        }
+        None => {
+            let name = name.trim();
+            if name.is_empty() {
+                return Err("Not a file name.".into());
+            }
+            state.engine.buffers().get_mut(buffer).ok_or("buffer vanished")?.set_name(name);
+        }
+    }
+    let store = state.engine.buffers();
+    Ok(info(store.get(buffer).ok_or("buffer vanished")?, available))
+}
+
+/// Moves a file or folder to the system Trash (an audio file's .headstails sidecar too).
+#[tauri::command]
+fn trash_path(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    let sidecar = p.with_extension("headstails");
+    trash::delete(&p).map_err(|e| e.to_string())?;
+    if p.extension().is_some_and(|e| e != "headstails") && sidecar.is_file() {
+        let _ = trash::delete(&sidecar);
+    }
+    Ok(())
+}
+
+/// Show in File Manager: selects the item in the desktop's file manager when it supports the
+/// freedesktop call, else opens its folder.
+#[tauri::command]
+fn reveal_path(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    let uri = format!("file://{}", p.to_string_lossy());
+    let shown = std::process::Command::new("dbus-send")
+        .args(["--session", "--print-reply", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
+        .arg(format!("array:string:{uri}"))
+        .arg("string:")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if shown {
+        return Ok(());
+    }
+    let folder = p.parent().map(|d| d.to_path_buf()).unwrap_or(p);
+    std::process::Command::new("xdg-open").arg(folder).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Reads an open file from disk again (samples, markers, metadata, depth) and starts a fresh
+/// undo history: the old commands hold samples from before (tui-wave's Reload).
+#[tauri::command]
+fn reload_buffer(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    let path = {
+        let store = state.engine.buffers();
+        let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+        not_streamed(doc)?;
+        doc.path.clone().ok_or("this file has never been saved")?
+    };
+    let fresh = shinui_core::model::io::load_audio(&path).map_err(|e| e.to_string())?;
+    if let Some(Some(p)) = state.players.lock().unwrap().remove(&buffer) {
+        p.pause();
+    }
+    let history = history_for(&state.config);
+    let mut store = state.engine.buffers();
+    let buf = store.get_mut(buffer).ok_or("buffer vanished")?;
+    buf.edit_samples(|doc, h| {
+        *doc = fresh;
+        *h = history;
+    });
+    let out = info(buf, true);
+    Ok(out)
+}
+
+/// Audition: plays a file from the folder browser without opening it. WAVs play off disk (any
+/// size); FLAC and AIFF are decoded first. Pauses whatever else plays.
+#[tauri::command]
+fn audition_play(path: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    use shinui_core::model::dsp::Fold;
+    audition_stop(state.clone());
+    for p in state.players.lock().unwrap().values().flatten() {
+        p.pause();
+    }
+    let p = PathBuf::from(&path);
+    let engine = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
+        let stream = Arc::new(shinui_core::model::stream::StreamedSamples::open(&p).map_err(|e| e.to_string())?);
+        let rate = stream.info().sample_rate;
+        let channels = stream.channel_count();
+        let e = AudioEngine::try_new_streamed(stream, rate).ok_or("no audio output device")?;
+        // No peaks without reading the file: every channel counts as live (the quieter fold).
+        e.set_fold(Fold::from_peaks(&vec![1.0; channels]));
+        e
+    } else {
+        let doc = shinui_core::model::io::load_audio(&p).map_err(|e| e.to_string())?;
+        let e = AudioEngine::try_new_lazy(doc.sample_rate).ok_or("no audio output device")?;
+        e.set_fold(Fold::from_channels(&doc.channels));
+        e.load_if_needed(&doc.channels);
+        e
+    };
+    engine.play(0);
+    *state.audition.lock().unwrap() = Some(engine);
+    Ok(())
+}
+
+#[tauri::command]
+fn audition_stop(state: tauri::State<'_, AppState>) {
+    if let Some(e) = state.audition.lock().unwrap().take() {
+        e.pause();
+    }
+}
+
 // ---- Export (M1′ B, decided 2026-12-10) ----------------------------------------------------------
 
 /// Why `buffer` can't be exported in this format (None: it can). `bitrate` picks MP3.
@@ -1466,6 +1694,9 @@ fn play(buffer: BufferId, from: usize, end: Option<usize>, looped: Option<(usize
         let peaks: Vec<f32> = (0..doc.channel_count()).map(|c| buf.caches().get(doc.source_channel(c)).map_or(0.0, |w| w.peak())).collect();
         (doc.channels.clone(), doc.sample_rate, peaks, stream)
     };
+    if let Some(e) = state.audition.lock().unwrap().take() {
+        e.pause();
+    }
     let mut players = state.players.lock().unwrap();
     for (id, p) in players.iter() {
         if *id != buffer {
@@ -1573,7 +1804,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()) })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -1657,10 +1888,36 @@ pub fn run() {
             settings_reset,
             restart_app,
             open_folder,
-            cancel_stream
+            cancel_stream,
+            list_dir,
+            rename_path,
+            rename_buffer,
+            trash_path,
+            reveal_path,
+            reload_buffer,
+            audition_play,
+            audition_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");
 }
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::moved_path;
+    use std::path::Path;
+
+    #[test]
+    fn a_renamed_file_keeps_no_trailing_separator() {
+        assert_eq!(moved_path(Path::new("/a/x.wav"), Path::new("/a/x.wav"), Path::new("/a/y.wav")).unwrap(), Path::new("/a/y.wav"));
+        assert_eq!(moved_path(Path::new("/a/x.wav"), Path::new("/a/x.wav"), Path::new("/a/y.wav")).unwrap().to_string_lossy(), "/a/y.wav");
+    }
+
+    #[test]
+    fn files_inside_a_renamed_folder_follow_it() {
+        assert_eq!(moved_path(Path::new("/a/d/x.wav"), Path::new("/a/d"), Path::new("/a/e")).unwrap(), Path::new("/a/e/x.wav"));
+        assert_eq!(moved_path(Path::new("/a/dd/x.wav"), Path::new("/a/d"), Path::new("/a/e")), None);
+    }
+}

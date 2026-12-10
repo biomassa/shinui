@@ -154,6 +154,21 @@ export const exportRegions = (
 export const exportChannelsStart = (buffer: BufferId) => invoke<{ modes: string[]; originalChannels: number[]; stem: string }>("export_channels_start", { buffer });
 export const exportChannelsPlan = (buffer: BufferId, folder: string, subfolder: string, modes: string[]) => invoke<ExportPlan>("export_channels_plan", { buffer, folder, subfolder, modes });
 export const exportChannels = (buffer: BufferId, folder: string, subfolder: string, modes: string[]) => invoke<number>("export_channels", { buffer, folder, subfolder, modes });
+export interface DirEntry {
+  name: string;
+  path: string;
+  dir: boolean;
+  info: { sampleRate: number; bitsPerSample: number; channels: number; frames: number } | null;
+}
+export interface DirListing { path: string; parent: string | null; entries: DirEntry[] }
+export const listDir = (path: string | null) => invoke<DirListing>("list_dir", { path });
+export const renamePath = (path: string, name: string) => invoke<string>("rename_path", { path, name });
+export const renameBuffer = (buffer: BufferId, name: string) => invoke<BufferInfo>("rename_buffer", { buffer, name });
+export const trashPath = (path: string) => invoke<void>("trash_path", { path });
+export const revealPath = (path: string) => invoke<void>("reveal_path", { path });
+export const reloadBuffer = (buffer: BufferId) => invoke<BufferInfo>("reload_buffer", { buffer });
+export const auditionPlay = (path: string) => invoke<void>("audition_play", { path });
+export const auditionStop = () => invoke<void>("audition_stop");
 export const cancelStream = (buffer: BufferId) => invoke<void>("cancel_stream", { buffer });
 export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
   invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });

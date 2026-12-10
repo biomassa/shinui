@@ -18,3 +18,4 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 shinui-core = { path = "../crates/shinui-core" }
+trash = "5"

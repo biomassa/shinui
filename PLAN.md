@@ -419,6 +419,29 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
 - [ ] I. Many channels (§11): channel-window scrolling for 30-56 channels, per-channel view
 - [ ] J. Large files (§12): streamed read-only mode over `max_resident_mb` (progress while the
       summary builds; only the allowed commands), RF64/BW64 read and write
+- [x] K decided 2026-12-10 (user): sidebar tabs OPEN · BROWSE · PROCESSES (FILES renamed OPEN).
+      BROWSE: "↑" parent + path + "Choose…" folder button; "Filter" field + audition toggle
+      (speaker, remembered; A key; the selected file plays after 300 ms at rest; Space stops);
+      lists folders and WAV/FLAC/AIFF, hidden files left out; audio rows: name, then rate ·
+      depth · channels · length from the header; starts at the last folder shown (first run:
+      home). Keys: Up/Down, Home/End/PageUp/PageDown, Enter opens, double-click opens,
+      Backspace parent, F2 rename, Delete trash, A audition; typing goes to the filter. Row
+      right-click: Open · Rename · Move to Trash · Show in File Manager. OPEN row right-click:
+      Save · Save As… · Rename · Reload from Disk · Close · Move to Trash (closes first, asks
+      about unsaved changes). Rename: in place (F2 / right-click), Enter applies, Esc cancels;
+      an open file is renamed on disk with its .headstails sidecar (unsaved: name only). Delete
+      = system Trash after "Move <name> to the Trash?" Move / Cancel. File ▸ Reload from Disk
+      (no key): "Reload <file>? Unsaved changes are lost." Reload / Cancel when dirty; clears
+      undo. OPEN gets the same "Filter" field from 8 open files; Ctrl+F or / focuses it.
+      Texts: "<name> already exists.", "No folders or audio files here.", "Nothing matches
+      “<text>”.". [p]/[f]/[s] buffers move to L.
+      Also decided (user): the OPEN filter keys / and Ctrl+F work only while the list has focus
+      (they keep Next Rising Edge / Fit whole file elsewhere); the open count moves into the tab
+      ("OPEN 3"). Confirmed afterwards: titles "Move to Trash", "Reload from Disk", "Can't
+      reload"; tooltips "Parent folder (Backspace)", "Audition (A)"; OPEN list keys Up/Down
+      switch, Home/End, Enter back to the waveform, F2 rename, Delete Trash; Reload from Disk
+      after Save All; Reload and Trash greyed for a never-saved file. Built and checked on Xvfb
+      2026-12-10 (a press outside the sidebar takes focus off its lists).
 - [ ] K. Files and buffers (§17, §18): a directory browser (filter, rename, delete on disk,
       audition while moving), buffer rename, reload from disk, search; pitch-curve and formant
       buffers ([p], [f], [s]) — the latter overlap M3's data types

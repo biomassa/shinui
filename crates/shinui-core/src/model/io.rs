@@ -37,6 +37,49 @@ pub fn load_audio(path: impl AsRef<Path>) -> color_eyre::Result<Document> {
     }
 }
 
+/// What a file's header says, without reading its audio: for the folder browser's rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeaderInfo {
+    pub sample_rate: u32,
+    pub bits_per_sample: u16,
+    pub channels: usize,
+    pub frames: u64,
+}
+
+/// Reads only the header of a WAV, FLAC or AIFF file (cheap even for a 30GB take). `None` for
+/// anything unreadable or of another type.
+pub fn probe_header(path: impl AsRef<Path>) -> Option<HeaderInfo> {
+    let path = path.as_ref();
+    let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    match ext.as_str() {
+        "wav" => {
+            let i = super::wavread::probe(path).ok()?;
+            Some(HeaderInfo { sample_rate: i.sample_rate, bits_per_sample: i.bits_per_sample, channels: i.channels, frames: i.frame_count })
+        }
+        "flac" | "aif" | "aiff" => {
+            use symphonia::core::formats::FormatOptions;
+            use symphonia::core::io::MediaSourceStream;
+            use symphonia::core::meta::MetadataOptions;
+            use symphonia::core::probe::Hint;
+            let file = std::fs::File::open(path).ok()?;
+            let stream = MediaSourceStream::new(Box::new(file), Default::default());
+            let mut hint = Hint::new();
+            hint.with_extension(&ext);
+            let probed = symphonia::default::get_probe()
+                .format(&hint, stream, &FormatOptions::default(), &MetadataOptions::default())
+                .ok()?;
+            let params = &probed.format.default_track()?.codec_params;
+            Some(HeaderInfo {
+                sample_rate: params.sample_rate?,
+                bits_per_sample: params.bits_per_sample.unwrap_or(32) as u16,
+                channels: params.channels?.count(),
+                frames: params.n_frames.unwrap_or(0),
+            })
+        }
+        _ => None,
+    }
+}
+
 /// Decodes a non-WAV file (FLAC, AIFF) into the same deinterleaved f32 `Document` every other
 /// path produces.
 ///

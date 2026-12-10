@@ -38,3 +38,8 @@ export function duration(frames: number, rate: number): string {
   const h = Math.floor(total / 3600);
   return h > 0 ? `${h}:${pad(m, 2)}:${pad(s, 2)}` : `${m}:${pad(s, 2)}`;
 }
+
+/** 44100 → "44.1 kHz", 48000 → "48 kHz" (file rows). */
+export function khz(rate: number): string {
+  return `${+(rate / 1000).toFixed(1)} kHz`;
+}

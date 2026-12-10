@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
@@ -10,6 +10,7 @@ import { FolderOpen, Pause, Play, Redo2, Repeat, Save, Square, Undo2, Workflow }
 import * as api from "./api";
 import type { BufferId, BufferInfo } from "./api";
 import Files from "./Files";
+import Browse from "./Browse";
 import Browser from "./Browser";
 import Palette from "./Palette";
 import ProcessPanel, { type AutomationResult } from "./ProcessPanel";
@@ -73,7 +74,7 @@ export default function App() {
   const views = new Map<BufferId, ViewState>();
   const [sidebar, setSidebar] = createSignal(true);
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
-  const [sidebarTab, setSidebarTab] = createSignal<"files" | "processes">("files");
+  const [sidebarTab, setSidebarTab] = createSignal<"files" | "browse" | "processes">("files");
   const [selectedProcess, setSelectedProcess] = createSignal<string | null>(null);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   // The editor drawn over the waveform: one at a time, a curve or markers.
@@ -333,14 +334,14 @@ export default function App() {
     }
   }
 
-  async function closeBuffer(id: BufferId) {
+  async function closeBuffer(id: BufferId): Promise<boolean> {
     const info = buffers().find((b) => b.buffer === id);
-    if (!info) return;
+    if (!info) return true;
     if (info.dirty) {
       const r = await message(`Save changes to “${info.name}”?`, { title: `Close “${info.name}”?`, kind: "warning", buttons: { yes: "Save", no: "Don't save", cancel: "Cancel" } });
       if (r === "Yes" || r === "Save") {
-        if (!(await saveFile(id))) return;
-      } else if (!(r === "No" || r === "Don't save")) return;
+        if (!(await saveFile(id))) return false;
+      } else if (!(r === "No" || r === "Don't save")) return false;
     }
     if (id === active()) await stop();
     const list = buffers();
@@ -353,6 +354,61 @@ export default function App() {
       const next = rest[Math.min(i, rest.length - 1)];
       setActive(null);
       if (next) await switchTo(next.buffer);
+    }
+    return true;
+  }
+
+  // ---- Files and buffers (M1′ K, decided 2026-12-10) ----
+  async function renameFile(id: BufferId, name: string) {
+    try {
+      updateInfo(await api.renameBuffer(id, name));
+    } catch (e) {
+      note(String(e));
+    }
+  }
+  /** Reload from Disk: asks first when there are unsaved changes; starts a fresh undo history. */
+  async function reloadFile(id: BufferId) {
+    const info = buffers().find((b) => b.buffer === id);
+    if (!info || info.path === null || info.streamed) return;
+    if (info.dirty) {
+      const r = await message(`Reload ${info.name}? Unsaved changes are lost.`, { title: "Reload from Disk", kind: "warning", buttons: { ok: "Reload", cancel: "Cancel" } });
+      if (!(r === "Ok" || r === "Reload")) return;
+    }
+    if (id === active()) await stop();
+    try {
+      const fresh = await api.reloadBuffer(id);
+      updateInfo(fresh);
+      if (id === active()) {
+        // The file on disk may be shorter now.
+        setSelection(null);
+        setCursor(Math.min(cursor(), fresh.frames));
+        // A different length: show the whole file; the same length keeps the view.
+        if (fresh.frames !== info.frames) clampView(0, fresh.frames / waveW());
+        else clampView(viewStart(), fpp());
+      } else views.delete(id);
+    } catch (e) {
+      await message(`${info.name}: ${e}`, { title: "Can't reload", kind: "error" });
+    }
+  }
+  /** Before the browser trashes `path`: an open file there is closed first. */
+  async function closeOpenAt(path: string): Promise<boolean> {
+    for (const b of buffers().filter((b) => b.path === path || (b.path ?? "").startsWith(path + "/"))) {
+      if (!(await closeBuffer(b.buffer))) return false;
+    }
+    return true;
+  }
+  /** Move to Trash on an open file's row: confirm, close it (asks about changes), then trash. */
+  async function trashOpenFile(id: BufferId) {
+    const info = buffers().find((b) => b.buffer === id);
+    if (!info || info.path === null) return;
+    const path = info.path;
+    const r = await message(`Move ${info.name} to the Trash?`, { title: "Move to Trash", kind: "warning", buttons: { ok: "Move", cancel: "Cancel" } });
+    if (!(r === "Ok" || r === "Move")) return;
+    if (!(await closeBuffer(id))) return;
+    try {
+      await api.trashPath(path);
+    } catch (e) {
+      note(String(e));
     }
   }
 
@@ -493,6 +549,14 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     onCleanup(() => window.removeEventListener("keydown", onKey));
+    // A press outside the sidebar takes focus off its lists, so the waveform's keys (Delete,
+    // arrows) don't go to a list the user has left (the canvas itself takes no focus).
+    const leaveSidebar = (e: MouseEvent) => {
+      const a = document.activeElement;
+      if (a instanceof HTMLElement && a.closest("aside.files") && !(e.target as Element | null)?.closest("aside.files")) a.blur();
+    };
+    window.addEventListener("mousedown", leaveSidebar, true);
+    onCleanup(() => window.removeEventListener("mousedown", leaveSidebar, true));
 
     // After a reload of the window, show what the engine already has open.
     void api.listBuffers().then(async (list) => {
@@ -1454,6 +1518,7 @@ export default function App() {
   const commands: Record<string, Command> = {
     open: { label: "Open…", keys: ["Ctrl+O"], run: () => void openDialog() },
     save: { label: "Save", keys: ["Ctrl+S"], run: () => { const id = active(); if (id !== null) void saveFile(id); }, enabled: hasFile },
+    reloadFile: { label: "Reload from Disk", run: () => { const id = active(); if (id !== null) void reloadFile(id); }, enabled: () => !!file() && file()!.path !== null },
     saveAs: { label: "Save As…", keys: ["Ctrl+Shift+S"], run: () => { const id = active(); if (id !== null) void saveFileAs(id); }, enabled: hasFile },
     saveAll: { label: "Save All", keys: ["Ctrl+Alt+S"], run: () => void saveAll(), enabled: () => buffers().some((b) => b.dirty) },
     exportFile: { label: "Export…", run: () => void startExport(), enabled: hasFile },
@@ -1562,7 +1627,7 @@ export default function App() {
   }
 
   const menus: MenuDef[] = [
-    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "settings" }, { separator: true }, { command: "close" }, { command: "quit" }] },
+    { label: "File", mnemonic: "f", items: [{ command: "open" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { command: "reloadFile" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "settings" }, { separator: true }, { command: "close" }, { command: "quit" }] },
     {
       label: "Edit",
       mnemonic: "e",
@@ -1943,19 +2008,42 @@ export default function App() {
         <aside class="files">
           <div class="side-tabs" role="tablist">
             <button role="tab" aria-selected={sidebarTab() === "files"} classList={{ on: sidebarTab() === "files" }} onClick={() => setSidebarTab("files")}>
-              Files
+              Open{buffers().length > 0 ? ` ${buffers().length}` : ""}
+            </button>
+            <button role="tab" aria-selected={sidebarTab() === "browse"} classList={{ on: sidebarTab() === "browse" }} onClick={() => setSidebarTab("browse")}>
+              Browse
             </button>
             <button role="tab" aria-selected={sidebarTab() === "processes"} classList={{ on: sidebarTab() === "processes" }} onClick={() => setSidebarTab("processes")}>
               Processes
             </button>
-            <span class="side-count">{sidebarTab() === "files" && buffers().length > 0 ? `${buffers().length} open` : ""}</span>
           </div>
-          <Show
-            when={sidebarTab() === "files"}
-            fallback={<Browser selected={selectedProcess()} onPick={(k) => void pickProcess(k)} />}
-          >
-            <Files buffers={buffers()} active={active()} onSelect={(id) => void switchTo(id)} onClose={(id) => void closeBuffer(id)} />
-          </Show>
+          <Switch>
+            <Match when={sidebarTab() === "files"}>
+              <Files
+                buffers={buffers()}
+                active={active()}
+                onSelect={(id) => void switchTo(id)}
+                onClose={(id) => void closeBuffer(id)}
+                onSave={(id) => void saveFile(id)}
+                onSaveAs={(id) => void saveFileAs(id)}
+                onRename={(id, name) => void renameFile(id, name)}
+                onReload={(id) => void reloadFile(id)}
+                onTrash={(id) => void trashOpenFile(id)}
+                onDone={() => (document.activeElement as HTMLElement | null)?.blur()}
+              />
+            </Match>
+            <Match when={sidebarTab() === "browse"}>
+              <Browse
+                onOpen={(p) => void openPath(p)}
+                beforeTrash={closeOpenAt}
+                onRenamed={() => void api.listBuffers().then(setBuffers)}
+                onNote={note}
+              />
+            </Match>
+            <Match when={sidebarTab() === "processes"}>
+              <Browser selected={selectedProcess()} onPick={(k) => void pickProcess(k)} />
+            </Match>
+          </Switch>
         </aside>
       </Show>
       <div class="main" classList={{ "no-ruler": !showRuler() }}>
