@@ -1,8 +1,61 @@
 # Hands-on test checklist
 
-Features built recently that were checked only on a virtual display (no sound, no real
-dialogs). Each line: what to do → what should happen. **(P)** marks a decision you made quickly
+Features checked only on a virtual display (no sound, no real dialogs), from M1′ A on. Each line: what to do → what should happen. **(P)** marks a decision you made quickly
 in the gui_blocking review and planned to refine while testing.
+
+## Save (A)
+- Save (Ctrl+S) keeps the file's own format; Save As… (Ctrl+Shift+S): system dialog first, then
+  the "Save As" panel (Format 16 / 24 / 32-bit float, Dither greyed at 32-bit float).
+- Save All (Ctrl+Alt+S): asks Save As for never-saved results and FLAC/AIFF sources (same name,
+  .wav); Cancel skips one and leaves it marked.
+- Close / quit with changes: "Save changes to “<file>”?" and "<n> files have unsaved changes."
+  (Save / Save all, Don't save, Cancel). **Real dialogs not driven on the virtual display.**
+
+## Export (B)
+- File ▸ Export…: FLAC (Depth 16/24) or MP3 (Bitrate 128–320); a file with more than 2 channels
+  or an MP3-illegal rate shows the reason instead of Export. **Open the exports in another
+  player.**
+- Export Regions… (Ctrl+Shift+E, greyed without markers): Folder, Subfolder, Base name, Depth,
+  Dither, Limit length, Normalize, Fade in / out; "<n> regions → <base>-001.wav …".
+- Export Channels…: rows "Ch n" Mono / Skip / Pair with next.
+- Existing files: "<n> files already exist in <folder>. Replace them?"; done: status bar
+  "Exported …".
+
+## Edit (C)
+- Cut / Copy / Paste / Delete, Copy to New File (Ctrl+Shift+C), New File from Left / Right
+  Channel; markers move with the audio.
+- Paste between files with a different rate or channel count → "Paste" panel (Resample / Paste
+  as is, a "Ch n ←" row per channel). **Listen to a resampled paste.**
+
+## Built-in processes (D)
+- Process menu: Reverse (Ctrl+R), Trim (Ctrl+T) apply at once; Normalize (Ctrl+N), Gain (Ctrl+G),
+  Fade In / Out, Technical Fades, Mix to Mono (Ctrl+M), Mix Multichannel to Stereo, Resample,
+  Remove Empty Channels, Remove DC Offset, High-Pass Filter, Auto-trim Silence.
+- Range ones: auto-preview, Play preview, A/B, Apply to Selection / New buffer. **Listen to
+  previews and A/B.**
+- Whole-file ones (Resample, Remove DC, Remove Empty Channels): no preview, "Acts on the whole
+  file."
+- Every result undoes with Ctrl+Z.
+
+## Markers (E)
+- M inserts "Marker N" (at the mouse when the cursor already has one), Shift+M deletes the
+  nearest, [ ] jump, { } extend the selection; drag flag or line (snaps with Snap on);
+  double-click the flag renames; right-click ▸ Rename… / Delete.
+- Double-click in the waveform selects between markers.
+- T: markers at transients; + / − threshold ("Transients <n> dB" in the status bar); / and \
+  rising edges.
+- Markers survive save / reopen (WAV cue chunks), also in another program that reads them.
+
+## Navigation, view and playback (G, H)
+- Left/Right one column, Alt+Left/Right one sample, PageUp/Down a screen, Up/Down zoom time,
+  Home/End; Shift + those extend the selection.
+- Shift+Up/Down and Alt+wheel zoom amplitude; View ▸ Fit amplitude to peak (A); Time ruler;
+  Gradient.
+- Edit ▸ Snap to zero crossings (Z); Play ▸ Loop (L) and the Loop button; Cursor follows
+  playback (I); View follows playback (F). All remembered after a restart.
+- **Listen**: loop seams, and a multichannel file's stereo fold (odd channels left, even
+  right, level by √ of the live channels, limiter).
+- Waveform drawing: smooth and exact at every zoom level.
 
 ## Many channels (I)
 - Open a file with many channels → lanes fill the window, at least 96 px each, then scroll.
@@ -55,11 +108,13 @@ in the gui_blocking review and planned to refine while testing.
   **Apply not checked (only Preview).** Oneform Put **not checked.**
 - Psow Stretch etc.: drop-down "Detected" / a curve from OPEN.
 - Closing an edited curve or quitting asks "Save changes to <name>?".
+- Curve and formant rows in OPEN: F2 renames, Delete and right-click work. **Not checked yet.**
+- Table edits in the curve editor. **Not checked yet.**
 - Node window: Pitch and Formants group (Extract Pitch, Extract Formants, Formant Snapshot, the
   17 transforms); green / mauve / dashed-mauve cables; small graphs on nodes after render;
   Output → row in OPEN. **Not checked: a transform node, a curve cable into a setting,
-  Formants Put rendered, Formant Snapshot, Input from OPEN or a curve file, saving and reopening
-  a patch with these nodes.**
+  Formants Put rendered, Formant Snapshot, Input from OPEN or a curve file, a file Input that
+  isn't open, saving and reopening a patch with these nodes.**
 
 ## Head and tail marks (F)
 - H adds at the cursor (at the mouse when the cursor already has one), Shift+H deletes the
@@ -74,9 +129,16 @@ in the gui_blocking review and planned to refine while testing.
 - File ▸ Record… (Ctrl+Shift+R; Reverse keeps Ctrl+R), Arm input (Shift+R), R start/stop.
 - **Record for real**: meter, monitor, count-in, stop after, takes into a new or open file.
 - Greyed on streamed files and while a curve or formant view is open.
+- **By ear**: Monitor, the count-in tick.
+- **Unplug the input mid-take** → the "input lost" card.
+- Mono Left / Right / Mix from a stereo input (unit-tested only).
+- Kill the app mid-take → the recovery card on the next start, Open.
+- Known follow-ups, not fixed: Undo/Redo don't update the editor's selection; keys are ignored
+  while a panel field has focus.
 
 ## UPIC Draw Synthesis
-- Arcs editor: Play arc renders and plays only the current arc. **Listen.**
+- Arcs editor: Play arc renders and plays only the current arc. **Listen**, also to the full
+  preview.
 - Keep individual arcs + Apply → "UPIC Draw Synthesis" plus one "– arc N" file per arc; the main
   result is the active file afterwards.
 
@@ -108,6 +170,9 @@ in the gui_blocking review and planned to refine while testing.
   (also with no file open). **(P)**
 - Score-related scripts (OM Score Transformer, Pitch Contour Graphic Score, Formant to MusicXML)
   are excluded for now: they should not appear in PROCESSES.
+
+## Node window
+- The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## General
 - Process panel notes that sit after a settings page's last field now end that page.
