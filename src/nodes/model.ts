@@ -149,6 +149,8 @@ export function message(p: Problem): string {
       return "This node can't be bypassed: what comes in differs from what goes out.";
     case "inputNotOpen":
       return "The input's file isn't open.";
+    case "inputStreamed":
+      return "Streamed file: too large to use as input";
     case "nothingToRender":
       return "Add an Output node to render.";
     case "dualSpectralIntoSpectral":

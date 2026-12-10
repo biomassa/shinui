@@ -38,6 +38,7 @@ use shinui_core::model::history::History;
 use shinui_core::model::selection::Selection;
 use tauri::ipc::Response;
 use tauri::Emitter;
+use tauri::Manager;
 
 mod patch;
 
@@ -51,6 +52,8 @@ struct AppState {
     config: Config,
     /// Cut/Copy audio, shared by every open file (M1′ C).
     clipboard: Mutex<shinui_core::model::clipboard::Clipboard>,
+    /// Streamed files whose summary is still being read: their cancel flags (M1′ J).
+    streams: Mutex<HashMap<BufferId, Arc<std::sync::atomic::AtomicBool>>>,
 }
 
 /// What the frontend shows about a buffer.
@@ -72,6 +75,10 @@ struct BufferInfo {
     can_undo: bool,
     can_redo: bool,
     playback_available: bool,
+    /// Each channel's number before any was removed (0-based), for the "Ch n" labels.
+    original_channels: Vec<usize>,
+    /// Opened streamed and read-only (over the memory limit, M1′ J).
+    streamed: bool,
 }
 
 fn info(buf: &Buffer, playback_available: bool) -> BufferInfo {
@@ -90,6 +97,8 @@ fn info(buf: &Buffer, playback_available: bool) -> BufferInfo {
         can_undo: buf.history().can_undo(),
         can_redo: buf.history().can_redo(),
         playback_available,
+        original_channels: (0..doc.channel_count()).map(|c| doc.original_channel_number(c)).collect(),
+        streamed: doc.is_streaming(),
     }
 }
 
@@ -416,6 +425,11 @@ struct ApplyArgs {
 /// Applies or previews a process. Returns the job, or why it can't start.
 #[tauri::command]
 fn apply_process(args: ApplyArgs, state: tauri::State<'_, AppState>) -> Result<u64, String> {
+    if let Some(b) = args.buffer {
+        if let Some(buf) = state.engine.buffers().get(b) {
+            not_streamed(buf.doc())?;
+        }
+    }
     let title = state.engine.catalog().process(&args.key).map(|d| d.title.clone()).unwrap_or_default();
     let defaults = PvocSettings::default();
     let req = ApplyRequest {
@@ -523,15 +537,21 @@ fn playback_available(state: &AppState, buffer: BufferId) -> bool {
 /// Opens `path` into memory as a new buffer. A WAV whose in-memory size exceeds
 /// `max_resident_mb` is refused until disk-streamed files are wired into the GUI.
 #[tauri::command]
-fn open_file(path: String, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
-    let p = std::path::Path::new(&path);
+fn open_file(path: String, app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    open_path(&path, &app, &state)
+}
+
+/// Opens a file: into memory, or streamed and read-only when its decoded size is over the
+/// memory limit (M1′ J, tui-wave's rule); a streamed file's summary is read in the background
+/// with "stream-progress" events, then "stream-ready" (or "stream-cancelled").
+fn open_path(path: &str, app: &tauri::AppHandle, state: &AppState) -> Result<BufferInfo, String> {
+    let p = std::path::Path::new(path);
     if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
         // Read fresh: Settings can change it while running (2026-12-10).
-        let limit_mb = Config::load().max_resident_mb;
-        let budget = limit_mb.saturating_mul(MIB);
+        let budget = Config::load().max_resident_mb.saturating_mul(MIB);
         if let Ok(probe) = shinui_core::model::wavread::probe(p) {
             if probe.resident_bytes() > budget {
-                return Err(format!("files over {} aren't supported yet", format_budget(limit_mb)));
+                return open_streamed(p, probe, app, state);
             }
         }
     }
@@ -542,9 +562,79 @@ fn open_file(path: String, state: tauri::State<'_, AppState>) -> Result<BufferIn
     Ok(info(buf, true))
 }
 
-/// `4096` MB reads as "4 GB"; a budget that is not a whole number of GB stays in MB.
-fn format_budget(mb: u64) -> String {
-    if mb >= 1024 && mb % 1024 == 0 { format!("{} GB", mb / 1024) } else { format!("{mb} MB") }
+fn open_streamed(p: &std::path::Path, probe: shinui_core::model::wavread::WavInfo, app: &tauri::AppHandle, state: &AppState) -> Result<BufferInfo, String> {
+    use shinui_core::model::document::Document;
+    use shinui_core::model::waveform_cache::Builder;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stream = Arc::new(shinui_core::model::stream::StreamedSamples::open(p).map_err(|e| e.to_string())?);
+    let len = probe.frame_count.min(usize::MAX as u64) as usize;
+    let (mut markers, bext) = shinui_core::model::bwf::read_markers_and_bext(p);
+    for m in &mut markers {
+        m.position = m.position.min(len);
+    }
+    let head_tail_marks: Vec<usize> = shinui_core::model::headstails::load(p, probe.sample_rate).into_iter().map(|m| m.min(len)).collect();
+    let doc = Document {
+        channels: Vec::new().into(),
+        stream: Some(stream.clone()),
+        sample_rate: probe.sample_rate,
+        bits_per_sample: probe.bits_per_sample,
+        path: Some(p.to_path_buf()),
+        markers,
+        head_tail_marks,
+        bext,
+        ..Document::default()
+    };
+    let id = state.engine.buffers().insert_streamed(doc, shinui_core::model::history::History::new());
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.streams.lock().unwrap().insert(id, cancel.clone());
+    let engine = state.engine.clone();
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        let channels = stream.channel_count();
+        let total = stream.len_samples() as u64;
+        let mut builders: Vec<Builder> = (0..channels).map(|_| Builder::with_capacity(total as usize)).collect();
+        let mut block: Vec<Vec<f32>> = Vec::new();
+        let mut at = 0u64;
+        let mut last = 0.0f32;
+        while at < total {
+            if cancel.load(Ordering::Relaxed) {
+                engine.buffers().remove(id);
+                let _ = app2.emit("stream-cancelled", id);
+                return;
+            }
+            let n = match stream.read_all_channels(at, shinui_core::model::wavread::READ_BLOCK_FRAMES, &mut block) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(_) => break,
+            };
+            for (b, ch) in builders.iter_mut().zip(&block) {
+                b.push(ch);
+            }
+            at += n as u64;
+            let f = at as f32 / total.max(1) as f32;
+            if f - last >= 0.01 {
+                last = f;
+                let _ = app2.emit("stream-progress", (id, f));
+            }
+        }
+        let caches = builders.into_iter().map(Builder::finish).collect();
+        if let Some(b) = engine.buffers().get_mut(id) {
+            b.set_caches(caches);
+        }
+        app2.state::<AppState>().streams.lock().unwrap().remove(&id);
+        let _ = app2.emit("stream-ready", id);
+    });
+    let store = state.engine.buffers();
+    let buf = store.get(id).ok_or("buffer vanished")?;
+    Ok(info(buf, true))
+}
+
+/// Cancel: stops reading a streamed file's summary and closes it.
+#[tauri::command]
+fn cancel_stream(buffer: BufferId, state: tauri::State<'_, AppState>) {
+    if let Some(flag) = state.streams.lock().unwrap().remove(&buffer) {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// Every open buffer, in open order.
@@ -560,12 +650,40 @@ fn list_buffers(state: tauri::State<'_, AppState>) -> Vec<BufferInfo> {
 /// WAV at `bits` (16, 24, or 32 = float; default: the file's own) with optional dither. Staged
 /// and renamed over the target; markers go in as cue chunks, head/tail marks in the sidecar.
 #[tauri::command]
-fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither: bool, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
-    use shinui_core::model::io::{save_wav_with, BitDepth};
+fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither: bool, app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    use shinui_core::model::io::{save_wav_with, save_streamed_wav, BitDepth};
     let available = playback_available(&state, buffer);
     let mut store = state.engine.buffers();
     let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
     let doc = buf.doc();
+    // A streamed file: Save As streams to the new file in one pass, then the buffer becomes that
+    // file, reopened (into memory if it now fits; tui-wave's rebind). Save in place is refused:
+    // the source is being read.
+    if doc.is_streaming() {
+        let target = PathBuf::from(path.ok_or("Save doesn't work on a streamed file; use Save As")?);
+        if doc.path.as_ref().is_some_and(|p| p == &target) {
+            return Err("Can't save over the file being read. Pick another name.".into());
+        }
+        let stream = doc.stream.clone().ok_or("no stream")?;
+        let depth = BitDepth::from_bits(bits.unwrap_or(doc.bits_per_sample));
+        save_streamed_wav(
+            stream.len_samples() as u64,
+            doc.channel_count(),
+            |at, n, out| stream.read_all_channels(at, n, out),
+            &target,
+            depth,
+            dither && depth.supports_dither(),
+            doc.sample_rate,
+            &doc.markers,
+            &doc.head_tail_marks,
+            |_, _| true,
+        )
+        .map_err(|e| e.to_string())?;
+        store.remove(buffer);
+        drop(store);
+        state.players.lock().unwrap().remove(&buffer);
+        return open_path(&target.to_string_lossy(), &app, &state);
+    }
     let target = match path {
         Some(p) => PathBuf::from(p),
         None => doc.path.clone().ok_or("this file has no path yet; use Save As")?,
@@ -694,6 +812,7 @@ fn export_file(buffer: BufferId, path: String, bits: Option<u16>, bitrate: Optio
     use shinui_core::model::io::BitDepth;
     let store = state.engine.buffers();
     let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    not_streamed(doc)?;
     let settings = match bitrate {
         Some(b) => ExportSettings::Mp3 { bitrate_kbps: b },
         None => ExportSettings::Flac { depth: BitDepth::from_bits(bits.unwrap_or(24)), dither: false },
@@ -746,6 +865,7 @@ fn export_regions(
     use shinui_core::model::region_export::{export_regions, RegionOptions};
     let store = state.engine.buffers();
     let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    not_streamed(doc)?;
     let dir = PathBuf::from(folder).join(subfolder);
     let depth = BitDepth::from_bits(bits);
     let opts = RegionOptions { limit_length_ms: limit_ms, normalize_db, fade_in_ms, fade_out_ms };
@@ -800,7 +920,11 @@ fn export_channels(buffer: BufferId, folder: String, subfolder: String, modes: V
     let dir = PathBuf::from(folder).join(subfolder);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let total = doc.len_samples() as u64;
+    let stream = doc.stream.clone();
     let read = |first: u64, frames: usize, out: &mut Vec<Vec<f32>>| -> std::io::Result<usize> {
+        if let Some(st) = &stream {
+            return st.read_all_channels(first, frames, out);
+        }
         let s = first as usize;
         let e = (s + frames).min(doc.len_samples());
         out.clear();
@@ -836,6 +960,7 @@ fn marker_edit(buffer: BufferId, op: String, position: usize, label: Option<Stri
     let available = playback_available(&state, buffer);
     let mut store = state.engine.buffers();
     let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    not_streamed(buf.doc())?;
     let doc = buf.doc();
     let position = position.min(doc.len_samples());
     let cmd = match op.as_str() {
@@ -869,6 +994,7 @@ fn markers_at_transients(buffer: BufferId, threshold_db: f32, state: tauri::Stat
     let available = playback_available(&state, buffer);
     let mut store = state.engine.buffers();
     let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    not_streamed(buf.doc())?;
     let doc = buf.doc();
     let mut next = doc.markers.len() + 1;
     let mut add: Vec<Marker> = Vec::new();
@@ -917,6 +1043,31 @@ fn apply_builtin(buffer: BufferId, key: String, values: Vec<ParamValue>, new_buf
     let mut store = state.engine.buffers();
     let buf = store.get(buffer).ok_or("that buffer is no longer open")?;
     let doc = buf.doc();
+    // A streamed file: only Remove Empty Channels, on the summary's peaks, as a channel-map
+    // change (tui-wave's streamed path; undo is free).
+    if doc.is_streaming() {
+        if key != builtin::REMOVE_EMPTY {
+            return Err("that doesn't work on a streamed file".into());
+        }
+        let thr = match values.first() {
+            Some(ParamValue::Number(x)) => *x as f32,
+            _ => -48.0,
+        };
+        let gone = shinui_core::model::dsp::channels_below_peaks(&logical_peaks(buf), thr);
+        if gone.is_empty() {
+            return Err("No channel is below the threshold.".into());
+        }
+        if gone.len() == doc.channel_count() {
+            return Err("Every channel is below the threshold; nothing would be left.".into());
+        }
+        let buf = store.get_mut(buffer).ok_or("buffer vanished")?;
+        buf.apply(shinui_core::commands::remove_channels::remove_streamed_channels_command(gone));
+        let d = buf.doc();
+        let out = BuiltinApplied { info: info(buf, available), cursor: d.cursor, selection: d.selection.map(|s| s.normalized()), opened: None };
+        drop(store);
+        state.players.lock().unwrap().remove(&buffer);
+        return Ok(out);
+    }
     let whole = (0, doc.len_samples());
     let range = if builtin::is_whole_file(&key) { whole } else { selected_range(doc).map_or(whole, |r| (r.start, r.end)) };
     let title = state.engine.catalog().process(&key).map_or_else(|| key.clone(), |d| d.title.clone());
@@ -999,9 +1150,28 @@ fn builtin_info(buffer: BufferId, key: String, values: Vec<ParamValue>, method: 
                 Some(ParamValue::Number(x)) => *x as f32,
                 _ => -48.0,
             };
-            shinui_core::model::dsp::channels_below(&doc.channels, thr).len()
+            if doc.is_streaming() {
+                shinui_core::model::dsp::channels_below_peaks(&logical_peaks(store.get(buffer).unwrap()), thr).len()
+            } else {
+                shinui_core::model::dsp::channels_below(&doc.channels, thr).len()
+            }
         }),
     })
+}
+
+/// Each channel's peak from the summary, by channel as shown (a streamed file's map applied).
+fn logical_peaks(buf: &shinui_core::engine::Buffer) -> Vec<f32> {
+    let doc = buf.doc();
+    (0..doc.channel_count()).map(|c| buf.caches().get(doc.source_channel(c)).map_or(0.0, |w| w.peak())).collect()
+}
+
+/// Edits need the samples in memory: a streamed file refuses them (tui-wave's allowlist).
+fn not_streamed(doc: &shinui_core::model::document::Document) -> Result<(), String> {
+    if doc.is_streaming() {
+        Err("that doesn't work on a streamed file".into())
+    } else {
+        Ok(())
+    }
 }
 
 // ---- Edit (M1′ C, decided 2026-12-09) ------------------------------------------------------------
@@ -1032,6 +1202,7 @@ fn clipboard_info(state: tauri::State<'_, AppState>) -> Option<ClipboardInfo> {
 fn edit_copy(buffer: BufferId, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let store = state.engine.buffers();
     let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    not_streamed(doc)?;
     if let Some(r) = selected_range(doc) {
         state.clipboard.lock().unwrap().set(doc.slice(r), doc.sample_rate);
     }
@@ -1045,6 +1216,7 @@ fn edit_remove(buffer: BufferId, cut: bool, state: tauri::State<'_, AppState>) -
     let available = playback_available(&state, buffer);
     let mut store = state.engine.buffers();
     let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    not_streamed(buf.doc())?;
     if let Some(r) = selected_range(buf.doc()) {
         if cut {
             let removed = std::sync::Arc::new(buf.doc().slice(r.clone()));
@@ -1081,6 +1253,7 @@ fn edit_paste(buffer: BufferId, resample: bool, routing: Option<Vec<PasteSource>
     let available = playback_available(&state, buffer);
     let mut store = state.engine.buffers();
     let buf = store.get_mut(buffer).ok_or("that buffer is no longer open")?;
+    not_streamed(buf.doc())?;
     let rate = buf.doc().sample_rate;
     let mut data: std::sync::Arc<Vec<Vec<f32>>> = if resample && clip_rate != rate {
         std::sync::Arc::new(resample_channels(&clip, rate as f64 / clip_rate as f64))
@@ -1114,6 +1287,7 @@ fn new_file_from(buffer: BufferId, channel: Option<usize>, state: tauri::State<'
     use shinui_core::model::document::Document;
     let mut store = state.engine.buffers();
     let src = store.get(buffer).ok_or("that buffer is no longer open")?;
+    not_streamed(src.doc())?;
     let doc = src.doc();
     let range = selected_range(doc).unwrap_or(0..doc.len_samples());
     let mut channels = doc.slice(range.clone());
@@ -1155,6 +1329,9 @@ fn new_file_from(buffer: BufferId, channel: Option<usize>, state: tauri::State<'
 fn snap_range(buffer: BufferId, start: usize, end: usize, state: tauri::State<'_, AppState>) -> Result<(usize, usize), String> {
     let store = state.engine.buffers();
     let doc = store.get(buffer).ok_or("that buffer is no longer open")?.doc();
+    if doc.is_streaming() {
+        return Ok((start, end));
+    }
     Ok(doc.snap_range_to_zero_crossing(start, end))
 }
 
@@ -1229,7 +1406,8 @@ fn peaks(
     if channel >= doc.channel_count() {
         return Err("channel out of range".into());
     }
-    let cache = &buf.caches()[doc.source_channel(channel)];
+    // A streamed file still being read has no summary yet: nothing to draw.
+    let Some(cache) = buf.caches().get(doc.source_channel(channel)) else { return Ok(Response::new(Vec::new())) };
     let len = doc.len_samples();
     let columns = columns.min(16384);
     let mut out = Vec::with_capacity(columns * 8);
@@ -1261,8 +1439,16 @@ fn samples(buffer: BufferId, channel: usize, start: usize, count: usize, state: 
     let start = start.min(len);
     let end = start.saturating_add(count.min(65536)).min(len);
     let mut out = Vec::with_capacity((end - start) * 4);
-    for v in &doc.channels[channel][start..end] {
-        out.extend_from_slice(&v.to_le_bytes());
+    if doc.is_streaming() {
+        doc.sample_source(channel).with_slice(start, end, |vals| {
+            for v in vals {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        });
+    } else {
+        for v in &doc.channels[channel][start..end] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
     }
     Ok(Response::new(out))
 }
@@ -1271,13 +1457,14 @@ fn samples(buffer: BufferId, channel: usize, start: usize, count: usize, state: 
 /// buffer that is playing stops.
 #[tauri::command]
 fn play(buffer: BufferId, from: usize, end: Option<usize>, looped: Option<(usize, usize)>, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let (channels, rate, peaks) = {
+    let (channels, rate, peaks, stream) = {
         let store = state.engine.buffers();
         let buf = store.get(buffer).ok_or("that buffer is no longer open")?;
         let doc = buf.doc();
+        let stream = doc.stream.clone();
         // Each channel's peak, for the stereo fold's gains (tui-wave's monitoring fold).
         let peaks: Vec<f32> = (0..doc.channel_count()).map(|c| buf.caches().get(doc.source_channel(c)).map_or(0.0, |w| w.peak())).collect();
-        (doc.channels.clone(), doc.sample_rate, peaks)
+        (doc.channels.clone(), doc.sample_rate, peaks, stream)
     };
     let mut players = state.players.lock().unwrap();
     for (id, p) in players.iter() {
@@ -1287,12 +1474,18 @@ fn play(buffer: BufferId, from: usize, end: Option<usize>, looped: Option<(usize
             }
         }
     }
-    let player = players.entry(buffer).or_insert_with(|| AudioEngine::try_new_lazy(rate));
+    // A streamed file plays off disk (tui-wave's streamed engine); others from memory.
+    let player = players.entry(buffer).or_insert_with(|| match &stream {
+        Some(s) => AudioEngine::try_new_streamed(s.clone(), rate),
+        None => AudioEngine::try_new_lazy(rate),
+    });
     let player = player.as_ref().ok_or("no audio output device")?;
     // Three or more channels fold to stereo at 1/√(live channels) a side, as tui-wave does; shinui
     // never set these gains, so a many-channel file played as a raw sum into the limiter.
     player.set_fold(shinui_core::model::dsp::Fold::from_peaks(&peaks));
-    player.load_if_needed(&channels);
+    if stream.is_none() {
+        player.load_if_needed(&channels);
+    }
     match (looped, end) {
         // The dry side of a preview's A/B: the selection, looped.
         (Some((start, stop)), _) => player.play_looped(from, start, stop),
@@ -1380,7 +1573,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()) })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -1463,20 +1656,11 @@ pub fn run() {
             settings_save,
             settings_reset,
             restart_app,
-            open_folder
+            open_folder,
+            cancel_stream
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");
 }
 
-#[cfg(test)]
-mod tests {
-    use super::format_budget;
-
-    #[test]
-    fn budget_reads_in_gb_when_whole() {
-        assert_eq!(format_budget(4096), "4 GB");
-        assert_eq!(format_budget(1500), "1500 MB");
-    }
-}
 

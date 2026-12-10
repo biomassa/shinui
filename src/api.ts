@@ -20,6 +20,10 @@ export interface BufferInfo {
   canUndo: boolean;
   canRedo: boolean;
   playbackAvailable: boolean;
+  /** Each channel's number before any was removed (0-based). */
+  originalChannels: number[];
+  /** Opened streamed and read-only (over the memory limit). */
+  streamed: boolean;
 }
 
 export interface Transport {
@@ -150,6 +154,7 @@ export const exportRegions = (
 export const exportChannelsStart = (buffer: BufferId) => invoke<{ modes: string[]; originalChannels: number[]; stem: string }>("export_channels_start", { buffer });
 export const exportChannelsPlan = (buffer: BufferId, folder: string, subfolder: string, modes: string[]) => invoke<ExportPlan>("export_channels_plan", { buffer, folder, subfolder, modes });
 export const exportChannels = (buffer: BufferId, folder: string, subfolder: string, modes: string[]) => invoke<number>("export_channels", { buffer, folder, subfolder, modes });
+export const cancelStream = (buffer: BufferId) => invoke<void>("cancel_stream", { buffer });
 export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
   invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });
 export const undo = (buffer: BufferId) => invoke<BufferInfo>("undo", { buffer });

@@ -395,6 +395,27 @@ every CDP/Praat/Airwindows process with preview, A/B and Apply.
 - [x] H. Selection and playback options (§5, §6): extend selection by keys, zero-crossing snap,
       loop playback, cursor-follows and view-follows playback; multichannel monitoring fold
       (check it matches tui-wave's: odd→L, even→R, √n of live channels, limiter)
+- [x] I + J decided 2026-12-10 (user): lanes fill the window (96 px minimum) then scroll, plus View ▸
+      Taller channels / Shorter channels (Ctrl+Shift+Up / Down, Ctrl+Shift+wheel; 24 px up,
+      remembered per open file); tui-wave's keys , . (one channel) < > (one page) and View ▸
+      Channel up / Channel down / Channel page up / Channel page down; "Ch n" (original number)
+      at the top of each lane's gutter. Large files open streamed: the file is listed at once,
+      its waveform area shows "Reading <file>… <n>%" with a bar and Cancel while the summary
+      builds (other files usable); "streamed, read-only" after its details in the file list and
+      "Streamed, read-only" in the status bar; tui-wave's allowed set exactly (navigation, zoom,
+      view, selection, playback incl. loop/selection, Remove Empty Channels with undo, Export
+      Channels, Save As; Save refused); other commands greyed, a key press notes "<command>
+      doesn't work on a streamed file. Remove Empty Channels, then Save As or Export Channels to
+      get a file you can edit."
+      Node window stays openable; an Input node on a streamed file refuses Render/Preview with
+      "Streamed file: too large to use as input" (user, 2026-12-10). Built 2026-12-10: open_path
+      streams over max_resident_mb (summary read on a thread, stream-progress/ready/cancelled
+      events), streamed playback (try_new_streamed), Remove Empty Channels on summary peaks as a
+      channel-map edit with undo, streamed Save As (reopens the new file), streamed Export
+      Channels; Remove Empty Channels greyed until the summary is read; gutter 60 px for "Ch n".
+      Confirmed afterwards (user): lane steps ×1.25 / ×0.8 within 24–2000 px; gutter 60 px;
+      Save As onto the streamed source says "Can't save over the file being read. Pick another
+      name."; Remove Empty Channels stays greyed (no note) while the summary is read.
 - [ ] I. Many channels (§11): channel-window scrolling for 30-56 channels, per-channel view
 - [ ] J. Large files (§12): streamed read-only mode over `max_resident_mb` (progress while the
       summary builds; only the allowed commands), RF64/BW64 read and write

@@ -90,6 +90,9 @@ pub enum RenderError {
     Invalid(Vec<GraphError>),
     /// An Input node's buffer isn't open, or the input is unassigned.
     MissingInput(NodeId),
+    /// An Input node's buffer is streamed from disk (over the memory limit): its samples aren't
+    /// in memory to render from (M1′ J).
+    StreamedInput(NodeId),
     NoTargets,
 }
 
@@ -482,6 +485,12 @@ fn snapshot_and_key(
                 continue;
             };
             let doc = buf.doc();
+            if doc.is_streaming() {
+                if strict {
+                    return Err(RenderError::StreamedInput(node.id));
+                }
+                continue;
+            }
             let len = doc.len_samples();
             let range = match src {
                 InputSource::BufferRange(_, s, e) => (*s.min(&len), *e.min(&len)),

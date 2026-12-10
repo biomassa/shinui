@@ -32,7 +32,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { hms, niceStep, rulerLabel } from "./format";
 import { C, ROLE } from "./theme";
 
-const GUTTER = 48; // dB scale width, px
+const GUTTER = 60; // dB scale and "Ch n" width, px
 const SCROLLBAR = 12; // vertical lane scrollbar width, px
 const MIN_LANE_H = 96;
 const MAX_PX_PER_SAMPLE = 64; // deepest zoom
@@ -222,11 +222,46 @@ export default function App() {
 
   const dpr = () => window.devicePixelRatio || 1;
   const waveW = () => Math.max(1, area().w - GUTTER - SCROLLBAR);
+  // ---- streamed files (M1′ J, decided 2026-12-10) ----
+  /** Streamed files whose summary is still being read: how far (0–1). */
+  const [loading, setLoading] = createSignal<Record<number, number>>({});
+  /** Bumped when a streamed file's summary arrives, so the waveform redraws. */
+  const [summaryTick, setSummaryTick] = createSignal(0);
+  const streamed = () => !!file()?.streamed;
+  const STREAM_NOTE = (label: string) => `${label.replace(/…$/, "")} doesn't work on a streamed file. Remove Empty Channels, then Save As or Export Channels to get a file you can edit.`;
+  /** What works on a streamed file: tui-wave's allowlist (decided 2026-12-10). */
+  const STREAM_OK = new Set([
+    "open", "saveAs", "exportChannels", "settings", "close", "quit", "selectAll", "selectNone", "snapZero",
+    "zoomIn", "zoomOut", "zoomSel", "fit", "sidebar", "ampIn", "ampOut", "fitAmp", "ruler", "gradient",
+    "tallerLanes", "shorterLanes", "chUp", "chDown", "chPageUp", "chPageDown",
+    "playStop", "pause", "goStart", "goEnd", "loop", "cursorFollows", "viewFollows",
+    "curLeft", "curRight", "curLeftFine", "curRightFine", "pageBack", "pageFwd",
+    "extLeft", "extRight", "extLeftFine", "extRightFine", "extStart", "extEnd", "extPageBack", "extPageFwd",
+    "nextFile", "prevFile", "shortcuts", "about", "nodeWindow", "b:builtin_remove_empty_channels",
+    "undo", "redo", "mPrev", "mNext", "mExtPrev", "mExtNext", "mThrUp", "mThrDown",
+  ]);
+
+  /** A lane height set with Taller / Shorter channels, per open file (decided 2026-12-10). */
+  const [laneSet, setLaneSet] = createSignal<Record<number, number>>({});
   const laneH = () => {
     const f = file();
     if (!f) return MIN_LANE_H;
-    return Math.max(MIN_LANE_H, Math.floor(area().h / f.channels));
+    return laneSet()[f.buffer] ?? Math.max(MIN_LANE_H, Math.floor(area().h / f.channels));
   };
+  function laneHeightBy(factor: number) {
+    const f = file();
+    if (!f) return;
+    const h = Math.max(24, Math.min(2000, Math.round(laneH() * factor)));
+    // Keep the lane at the top of the view where it is.
+    const topLane = laneScroll() / laneH();
+    setLaneSet({ ...laneSet(), [f.buffer]: h });
+    setLaneScroll(Math.max(0, Math.min(maxScroll(), topLane * h)));
+  }
+  /** Moves the channel window by `n` lanes. */
+  function laneStep(n: number) {
+    if (!file()) return;
+    setLaneScroll(Math.max(0, Math.min(maxScroll(), (Math.round(laneScroll() / laneH()) + n) * laneH())));
+  }
   const totalH = () => (file()?.channels ?? 0) * laneH();
   const maxScroll = () => Math.max(0, totalH() - area().h);
   const maxFpp = () => Math.max(1 / MAX_PX_PER_SAMPLE, (file()?.frames ?? 1) / waveW());
@@ -251,6 +286,7 @@ export default function App() {
   async function openPath(path: string) {
     try {
       const info = await api.openFile(path);
+      if (info.streamed) setLoading({ ...loading(), [info.buffer]: 0 });
       setBuffers((list) => [...list, info]);
       await switchTo(info.buffer);
     } catch (err) {
@@ -446,10 +482,11 @@ export default function App() {
         }
         return;
       }
-      for (const c of Object.values(commands)) {
+      for (const [id, c] of Object.entries(commands)) {
         if (c.keys?.some((k) => matches(k, e))) {
           e.preventDefault();
           if (!c.enabled || c.enabled()) c.run();
+          else if (streamed() && !STREAM_OK.has(id)) note(STREAM_NOTE(c.label));
           return;
         }
       }
@@ -482,6 +519,26 @@ export default function App() {
     onCleanup(() => unlistenEngine?.());
     // Jobs the node window starts show in this window's jobs list too.
     let unlistenPatch: (() => void) | undefined;
+    void listen<[number, number]>("stream-progress", (e) => setLoading({ ...loading(), [e.payload[0]]: e.payload[1] }));
+    void listen<number>("stream-ready", async (e) => {
+      const { [e.payload]: _done, ...rest } = loading();
+      setLoading(rest);
+      await refresh(e.payload);
+      setSummaryTick((t) => t + 1);
+    });
+    void listen<number>("stream-cancelled", async (e) => {
+      const { [e.payload]: _gone, ...rest } = loading();
+      setLoading(rest);
+      const list = buffers();
+      const i = list.findIndex((b) => b.buffer === e.payload);
+      const left = list.filter((b) => b.buffer !== e.payload);
+      setBuffers(left);
+      if (active() === e.payload) {
+        setActive(null);
+        const next = left[Math.min(Math.max(0, i), left.length - 1)];
+        if (next) await switchTo(next.buffer);
+      }
+    });
     void listen<{ job: number; label: string; preview: boolean }>("patch-job", (e) => jobStore.track(e.payload.job, e.payload.label, "", e.payload.preview, true)).then(
       (u) => (unlistenPatch = u),
     );
@@ -593,6 +650,7 @@ export default function App() {
     const scroll = laneScroll();
     const scale = ampScale();
     const heat = gradient();
+    summaryTick();
     const token = ++drawToken;
     if (!waveCanvas || w === 0 || h === 0) return;
 
@@ -632,6 +690,12 @@ export default function App() {
       const mid = top + lh / 2;
       const amp = (lh / 2 - LANE_PAD) * scale;
       drawDbGutter(ctx, top, lh, scale, d.ch === 0, d.ch === f.channels - 1);
+      // "Ch n" at the top of the gutter: the original number (decided 2026-12-10).
+      ctx.font = "600 10px Inter, \"Noto Sans\", sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = ROLE.dbScale;
+      ctx.fillText(`Ch ${(f.originalChannels?.[d.ch] ?? d.ch) + 1}`, 4, top + 3);
       // zero line
       ctx.fillStyle = ROLE.zeroLine;
       ctx.fillRect(GUTTER, Math.round(mid), ww, 1 / r);
@@ -900,6 +964,11 @@ export default function App() {
     const x = e.clientX - rect.left;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area().h : 1;
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.ctrlKey && e.shiftKey) {
+      // Lane height (decided 2026-12-10).
+      laneHeightBy(Math.pow(1.0015, -(dy || dx)));
+      return;
+    }
     if (e.altKey) {
       // Amplitude zoom (decided 2026-12-09).
       ampZoom(Math.pow(1.0015, -(dy || dx)));
@@ -1272,7 +1341,14 @@ export default function App() {
   async function writeFile(id: BufferId, path: string | null, bits: number | null, dither: boolean): Promise<boolean> {
     const info = buffers().find((b) => b.buffer === id);
     try {
-      updateInfo(await api.saveBuffer(id, path, bits, dither));
+      const saved = await api.saveBuffer(id, path, bits, dither);
+      if (saved.buffer !== id) {
+        // A streamed file's Save As reopens it as the new file (another buffer).
+        setBuffers((list) => list.map((b) => (b.buffer === id ? saved : b)));
+        if (saved.streamed) setLoading({ ...loading(), [saved.buffer]: 0 });
+        setActive(null);
+        await switchTo(saved.buffer);
+      } else updateInfo(saved);
       ditherFor.set(id, dither);
       if (path) lastSaveFolder = folderOf(path);
       return true;
@@ -1399,6 +1475,12 @@ export default function App() {
     selectNone: { label: "Select none", keys: ["Esc"], run: () => setSelection(null), enabled: () => selection() !== null },
     zoomIn: { label: "Zoom in", keys: ["Ctrl+=", "Up"], run: () => zoomBy(0.5), enabled: hasFile },
     zoomOut: { label: "Zoom out", keys: ["Ctrl+-", "Down"], run: () => zoomBy(2), enabled: hasFile },
+    tallerLanes: { label: "Taller channels", keys: ["Ctrl+Shift+Up"], run: () => laneHeightBy(1.25), enabled: hasFile },
+    shorterLanes: { label: "Shorter channels", keys: ["Ctrl+Shift+Down"], run: () => laneHeightBy(0.8), enabled: hasFile },
+    chUp: { label: "Channel up", keys: [","], run: () => laneStep(-1), enabled: hasFile },
+    chDown: { label: "Channel down", keys: ["."], run: () => laneStep(1), enabled: hasFile },
+    chPageUp: { label: "Channel page up", keys: ["Shift+<"], run: () => laneStep(-Math.max(1, Math.floor(area().h / laneH()))), enabled: hasFile },
+    chPageDown: { label: "Channel page down", keys: ["Shift+>"], run: () => laneStep(Math.max(1, Math.floor(area().h / laneH()))), enabled: hasFile },
     ampIn: { label: "Amplitude zoom in", keys: ["Shift+Up"], run: () => ampZoom(1.5), enabled: hasFile },
     ampOut: { label: "Amplitude zoom out", keys: ["Shift+Down"], run: () => ampZoom(1 / 1.5), enabled: hasFile },
     fitAmp: { label: "Fit amplitude to peak", keys: ["A"], run: () => setFitAmp(!fitAmp()), checked: fitAmp, enabled: hasFile },
@@ -1467,6 +1549,16 @@ export default function App() {
   for (const [id, c] of Object.entries(commands)) {
     defaultKeys[id] = c.keys ?? [];
     Object.defineProperty(c, "keys", { get: () => keyOverrides()[id] ?? defaultKeys[id], configurable: true });
+    // On a streamed file only tui-wave's allowlist works; the rest is greyed.
+    if (!STREAM_OK.has(id)) {
+      const base = c.enabled;
+      c.enabled = () => !streamed() && (base ? base() : true);
+    }
+    // Remove Empty Channels reads the summary's peaks: not until it has been read.
+    if (id === "b:builtin_remove_empty_channels") {
+      const base = c.enabled;
+      c.enabled = () => (base ? base() : true) && !(file() && loading()[file()!.buffer] !== undefined);
+    }
   }
 
   const menus: MenuDef[] = [
@@ -1504,6 +1596,13 @@ export default function App() {
         { command: "ampIn" },
         { command: "ampOut" },
         { command: "fitAmp" },
+        { separator: true },
+        { command: "tallerLanes" },
+        { command: "shorterLanes" },
+        { command: "chUp" },
+        { command: "chDown" },
+        { command: "chPageUp" },
+        { command: "chPageDown" },
         { separator: true },
         { command: "ruler" },
         { command: "gradient" },
@@ -1808,7 +1907,7 @@ export default function App() {
         <button title="Open (Ctrl+O)" onClick={() => void openDialog()}>
           <FolderOpen size={16} /> <span>Open</span>
         </button>
-        <button title="Save (Ctrl+S)" disabled={!file()} onClick={() => { const id = active(); if (id !== null) void saveFile(id); }}>
+        <button title="Save (Ctrl+S)" disabled={!file() || streamed()} onClick={() => { const id = active(); if (id !== null) void saveFile(id); }}>
           <Save size={16} /> <span>Save</span>
         </button>
         <div class="sep" />
@@ -1957,6 +2056,18 @@ export default function App() {
         <Show when={!file()}>
           <div class="empty">Drop an audio file here, or press Ctrl+O</div>
         </Show>
+        <Show when={file() && loading()[file()!.buffer] !== undefined}>
+          {(() => {
+            const pct = () => Math.floor((loading()[file()!.buffer] ?? 0) * 100);
+            return (
+              <div class="stream-loading" onMouseDown={(e) => e.stopPropagation()}>
+                <div>Reading {file()!.name}… {pct()}%</div>
+                <div class="stream-bar"><div style={{ width: `${pct()}%` }} /></div>
+                <button onClick={() => void api.cancelStream(file()!.buffer)}>Cancel</button>
+              </div>
+            );
+          })()}
+        </Show>
         <Show when={autoEdit()}>
           {(a) => (
             <AutomationEditor
@@ -2057,6 +2168,9 @@ export default function App() {
               <span>
                 {f().sampleRate} Hz · {f().bitsPerSample}-bit · {f().channels} ch · {hms(f().frames, f().sampleRate)}
               </span>
+              <Show when={f().streamed}>
+                <span class="status-flag">Streamed, read-only</span>
+              </Show>
               <Show when={snap()}>
                 <span class="status-flag">Snap</span>
               </Show>

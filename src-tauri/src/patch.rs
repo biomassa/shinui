@@ -197,6 +197,7 @@ pub fn render_patch(args: RenderPatchArgs, state: tauri::State<'_, AppState>) ->
         problems: match e {
             RenderError::Invalid(errors) => errors.iter().map(|e| graph_problem(e, &args.patch)).collect(),
             RenderError::MissingInput(n) => vec![UiProblem { node: Some(n.0), ..problem("inputNotOpen") }],
+            RenderError::StreamedInput(n) => vec![UiProblem { node: Some(n.0), ..problem("inputStreamed") }],
             RenderError::NoTargets => vec![problem("nothingToRender")],
         },
     })

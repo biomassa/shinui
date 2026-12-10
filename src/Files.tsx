@@ -44,6 +44,7 @@ export default function Files(props: {
               <div class="file-meta">
                 {khz(b.sampleRate)} · {b.bitsPerSample}-bit · {b.channels} ch · {duration(b.frames, b.sampleRate)}
                 {b.path === null ? " · not saved" : ""}
+                {b.streamed ? " · streamed, read-only" : ""}
               </div>
             </div>
           )}

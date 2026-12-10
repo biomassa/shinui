@@ -137,7 +137,16 @@ impl Buffer {
 
     fn bump(&mut self) {
         self.generation += 1;
-        self.caches = WaveformCache::build_all(&self.doc.channels[..]);
+        // A streamed buffer's summary is built from disk once and indexed by source channel, so
+        // its only edit (removing channels, a channel-map change) leaves it valid.
+        if !self.doc.is_streaming() {
+            self.caches = WaveformCache::build_all(&self.doc.channels[..]);
+        }
+    }
+
+    /// A streamed buffer's summary, built from disk after it was opened (M1′ J).
+    pub fn set_caches(&mut self, caches: Vec<WaveformCache>) {
+        self.caches = caches;
     }
 }
 
@@ -164,6 +173,15 @@ impl BufferStore {
         let id = BufferId(self.next_id);
         let caches = WaveformCache::build_all(&doc.channels[..]);
         self.buffers.push(Buffer { id, doc, history, generation: 0, caches, name: None });
+        id
+    }
+
+    /// A streamed document, opened before its summary exists (it arrives through
+    /// `Buffer::set_caches`); until then the buffer has no caches.
+    pub fn insert_streamed(&mut self, doc: Document, history: History) -> BufferId {
+        self.next_id += 1;
+        let id = BufferId(self.next_id);
+        self.buffers.push(Buffer { id, doc, history, generation: 0, caches: Vec::new(), name: None });
         id
     }
 
