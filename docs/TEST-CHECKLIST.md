@@ -191,7 +191,7 @@ in the gui_blocking review and planned to refine while testing.
 - Gestural Interplay: Voice folders list (2–4, A first; "Add at least 2 voice folders."); pages
   "Matching and timing" and "Mix and output"; Export_files on without an Output folder → "Choose
   an export folder, or turn Export_files off."; Create_voice_Sounds → Apply opens "Gestural
-  Interplay" and "Gestural Interplay – voice A", "– voice B"… **Not checked by hand (folder
+  Interplay" and "Gestural Interplay – voice A", "– voice B"… and ends on the mix **Not checked by hand (folder
   dialog); listen.** **(P)**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**

@@ -1004,6 +1004,14 @@ export default function ProcessPanel(props: {
       applyJobs.delete(ev.job);
       void markUsed(props.processKey);
       if (drawnCurves() && playAfter()) props.playAfterApply();
+      // A main result opened with extra files (Gestural Interplay's voices) ends active, as
+      // UPIC's does (decided 2026-12-11). After the editor's own switches, which run async.
+      const nb = ev.delivered.find((x) => x.kind === "newBuffers");
+      const withExtras = !!(def() as unknown as { praat_extra_label?: string | null } | null)?.praat_extra_label;
+      if (withExtras && nb && nb.kind === "newBuffers" && nb.buffers.length > 1) {
+        const main = nb.buffers[0];
+        setTimeout(() => props.focusFile(main), 500);
+      }
     }
   });
   onCleanup(() => {

@@ -1064,6 +1064,7 @@ Sub-steps:
         test: Correspondence stereo from two folders; Interplay mix + one Sound per voice.
         Checked on Xvfb: the folder lists, the three notes greying Preview/Apply. Not checked:
         adding folders (the GTK folder dialog can't be driven).
+        Decided after: Interplay ends on the mix after opening the voice files (user).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
