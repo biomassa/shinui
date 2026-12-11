@@ -56,6 +56,8 @@ pub struct PraatPlannedJob {
     pub staged: Vec<(String, Vec<u8>)>,
     /// The Praat-name filter of extra Sounds to read back (`praat_extra_sounds`, toggle on).
     pub extra_sounds: Option<String>,
+    /// Exact replacements applied to the run copy first (`praat_source_edits`).
+    pub source_edits: Vec<(String, String)>,
     /// For a script that runs in Praat's own window (`ProcessDef::praat_open_in_praat`): the
     /// GUI driver, without and with an input sound.
     pub gui_driver: Option<(String, String)>,
@@ -102,6 +104,7 @@ impl PraatPlannedJob {
     /// place that decides, so the runner writes the copy under the name the driver was given.
     pub fn rewritten_script_name(&self) -> Option<&str> {
         let rewritten = self.pause_rewrite.is_some()
+            || !self.source_edits.is_empty()
             || self.python_rewrite.is_some()
             || !self.argument_fixes.is_empty()
             || self.cdp_dir.is_some();
@@ -203,7 +206,11 @@ fn assignment_for(param: &ParamDef, value: &ParamValue) -> Result<Assignment, Pr
         }
         (ParamKind::Choice { options, .. }, ParamValue::Choice(i)) => options
             .get(*i)
-            .map(|text| Assignment::Choice { label, index: *i + 1, text: text.clone() })
+            .map(|text| Assignment::Choice {
+                label,
+                index: param.praat_option_values.as_ref().and_then(|v| v.get(*i)).map_or(*i + 1, |&n| n as usize),
+                text: text.clone(),
+            })
             .ok_or_else(|| PraatPlanError::ChoiceOutOfRange {
                 param: param.name.clone(),
                 index: *i,
@@ -613,6 +620,7 @@ pub fn plan_praat_job_with(
         side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()),
         staged,
         extra_sounds,
+        source_edits: def.praat_source_edits.clone(),
         gui_driver,
         photo_input,
         script_path,
@@ -750,6 +758,8 @@ mod tests {
             shown_when: None,
             required_when: None,
             shown_any: Vec::new(),
+            label: None,
+            praat_option_values: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -807,8 +817,10 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_input_when: None,
+            praat_source_edits: Vec::new(),
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

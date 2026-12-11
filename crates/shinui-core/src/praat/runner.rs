@@ -405,6 +405,16 @@ fn run_job_body(
             path: job.planned.script_path.display().to_string(),
             message,
         };
+        // Exact text edits first (Bolero's trust question and plan review); one each, loudly.
+        for (old, new) in &job.planned.source_edits {
+            if source.matches(old.as_str()).count() != 1 {
+                return Err(fail(format!(
+                    "this script was expected to contain {old:?} exactly once; the praatAudioTools \
+                     scripts are probably a different version"
+                )));
+            }
+            source = source.replacen(old.as_str(), new, 1);
+        }
 
         // A `py`-group script picks its own interpreter, and on macOS picks an absolute path that
         // `PATH` cannot influence — so the app-owned venv is bypassed and numpy/scipy/soundfile
@@ -990,6 +1000,7 @@ mod tests {
                 side_file: None,
                 staged: Vec::new(),
                 extra_sounds: None,
+                source_edits: Vec::new(),
                 gui_driver: None,
                 photo_input: false,
                 script_path: PathBuf::from("/unused"),
@@ -1878,6 +1889,38 @@ mod tests {
         let tone: Vec<f32> = (0..88_200).map(|i| (i as f32 * 0.05).sin() * 0.4).collect();
         let sourced = render(&values, Some(tone));
         assert!(sourced.result[0].iter().any(|x| x.abs() > 0.001), "sourced audible");
+    }
+
+    /// Bolero Delay Machine offline: trust and review edited in the run copy, pages answered from
+    /// the panel; a short sound renders to a longer one (repetitions follow it) (2026-12-11).
+    #[test]
+    fn bolero_renders_offline() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/Bolero_Delay_Machine.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_bolero_delay_machine").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Range_s")] = ParamValue::Number(2.0);
+        values[idx("Repetitions")] = ParamValue::Number(3.0);
+        values[idx("Interval_s")] = ParamValue::Number(1.0);
+        let tone: Vec<f32> = (0..88_200).map(|i| (i as f32 * 0.05).sin() * 0.3 * ((i / 4410) % 2) as f32).collect();
+        let mut job = job_with("", Duration::from_secs(300));
+        // As a real run: the plugin linked into Praat's preferences folder, where the script
+        // finds its Python engine.
+        let prefs_root = std::env::temp_dir().join(format!("shinui-bolero-prefs-{}", std::process::id()));
+        job.prefs_dir = prepare_prefs_dir(&prefs_root, &checkout);
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, python_venv_interpreter(&state_dir()).as_deref(), 1).expect("plans");
+        let out = run(&job).expect("runs");
+        let secs = out.result[0].len() as f64 / f64::from(out.sample_rate);
+        assert!(secs > 2.5, "longer than the input: {secs} s\n{:?}", out.report);
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
     }
 
     #[test]

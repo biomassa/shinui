@@ -725,6 +725,10 @@ def drawing_leftovers(source: str, anchors=None) -> str:
     return "\n".join(out)
 
 
+# Bolero's plan review dialog, written to the Info window instead (decided 2026-12-11).
+BOLERO_REVIEW_OLD = '    beginPause: "Bolero Delay Machine " + version$ + " - review: " + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> ""\n            @splitBar: replace$ (cdReview.notes$, newline$, "|", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> ""\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then "READY: the engine starts and waits for START (nothing is recorded before START)." else "Render: nothing is saved automatically." fi\n    .c = endPause: "Cancel", .go$, 2, 1\n    if .c = 1\n'
+BOLERO_REVIEW_NEW = '    appendInfoLine: ""\n    appendInfoLine: "Review: ", presetLabel$\n    for .i to cdReview.n\n        appendInfoLine: cdReview.l$[.i]\n    endfor\n    if cdReview.notes$ <> ""\n        appendInfoLine: cdReview.notes$\n    endif\n    .c = 2\n'
+
 PAUSE_HOISTS: dict[str, dict] = {
     # One unconditional block, and the author's own changelog explains exactly why it exists:
     # "an attempt to split the long form into two `form...endform` blocks failed ('Unknown
@@ -1022,6 +1026,84 @@ PAUSE_HOISTS: dict[str, dict] = {
                         "targets": ["Spread", "Distance", "Movement rate", "Irregularity",
                                     "Elevation", "Peripheral", "Fragmentation"]},
         "why": "behaviour and mapping pages; the Draw page is the app's drawing",
+    },
+    # Bolero Delay Machine (decided 2026-12-11): offline only. The trust question counts as
+    # granted (the user's decision; askForTrust crashes headless), the plan review goes to the
+    # Info window, page 0 (the compositional preset review) is answered with its seeds, pages
+    # 1-5, 7-10 and 13 are panel pages shown when they apply, the live-only rows are hidden.
+    "py/Bolero_Delay_Machine.praat": {
+        "source_edits": [
+            ("    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"),
+            (BOLERO_REVIEW_OLD, BOLERO_REVIEW_NEW),
+            ("        if duration_choice = 1\n            offline_duration = 1\n",
+             "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n"
+             "        appendInfoLine: \"Natural completion: \", extractLine$ (pl$, newline$ + \"plan_planned_s=\"), \" s   |   requested: \", cfReq$, \" s   ->   \", if duration_choice = 1 then \"Natural Completion (T + Dmax)\" else if duration_choice = 2 then \"Fixed Duration at the requested length - allow completion\" else \"Fixed Duration at the requested length - truncate (Event release fade)\" fi fi\n"
+             "        if duration_choice = 1\n            offline_duration = 1\n"),
+        ],
+        "lock_values": {"Source": "Selected Sound (offline render)",
+                        "Input_device": "default", "Output_device": "default"},
+        "lock_on": ["Advanced_settings"],
+        "blocks": [1, 2, 3, 4, 5, 7, 8, 9, 10, 12],
+        "keep_blocks": [0],
+        "titles": {1: "Advanced", 2: "Compositional process", 3: "Temporal organization",
+                   4: "Offline composition", 5: "Continuous delay architecture",
+                   7: "Temporal / formal time", 8: "Dynamic counterpoint",
+                   9: "Spatial counterpoint", 10: "Structural counterpoint", 12: "Duration"},
+        "omit_rows": {1: ["Sample_rate", "Session_minutes", "Feedback_protection", "Calibration_sound",
+                          "Save_performance", "Save_folder"],
+                      7: ["Live_prospective_duration_s", "Session_minutes"]},
+        "row_labels": {(12, "Duration_choice"): "If the duration conflicts"},
+        "row_options": {(12, "Duration_choice"): (["Natural completion", "Fixed, allow completion", "Fixed, truncate"], [1, 2, 3]),
+                        (4, "If_returns_exceed_the_window"): (["Allow completion", "Truncate"], [2, 3])},
+        "page_resets": [(1, "Standards"), (2, "Standards"), (3, "Standards"), (4, "Standards"),
+                        (5, "Standards"), (7, "Standards"), (8, "Standards"), (9, "Standards"), (10, "Standards")],
+        "block_shown_any": {
+            2: [[["Compositional_process", [2, 3, 4]]]],
+            3: [[["Quantization", [2, 3, 4]]]],
+            5: [[["Structure", [3]]]],
+            7: [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Delay_distribution", [2, 3, 4, 5, 6, 7]]],
+                [["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]],
+                [["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]],
+                [["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Layer_lifecycle", [2, 3, 4, 5]]]],
+            8: [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]],
+            9: [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]],
+            10: [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Layer_lifecycle", [2, 3, 4, 5]]]],
+            12: [[["Offline_duration", [2, 3]]]],
+        },
+        "row_shown_any": {
+            (2, "Memory_retention_percent"): [[["Compositional_process", [2]]]],
+            (2, "Forgetting_rate"): [[["Compositional_process", [2]]]],
+            (2, "Temporal_trajectory"): [[["Compositional_process", [3]]]],
+            (2, "Target_interval_s"): [[["Compositional_process", [3]]]],
+            (2, "Transition_duration_s"): [[["Compositional_process", [3]]]],
+            (2, "Response_strategy"): [[["Compositional_process", [4]]]],
+            (2, "Activity_threshold_dB"): [[["Compositional_process", [4]]]],
+            (2, "Maximum_wait_s"): [[["Compositional_process", [4]]]],
+            (3, "Grid_interval_s"): [[["Quantization", [2, 3]]]],
+            (3, "Grid_ratio"): [[["Quantization", [3]]]],
+            (3, "Custom_grid_intervals"): [[["Quantization", [4]]]],
+            (3, "Grid_phase"): [[["Quantization", [3, 4]]]],
+            (4, "Target_output_duration_s"): [[["Offline_duration", [3, 4]]]],
+            (4, "If_returns_exceed_the_window"): [[["Offline_duration", [4]]]],
+            (7, "Custom_delays_s"): [[["Delay_distribution", [2]]]],
+            (7, "Delay_base_s"): [[["Delay_distribution", [3, 4, 5, 6]]]],
+            (7, "Delay_ratio"): [[["Delay_distribution", [3]]]],
+            (7, "Interval_gap_s"): [[["Delay_distribution", [5, 6]]]],
+            (7, "Interval_step_s"): [[["Delay_distribution", [5, 6]]]],
+            (7, "Random_min_s"): [[["Delay_distribution", [7]]]],
+            (7, "Random_max_s"): [[["Delay_distribution", [7]]]],
+            (8, "Dynamic_shapes"): [[["Dynamic_trajectory_mode", [3, 5]]]],
+            (8, "Competing_groups"): [[["Dynamic_trajectory_mode", [4]]]],
+            **{(8, n): [[["Dynamic_trajectory_mode", [5]]]] for n in ("Start_levels_dB", "Target_levels_dB", "Dynamic_starts", "Dynamic_durations", "Peak_positions_percent")},
+            (9, "Spatial_starts"): [[["Spatial_trajectory_mode", [7]]]],
+            (9, "Spatial_durations"): [[["Spatial_trajectory_mode", [7]]]],
+            **{(10, n): [[["Layer_lifecycle", [2, 4]]]] for n in ("First_entry", "Entry_step", "Entry_fade")},
+            **{(10, n): [[["Layer_lifecycle", [3, 4]]]] for n in ("First_exit", "Exit_step", "Exit_fade")},
+            **{(10, n): [[["Layer_lifecycle", [5]]]] for n in ("Entry_times", "Entry_fades", "Exit_times", "Exit_fades")},
+        },
+        "new_buffer": True,
+        "report": True,
+        "why": "its settings pages; offline only",
     },
     # Kotoński FSM Event Generator v2.0.2 (decided 2026-12-11): four pages, each shown only when
     # its engine runs (the script's routing: presets 4-6 or the Legacy profile -> Legacy; else
@@ -2148,6 +2230,32 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"no hoisted choice named {name!r} to relabel (upstream renamed it?)"
         if problems:
             return problems[0]
+        # A row the script declares twice on one page under different conditions (Bolero's
+        # Grid_interval_s, Delay_base_s) is one panel row: the first is kept.
+        seen_rows: set = set()
+        deduped = []
+        for q in params:
+            key = (q.pause_block, q.name)
+            if q.pause_block is not None and key in seen_rows:
+                continue
+            seen_rows.add(key)
+            deduped.append(q)
+        params[:] = deduped
+        # Rows of the app's own on a page (`extra_rows`): (page, name, default), toggles.
+        for block, name, default in hoist.get("extra_rows", []):
+            params.append(Param(name=name, kind="toggle", default=default, pause_block=block))
+        for (block, name), label in hoist.get("row_labels", {}).items():
+            row = next((q for q in params if q.pause_block == block and q.name == name), None)
+            if row is None:
+                return f"row_labels: no row {name!r} on page {block}"
+            row.label = label
+        for (block, name), (labels, values) in hoist.get("row_options", {}).items():
+            row = next((q for q in params if q.pause_block == block and q.name == name), None)
+            if row is None or row.kind != "choice":
+                return f"row_options: no choice {name!r} on page {block}"
+            row.options = list(labels)
+            row.option_values = list(values)
+            row.default = 0
         # Folder lists, folder rows and rows required while a toggle is on (decided 2026-12-11).
         names = {q.name: q for q in params}
         for name, (lo, hi, note) in hoist.get("folder_lists", {}).items():
@@ -3142,6 +3250,10 @@ class Param:
     required_when: tuple | None = None
     # Shown while any group holds: [[(name, [options])...]...] (Kotoński, 2026-12-11).
     shown_any: list | None = None
+    # The name shown in the panel (`label`) and, for a choice offering fewer options than the
+    # script, the script's 1-based number for each (`option_values`). Bolero, 2026-12-11.
+    label: str = ""
+    option_values: list = field(default_factory=list)
     # Labels the dialog shows for a choice's options; the script still gets `options`.
     option_labels: list[str] = field(default_factory=list)
 
@@ -4752,6 +4864,12 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
             continue
 
         source = read_script(path)
+        # Text edits the run copy gets first (`source_edits`, Bolero 2026-12-11); applied here
+        # too so the pages read are the pages that run. Loud when upstream changed the text.
+        for old, new in PAUSE_HOISTS.get(str(rel).replace("\\", "/"), {}).get("source_edits", []):
+            if source.count(old) != 1:
+                raise SystemExit(f"{rel}: source edit {old[:60]!r} matches {source.count(old)} times")
+            source = source.replace(old, new, 1)
 
         # Checked before `OUT_OF_SCOPE` only so the two tables cannot both claim a script and
         # have the answer depend on order; nothing is in both.
@@ -5245,6 +5363,11 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"praat_apply_when = [{toml_string(ph['apply_when'][0])}, {ph['apply_when'][1]}]")
         if ph.get("reset_button"):
             out.append(f"praat_page_reset = [{ph['reset_button'][0]}, {toml_string(ph['reset_button'][1])}]")
+        if ph.get("source_edits"):
+            pairs = ", ".join(f"[{toml_string(a)}, {toml_string(b)}]" for a, b in ph["source_edits"])
+            out.append(f"praat_source_edits = [{pairs}]")
+        if ph.get("page_resets"):
+            out.append(f"praat_page_resets = [{', '.join(f'[{b}, {toml_string(l)}]' for b, l in ph['page_resets'])}]")
         if ph.get("input_when"):
             out.append(f"praat_input_when = [{toml_string(ph['input_when'][0])}, {ph['input_when'][1]}]")
         if ph.get("marker_input"):
@@ -5353,6 +5476,10 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             if param.shown_any:
                 groups = ", ".join("[" + ", ".join(f"[{toml_string(n)}, [{', '.join(str(v) for v in vs)}]]" for n, vs in g) + "]" for g in param.shown_any)
                 out.append(f"shown_any = [{groups}]")
+            if param.label:
+                out.append(f"label = {toml_string(param.label)}")
+            if param.option_values:
+                out.append(f"praat_option_values = [{', '.join(str(v) for v in param.option_values)}]")
             if param.required_when:
                 out.append(f"required_when = [{toml_string(param.required_when[0])}, {toml_string(param.required_when[1])}]")
             if param.auto_seed:

@@ -88518,13 +88518,59 @@ subcategory = "py"
 short_description = "A delay with an imposed form, after the technique of Ravel's Bolero"
 description = "A delay with an imposed form, after the technique of Ravel's Bolero. Structure \"Loop\" (default): recording never stops; the input is cut into blocks of Range_s (default 60 s); every block is played by Repetitions (default 6) in turn, repetition k starting Range_s + (k-1) x Interval_s after the block began.  \"Block\": one block recorded once, then repeated.  \"Continuous delay\": repetition k sounds the live stream k x Interval_s later.  The sound is NOT processed: every repetition is the recording itself; only its level grows from the first repetition to the last (R1 at First_repetition_dB, then Crescendo_dB up to the last repetition, 12 dB by default - the opposite of an echo).\n\nThe form is fixed; what passes through it is not.  The memory is cut into cells (0.5 s).  When a cell reaches a repetition, a SELECTION decides at that moment, from what the memory holds at that moment, whether it sounds in that repetition: Arbitrary (chance) ............. a seeded coin, more likely in later repetitions (0.40 ... 0.90) Rules (predefined principles) .. one principle per repetition, judged against the CURRENT memory: presence, loud, bright, dark, attack, sustain Undercurrent (hidden sub- composition) ................. an ostinato mask read in canon AND a rule; which rule a repetition obeys drifts underground (one swap every Undercurrent_period_s) No selection ................... a plain multi-tap delay"
 praat_python_rewrite = true
+praat_form_locks = [["Advanced_settings", 1], ["Source", 2], ["Input_device", "default"], ["Output_device", "default"]]
+output_new_buffer = true
 input = "wav"
-praat_open_in_praat = true
+praat_pause_keep = [{ block = 0, lines = ["structure = structure", "range_s = number(string$ (range_s))", "repetitions = number(string$ (repetitions))", "interval_s = number(string$ (interval_s))", "quantization = quantization", "advanced_settings = advanced_settings"] }]
+praat_report = true
+praat_source_edits = [["    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"], ["    beginPause: \"Bolero Delay Machine \" + version$ + \" - review: \" + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> \"\"\n            @splitBar: replace$ (cdReview.notes$, newline$, \"|\", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> \"\"\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then \"READY: the engine starts and waits for START (nothing is recorded before START).\" else \"Render: nothing is saved automatically.\" fi\n    .c = endPause: \"Cancel\", .go$, 2, 1\n    if .c = 1\n", "    appendInfoLine: \"\"\n    appendInfoLine: \"Review: \", presetLabel$\n    for .i to cdReview.n\n        appendInfoLine: cdReview.l$[.i]\n    endfor\n    if cdReview.notes$ <> \"\"\n        appendInfoLine: cdReview.notes$\n    endif\n    .c = 2\n"], ["        if duration_choice = 1\n            offline_duration = 1\n", "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n        appendInfoLine: \"Natural completion: \", extractLine$ (pl$, newline$ + \"plan_planned_s=\"), \" s   |   requested: \", cfReq$, \" s   ->   \", if duration_choice = 1 then \"Natural Completion (T + Dmax)\" else if duration_choice = 2 then \"Fixed Duration at the requested length - allow completion\" else \"Fixed Duration at the requested length - truncate (Event release fade)\" fi fi\n        if duration_choice = 1\n            offline_duration = 1\n"]]
+praat_page_resets = [[1, "Standards"], [2, "Standards"], [3, "Standards"], [4, "Standards"], [5, "Standards"], [7, "Standards"], [8, "Standards"], [9, "Standards"], [10, "Standards"]]
+praat_pause_titles = ["", "Advanced", "Compositional process", "Temporal organization", "Offline composition", "Continuous delay architecture", "", "Temporal / formal time", "Dynamic counterpoint", "Spatial counterpoint", "Structural counterpoint", "Bolero Delay Machine - check audio", "Duration", ""]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 1, text = "A compositional preset loads musical settings; a review dialog allows changes." },
+  { before = 12, text = "Preset values are loaded below; what you change here is used for this run" },
+  { before = 16, text = "Levels: R1 re the normalised level (Normalize_level on), crescendo up from R1" },
+  { before = 22, text = "Articulation: how a cut return ends (event) and how a cell stops before a held-back one" },
+  { before = 25, text = "Forgetting: an event forgotten by the memory never returns in any later repetition." },
+  { before = 25, text = "R1 remembers everything; by the last repetition this share is left", section = true },
+  { before = 26, text = "Forgetting_rate: 1 = evenly over the repetitions, > 1 earlier, < 1 later" },
+  { before = 27, text = "(reproducible with a fixed Random_seed in Advanced Settings)" },
+  { before = 27, text = "Temporal Convergence: the spacing between the returns moves from Interval_s to the" },
+  { before = 27, text = "target; each return keeps its own speed and samples (only its start moves)." },
+  { before = 30, text = "Responsive Memory: a due return waits for the performer, at most Maximum_wait_s." },
+  { before = 33, text = "Live: only sound clearly louder than the loudspeakers counts as the performer." },
+  { before = 33, text = "Each return's ONSET moves toward a grid; its length, speed, material and level stay." },
+  { before = 33, text = "Shared Grid: one grid for every repetition (phase aligned)." },
+  { before = 35, text = "Custom Grids: one interval (s) per repetition, R1 first - exactly Repetitions values" },
+  { before = 42, text = "Strength in percent: 0 = free, 100 = on the grid.  Offline the transition follows Process timing." },
+  { before = 42, text = "Offline the whole source is known: recording ends with it, the render ends when the memory is exhausted." },
+  { before = 43, text = "Fit: the spacing of the returns is scaled (never the sound); the result says how close it came." },
+  { before = 46, text = "Process timing scales Temporal Convergence and the quantization trajectory, not Range / Cell / Undercurrent." },
+  { before = 48, text = "Only silence the scheduler adds is trimmed; the source's own silences and decays stay." },
+  { before = 48, text = "Continuous delay only.  Classic: D_k = k x Interval_s (the memory follows the delays, never the reverse)." },
+  { before = 49, text = "Independent Delays / Process Counterpoint: one fixed delay per layer" },
+  { before = 50, text = "Process Counterpoint only - Off / Fixed bypass the component", section = true },
+  { before = 54, text = "Custom: exactly one delay (s) per layer, R1 first; the order is kept (not sorted)." },
+  { before = 55, text = "Geometric: D_k = Delay_base_s x Delay_ratio^(k-1)" },
+  { before = 59, text = "Seeded Random: uniform between the limits, from Random_seed (Advanced), drawn once, not sorted" },
+  { before = 61, text = "Layer gain over formal time (raised cosine, holds its end values); the read position never changes." },
+  { before = 61, text = "The shape gives the direction between the two levels (crescendo low -> high, arch low -> high -> low ...)." },
+  { before = 61, text = "Shapes per layer (comma separated; Custom: empty = the shape below)", section = true },
+  { before = 68, text = "Competing: group B takes the mirrored shape.  Groups (A/B per layer; empty = A, B, A, B ...)", section = true },
+  { before = 69, text = "Per layer (comma separated, one value per layer; empty = the shared value above)", section = true },
+  { before = 74, text = "Pan -1 (left) ... +1 (right), equal power.  Stereo only: Discrete routing is not remapped." },
+  { before = 75, text = "Shapes per layer (comma separated; empty = the shape above)", section = true },
+  { before = 76, text = "Start and target positions, one per layer (required)", section = true },
+  { before = 80, text = "Custom timing per layer (empty = the shared values above)", section = true },
+  { before = 82, text = "Entry = the start of the fade-in, Exit = the start of the fade-out (raised cosine)." },
+  { before = 82, text = "A silent layer keeps reading (never restarted); nothing sounds before it has been recorded." },
+  { before = 82, text = "Entry of R k = First_entry + (k-1) x Entry_step" },
+  { before = 85, text = "Exit of R k = First_exit + (k-1) x Exit_step" },
+  { before = 88, text = "One value per layer (comma separated); a negative time = no entry / no exit", section = true },
+  { before = 92, text = "compositional decisions and are never scaled." },
 ]
 
 [[process.params]]
@@ -88565,14 +88611,6 @@ description = ""
 automatable = false
 kind = "choice"
 options = ["Stereo", "Discrete multichannel (R1 -> output 1 ... Rn -> output n)"]
-default = 0
-
-[[process.params]]
-name = "Source"
-description = ""
-automatable = false
-kind = "choice"
-options = ["Live - microphone", "Selected Sound (offline render)", "List audio devices", "Check audio (tone, 3 s input level, playback)"]
 default = 0
 
 [[process.params]]
@@ -88629,20 +88667,6 @@ exponential = false
 scale = "plain"
 
 [[process.params]]
-name = "Input_device"
-description = ""
-automatable = false
-kind = "text"
-default = "default"
-
-[[process.params]]
-name = "Output_device"
-description = ""
-automatable = false
-kind = "text"
-default = "default"
-
-[[process.params]]
 name = "Play_result"
 description = ""
 automatable = false
@@ -88657,11 +88681,978 @@ kind = "toggle"
 default = false
 
 [[process.params]]
-name = "Advanced_settings"
+name = "Selection"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "choice"
+options = ["Arbitrary (chance)", "Rules (predefined principles)", "Undercurrent (hidden sub-composition)", "No selection (everything passes)"]
+default = 3
+
+[[process.params]]
+name = "Cell_s"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Undercurrent_period_s"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 12.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random_seed"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "First_repetition_dB"
+praat_pause_block = 1
+praat_auto_seed = "first_repetition_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Crescendo_dB"
+praat_pause_block = 1
+praat_auto_seed = "crescendo_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Density_compensation"
+praat_pause_block = 1
+praat_auto_seed = "density_compensation"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Normalize_level"
+praat_pause_block = 1
 description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Dry_level_dB"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Wet_level_dB"
+praat_pause_block = 1
+praat_auto_seed = "wet_level_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Event_boundary_articulation"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "choice"
+options = ["Anti-click (10 ms)", "Soft (50 ms)", "Smooth (150 ms)", "Organic (500 ms)", "Custom (Event_release_ms)"]
+default = 0
+
+[[process.params]]
+name = "Event_release_ms"
+praat_pause_block = 1
+praat_auto_seed = "event_release_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Cell_release_ms"
+praat_pause_block = 1
+praat_auto_seed = "cell_release_ms"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Memory_retention_percent"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 30.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Forgetting_rate"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Temporal_trajectory"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Converge (Interval_s -> shorter target)", "Diverge (Interval_s -> longer target)", "Converge - Diverge (arch: to the target and back)"]
+default = 0
+
+[[process.params]]
+name = "Target_interval_s"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 2.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Transition_duration_s"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 300.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Response_strategy"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [4]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Release in silence", "Answer a new gesture"]
+default = 0
+
+[[process.params]]
+name = "Activity_threshold_dB"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [4]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -45.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Maximum_wait_s"
+praat_pause_block = 2
+shown_any = [[["Compositional_process", [4]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 8.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Grid_interval_s"
+praat_pause_block = 3
+shown_any = [[["Quantization", [2, 3]]]]
+praat_auto_seed = "grid_interval_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Grid_ratio"
+praat_pause_block = 3
+shown_any = [[["Quantization", [3]]]]
+praat_auto_seed = "grid_ratio"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Custom_grid_intervals"
+praat_pause_block = 3
+shown_any = [[["Quantization", [4]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "custom_grid_intervals$"
+
+[[process.params]]
+name = "Grid_phase"
+praat_pause_block = 3
+shown_any = [[["Quantization", [3, 4]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Aligned (all grids start together)", "Distributed (fixed offsets per repetition)", "Seeded (offsets from Random_seed)"]
+default = 0
+
+[[process.params]]
+name = "Quantization_direction"
+praat_pause_block = 3
+shown_any = [[["Quantization", [2, 3, 4]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Forward (to the next grid position)", "Nearest (never before the legal onset)"]
+default = 0
+
+[[process.params]]
+name = "Quantization_trajectory"
+praat_pause_block = 3
+shown_any = [[["Quantization", [2, 3, 4]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Static (Start_strength throughout)", "Crystallization (towards the grid)", "Dissolution (towards free time)", "Arch (to the target and back)", "Competing Trajectories (odd / even repetitions opposed)"]
+default = 0
+
+[[process.params]]
+name = "Start_strength"
+praat_pause_block = 3
+shown_any = [[["Quantization", [2, 3, 4]]]]
+praat_auto_seed = "start_strength"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Target_strength"
+praat_pause_block = 3
+shown_any = [[["Quantization", [2, 3, 4]]]]
+praat_auto_seed = "target_strength"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Quantization_transition_s"
+praat_pause_block = 3
+shown_any = [[["Quantization", [2, 3, 4]]]]
+praat_auto_seed = "quantization_transition_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Target_output_duration_s"
+praat_pause_block = 4
+shown_any = [[["Offline_duration", [3, 4]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 300.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "If_returns_exceed_the_window"
+praat_pause_block = 4
+shown_any = [[["Offline_duration", [4]]]]
+praat_option_values = [2, 3]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Allow completion", "Truncate"]
+default = 0
+
+[[process.params]]
+name = "Process_timing"
+praat_pause_block = 4
+description = ""
+automatable = false
+kind = "choice"
+options = ["Absolute Seconds (the transitions as entered)", "Relative to Source", "Relative to Planned Output"]
+default = 1
+
+[[process.params]]
+name = "Process_duration_percent"
+praat_pause_block = 4
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 100.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trim_leading_engine_silence"
+praat_pause_block = 4
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Trim_trailing_engine_silence"
+praat_pause_block = 4
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Continuous_delay_architecture"
+praat_pause_block = 5
+shown_any = [[["Structure", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Classic (k x Interval_s)", "Independent Delays (temporal counterpoint)", "Process Counterpoint (+ dynamic, spatial, structural)"]
+default = 0
+
+[[process.params]]
+name = "Delay_distribution"
+praat_pause_block = 5
+shown_any = [[["Structure", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Equal (k x Interval_s)", "Custom (one value per layer)", "Geometric", "Fibonacci", "Expanding Intervals", "Contracting Intervals", "Seeded Random"]
+default = 0
+
+[[process.params]]
+name = "Dynamic_trajectory_mode"
+praat_pause_block = 5
+shown_any = [[["Structure", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Off", "Shared", "Independent", "Competing", "Custom Per Layer"]
+default = 0
+
+[[process.params]]
+name = "Spatial_trajectory_mode"
+praat_pause_block = 5
+shown_any = [[["Structure", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Fixed", "Convergence", "Divergence", "Opposing Motion", "Position Exchange", "Independent", "Custom"]
+default = 0
+
+[[process.params]]
+name = "Layer_lifecycle"
+praat_pause_block = 5
+shown_any = [[["Structure", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Off", "Emergence", "Dissolution", "Emergence and Dissolution", "Custom"]
+default = 0
+
+[[process.params]]
+name = "Formal_time_reference"
+praat_pause_block = 5
+shown_any = [[["Structure", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Absolute Seconds", "Relative to Source (offline)", "Relative to Planned Output (offline, before trimming)", "Relative to Memory Span", "Relative to Planned Session (live)"]
+default = 3
+
+[[process.params]]
+name = "Custom_delays_s"
+praat_pause_block = 7
+shown_any = [[["Delay_distribution", [2]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "custom_delays_s$"
+
+[[process.params]]
+name = "Delay_base_s"
+praat_pause_block = 7
+shown_any = [[["Delay_distribution", [3, 4, 5, 6]]]]
+praat_auto_seed = "delay_base_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Delay_ratio"
+praat_pause_block = 7
+shown_any = [[["Delay_distribution", [3]]]]
+praat_auto_seed = "delay_ratio"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Interval_gap_s"
+praat_pause_block = 7
+shown_any = [[["Delay_distribution", [5, 6]]]]
+praat_auto_seed = "interval_gap_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Interval_step_s"
+praat_pause_block = 7
+shown_any = [[["Delay_distribution", [5, 6]]]]
+praat_auto_seed = "interval_step_s"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random_min_s"
+praat_pause_block = 7
+shown_any = [[["Delay_distribution", [7]]]]
+praat_auto_seed = "random_min_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random_max_s"
+praat_pause_block = 7
+shown_any = [[["Delay_distribution", [7]]]]
+praat_auto_seed = "random_max_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Dynamic_shapes"
+praat_pause_block = 8
+shown_any = [[["Dynamic_trajectory_mode", [3, 5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "dynamic_shapes$"
+
+[[process.params]]
+name = "Dynamic_shape"
+praat_pause_block = 8
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Constant", "Crescendo", "Decrescendo", "Arch", "Inverse Arch", "Delayed Crescendo", "Delayed Decrescendo", "Double Arch"]
+default = 0
+
+[[process.params]]
+name = "Start_level_dB"
+praat_pause_block = 8
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
+praat_auto_seed = "start_level_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Target_level_dB"
+praat_pause_block = 8
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
+praat_auto_seed = "target_level_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Dynamic_start"
+praat_pause_block = 8
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
+praat_auto_seed = "dynamic_start"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Dynamic_duration"
+praat_pause_block = 8
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
+praat_auto_seed = "dynamic_duration"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Peak_position_percent"
+praat_pause_block = 8
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
+praat_auto_seed = "peak_position_percent"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Competing_groups"
+praat_pause_block = 8
+shown_any = [[["Dynamic_trajectory_mode", [4]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "competing_groups$"
+
+[[process.params]]
+name = "Start_levels_dB"
+praat_pause_block = 8
+shown_any = [[["Dynamic_trajectory_mode", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "start_levels_dB$"
+
+[[process.params]]
+name = "Target_levels_dB"
+praat_pause_block = 8
+shown_any = [[["Dynamic_trajectory_mode", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "target_levels_dB$"
+
+[[process.params]]
+name = "Dynamic_starts"
+praat_pause_block = 8
+shown_any = [[["Dynamic_trajectory_mode", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "dynamic_starts$"
+
+[[process.params]]
+name = "Dynamic_durations"
+praat_pause_block = 8
+shown_any = [[["Dynamic_trajectory_mode", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "dynamic_durations$"
+
+[[process.params]]
+name = "Peak_positions_percent"
+praat_pause_block = 8
+shown_any = [[["Dynamic_trajectory_mode", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "peak_positions_percent$"
+
+[[process.params]]
+name = "Spatial_shape"
+praat_pause_block = 9
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Fixed", "Linear", "Smooth", "Arch (to the target and back)", "Inverse Arch"]
+default = 0
+
+[[process.params]]
+name = "Spatial_shapes"
+praat_pause_block = 9
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "spatial_shapes$"
+
+[[process.params]]
+name = "Start_positions"
+praat_pause_block = 9
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "start_positions$"
+
+[[process.params]]
+name = "Target_positions"
+praat_pause_block = 9
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "target_positions$"
+
+[[process.params]]
+name = "Spatial_start"
+praat_pause_block = 9
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
+praat_auto_seed = "spatial_start"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Spatial_duration"
+praat_pause_block = 9
+shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
+praat_auto_seed = "spatial_duration"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Spatial_starts"
+praat_pause_block = 9
+shown_any = [[["Spatial_trajectory_mode", [7]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "spatial_starts$"
+
+[[process.params]]
+name = "Spatial_durations"
+praat_pause_block = 9
+shown_any = [[["Spatial_trajectory_mode", [7]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "spatial_durations$"
+
+[[process.params]]
+name = "First_entry"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [2, 4]]]]
+praat_auto_seed = "first_entry"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Entry_step"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [2, 4]]]]
+praat_auto_seed = "entry_step"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Entry_fade"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [2, 4]]]]
+praat_auto_seed = "entry_fade"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "First_exit"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [3, 4]]]]
+praat_auto_seed = "first_exit"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Exit_step"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [3, 4]]]]
+praat_auto_seed = "exit_step"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Exit_fade"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [3, 4]]]]
+praat_auto_seed = "exit_fade"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Entry_times"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "entry_times$"
+
+[[process.params]]
+name = "Entry_fades"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "entry_fades$"
+
+[[process.params]]
+name = "Exit_times"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "exit_times$"
+
+[[process.params]]
+name = "Exit_fades"
+praat_pause_block = 10
+shown_any = [[["Layer_lifecycle", [5]]]]
+description = ""
+automatable = false
+kind = "text"
+default = "exit_fades$"
+
+[[process.params]]
+name = "Duration_choice"
+praat_pause_block = 12
+shown_any = [[["Offline_duration", [2, 3]]]]
+label = "If the duration conflicts"
+praat_option_values = [1, 2, 3]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Natural completion", "Fixed, allow completion", "Fixed, truncate"]
+default = 0
 
 [[process]]
 key = "praat_py_conductor_mix"

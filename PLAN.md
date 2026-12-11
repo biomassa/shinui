@@ -1110,6 +1110,14 @@ Sub-steps:
           granting Bolero trust, in shinui's run copy only (user's Praat setting untouched).
         - Process, Temporal Organization, Offline Composition and the continuous-delay pages
           (5, 7-10) shown when they apply, as the script decides, with their Standards buttons.
+        Step 1 built (2026-12-11): `praat_source_edits` (trust = 1, plan review to the Info
+        window, the duration conflict's text and choice to the Info window), page 0 answered with
+        its seeds, pages 1-5, 7-10 and 12 hoisted with show rules (`block_shown_any`,
+        `row_shown_any`), duplicate rows on a page merged, live rows hidden, the conflict row
+        labelled "If the duration conflicts" (`label`), If_returns_exceed_the_window without
+        "Ask" (`praat_option_values`), `praat_page_resets`. Real-Praat test: an offline render.
+        Next: panel (labels, resets, auto rows), the preset menus filling rows, the
+        continuous-delay note, "Open the repetitions as files".
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
