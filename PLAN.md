@@ -1030,8 +1030,8 @@ Sub-steps:
         `model::stochastic`, `sc_*` commands, StochasticPanel.tsx; auditions play through the
         Browse audition player. Tests: proposal rules, conform, fades, a real folder session.
         Checked on Xvfb: the panel before a session (the GTK folder dialog can't be driven).
-        Open (asked): Choose… is disabled while recordings are accepted (use New session first);
-        only WAV/FLAC/AIFF are read (the script also reads MP3, AU, NIST…).
+        Decided after (user, 2026-12-11): Choose… stays disabled while recordings are accepted
+        (New session first); WAV/FLAC/AIFF only for now (others listed as skipped).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
