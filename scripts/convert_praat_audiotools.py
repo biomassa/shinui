@@ -1211,6 +1211,20 @@ PAUSE_HOISTS: dict[str, dict] = {
         "report": True,
         "why": "its settings pages; offline only",
     },
+    # CorpusMosaic (decided 2026-12-12): the detail page always in the panel, filled by Preset
+    # (editing a row switches to Custom); the corpus folder required (no folder dialog during the
+    # run); trust granted in the run copy; the stereo comparison opens beside the mosaic.
+    "py/CorpusMosaic.praat": {
+        "lock_on": ["Edit_preset_parameters"],
+        "titles": {0: "Preset parameters"},
+        "source_edits": [("    if not askForTrust ()\n", "    if 0\n")],
+        "required_when": {"Corpus_folder": ["", "Choose a corpus folder."]},
+        "replace_notes": {"Corpus folder (leave blank to choose with a dialog)": "Corpus folder (WAV/FLAC/AIFF)"},
+        "extra_sounds": ["Stereo_comparison", "_source_"],
+        "extra_label": "comparison",
+        "new_buffer": True,
+        "why": "preset parameters page; corpus folder required",
+    },
     # Kotoński FSM Event Generator v2.0.2 (decided 2026-12-11): four pages, each shown only when
     # its engine runs (the script's routing: presets 4-6 or the Legacy profile -> Legacy; else
     # Etude / Micro / AELA by preset); Creative-extension rows only with that profile; reads the
@@ -2388,8 +2402,9 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"note {old!r} found {len(hits)} times, expected once (upstream changed it?)"
             q, attr, k = hits[0]
             getattr(q, attr)[k] = Note(text=new, section=getattr(q, attr)[k].section)
+        # toggle "" = always required (CorpusMosaic's corpus folder, 2026-12-12).
         for name, (toggle, note) in hoist.get("required_when", {}).items():
-            if name not in names or toggle not in names:
+            if name not in names or (toggle and toggle not in names):
                 return f"required_when: no {name!r} or {toggle!r} (upstream renamed it?)"
             names[name].required_when = (toggle, note)
         preset_menus = None
@@ -3012,7 +3027,11 @@ def fill_default_preset_rows(proc: "Process") -> None:
 SELECTOR_TERM_RE = re.compile(r"^(?P<name>[A-Za-z_]\w*)\s*(?P<op><>|<=|>=|=|<|>)\s*(?P<value>\d+)$")
 
 
-def selector_condition_options(condition: str, names: set[str], count: int) -> set[int] | None:
+SELECTOR_LABEL_RE = re.compile(r'^(?P<name>[A-Za-z_]\w*)\$\s*(?P<op>=|<>)\s*"(?P<label>[^"]*)"$')
+
+
+def selector_condition_options(condition: str, names: set[str], count: int,
+                               labels: list[str] | None = None) -> set[int] | None:
     """The 1-based options of a `count`-option menu for which `condition` holds, or None.
 
     Understood: comparisons of a selector name against a literal, joined by `and`
@@ -3021,6 +3040,12 @@ def selector_condition_options(condition: str, names: set[str], count: int) -> s
     """
     options = set(range(1, count + 1))
     for term in re.split(r"\s+and\s+", condition.strip()):
+        # By the option's label: `preset$ = "Balanced"` (CorpusMosaic, 2026-12-12).
+        s = SELECTOR_LABEL_RE.match(term.strip())
+        if s and labels and s.group("name") in names and s.group("label") in labels:
+            index = labels.index(s.group("label")) + 1
+            options = {o for o in options if (o == index) == (s.group("op") == "=")}
+            continue
         m = SELECTOR_TERM_RE.match(term.strip())
         if not m or m.group("name") not in names:
             return None
@@ -3099,7 +3124,7 @@ def extract_script_presets(source: str, params: list[Param]):
     def narrowed(condition: str, parent: set[int] | None) -> set[int] | None:
         if parent is None:
             return None
-        options = selector_condition_options(condition, selector_names, count)
+        options = selector_condition_options(condition, selector_names, count, params[preset_index].options)
         return None if options is None else options & parent
 
     for line in source.split("\n"):

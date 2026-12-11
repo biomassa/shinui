@@ -1892,6 +1892,49 @@ mod tests {
         assert!(sourced.result[0].iter().any(|x| x.abs() > 0.001), "sourced audible");
     }
 
+    /// CorpusMosaic: the preset-parameters page answered from the panel, trust edited in the
+    /// run copy, a corpus folder of tones; with Stereo_comparison the mono mosaic is the result
+    /// and the comparison the one extra (2026-12-12).
+    #[test]
+    fn corpus_mosaic_renders_with_comparison() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/CorpusMosaic.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("shinui-corpus-{}", std::process::id()));
+        let corpus = root.join("corpus");
+        std::fs::create_dir_all(&corpus).unwrap();
+        for (k, f0) in [110.0f32, 220.0, 440.0, 880.0].into_iter().enumerate() {
+            let x: Vec<f32> = (0..44_100).map(|i| (std::f32::consts::TAU * f0 * i as f32 / 44_100.0).sin() * 0.4).collect();
+            let doc = Document { channels: vec![x].into(), sample_rate: 44_100, ..Default::default() };
+            crate::model::io::save_wav(&doc, corpus.join(format!("c{k}.wav"))).unwrap();
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_corpusmosaic").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Corpus_folder")] = ParamValue::FilePath(corpus.to_string_lossy().into_owned());
+        values[idx("Stereo_comparison")] = ParamValue::Choice(1);
+        let target: Vec<f32> = (0..66_150).map(|i| (std::f32::consts::TAU * (200.0 + i as f32 * 0.01) * i as f32 / 44_100.0).sin() * 0.3).collect();
+        let mut job = job_with("", Duration::from_secs(300));
+        job.prefs_dir = prepare_prefs_dir(&root.join("prefs"), &checkout);
+        job.inputs = vec![vec![target]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, Some(&python), 1).expect("plans");
+        let out = run(&job).expect("runs");
+        assert_eq!(out.result.len(), 1, "the mono mosaic is the result");
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
+        assert_eq!(out.extras.len(), 1, "the comparison");
+        assert_eq!(out.extras[0].1.len(), 2, "stereo comparison");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// Bolero Delay Machine offline: trust and review edited in the run copy, pages answered from
     /// the panel; a short sound renders to a longer one (repetitions follow it) (2026-12-11).
     #[test]

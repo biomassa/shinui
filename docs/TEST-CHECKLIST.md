@@ -223,6 +223,14 @@ in the gui_blocking review and planned to refine while testing.
   Apply greyed; Standard again → Apply back. Advanced ▸ "Open the repetitions as files" → one file
   per repetition ("… – repetition 1" …) beside the result. Match Source / Fit to Target → "If the
   duration conflicts" row; the Report says when it applied. **Listen.** **(P)**
+- CorpusMosaic: with no corpus folder, "Choose a corpus folder." and Apply greyed. Choose a
+  folder of WAVs → Apply makes "b – CorpusMosaic". Preset menu ▸ Factory ▸ Granular Scatter →
+  the "Preset parameters" page shows 35 / 75 / 0.15 … −38. Stereo_comparison on → a second file
+  "b – CorpusMosaic – comparison" (stereo). **Listen.** Needs the venv with librosa. **(P)**
+- Preset menus that now fill rows (were inert): OM Rhythm Tree Slicer, Classic FIR / IIR Filter
+  Bank, Entropy Smart De-esser, Frequency Shifter, Hilbert Transform for Drums, MFCC Transformer,
+  Wave Terrain Synthesis, Metamodulator, Self-Similarity Spectral Resynthesis, Phase Magnet,
+  Reich Generator: pick a factory preset → the rows change to the script's values. **(P)**
 
 ## Node window
 - The hands-on review of the node window as a whole is still open (PLAN.md).

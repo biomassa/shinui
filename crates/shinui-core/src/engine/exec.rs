@@ -499,6 +499,8 @@ impl RealExecutor {
             Some(label) if !out.extras.is_empty() && def.praat_extra_split_channels => std::iter::once("{name}".to_string())
                 .chain((1..=out.extras.len()).map(|k| format!("{{name}} – {label} {k}")))
                 .collect(),
+            // One extra: no letter ("<result> – comparison", CorpusMosaic, 2026-12-12).
+            Some(label) if out.extras.len() == 1 => vec!["{name}".to_string(), format!("{{name}} – {label}")],
             Some(label) if !out.extras.is_empty() => std::iter::once("{name}".to_string())
                 .chain((0..out.extras.len()).map(|k| format!("{{name}} – {label} {}", (b'A' + (k % 26) as u8) as char)))
                 .collect(),

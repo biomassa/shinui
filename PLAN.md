@@ -1141,6 +1141,15 @@ Sub-steps:
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
         machinery they added (pages, side files, save-file dialogs) and their real-Praat tests
         (marked ignored) stay for when they come back.
+- [x] `py/CorpusMosaic.praat` (decided 2026-12-12): native. The detail dialog is a "Preset
+      parameters" page always in the panel, filled by the preset (Edit_preset_parameters locked
+      on); Corpus_folder a required row ("Choose a corpus folder.", `required_when` with an
+      empty toggle = always); trust granted in the run copy; Stereo_comparison opens
+      "<result> – comparison" beside the mono mosaic (extras keyed by a choice: on past its first
+      option; one extra gets no letter; the driver's main result is the last non-extra Sound).
+      The converter now reads presets compared by label (`preset$ = "Balanced"`): 12 more
+      processes' Preset menus fill rows (user: all 13). librosa installed in the venv.
+      Real-Praat test with a corpus of tones.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

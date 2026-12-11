@@ -486,8 +486,9 @@ export default function ProcessPanel(props: {
         if (n < (k.min ?? 0) && k.note) out.push(k.note);
       }
       if (k.required_when && text === "") {
+        // An empty toggle name: always required (CorpusMosaic's corpus folder).
         const t = d.params.findIndex((q) => q.name === k.required_when![0]);
-        if ((values[t] as { Toggle?: boolean } | undefined)?.Toggle) out.push(k.required_when[1]);
+        if (k.required_when[0] === "" || (values[t] as { Toggle?: boolean } | undefined)?.Toggle) out.push(k.required_when[1]);
       }
     });
     return out;
@@ -583,7 +584,8 @@ export default function ProcessPanel(props: {
     const t = d?.praat_extra_sounds?.[0];
     if (!d || !t) return false;
     const k = d.params.findIndex((p) => p.name === t);
-    return k >= 0 && (values[k] as { Toggle?: boolean } | undefined)?.Toggle === true;
+    const v = values[k] as { Toggle?: boolean; Choice?: number } | undefined;
+    return k >= 0 && (v?.Toggle === true || (v?.Choice ?? 0) > 0);
   };
   /** Apply only in one mode (Spectral Inharmonicity Analyzer's Bell Synthesis); the other modes
    * are analysis only (decided 2026-12-11). */

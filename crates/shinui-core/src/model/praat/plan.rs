@@ -596,10 +596,11 @@ pub fn plan_praat_job_with(
     } else {
         None
     };
-    // Extra Sounds read back only while their toggle is on.
+    // Extra Sounds read back only while their toggle is on (or their choice is past its first
+    // option, "Off": CorpusMosaic's Stereo_comparison).
     let extra_sounds = def.praat_extra_sounds.as_ref().and_then(|(toggle, filter)| {
         let k = def.params.iter().position(|p| &p.name == toggle)?;
-        matches!(values.get(k), Some(ParamValue::Toggle(true))).then(|| filter.clone())
+        matches!(values.get(k), Some(ParamValue::Toggle(true) | ParamValue::Choice(1..))).then(|| filter.clone())
     });
     let driver_source = driver_script(
         &called_script,

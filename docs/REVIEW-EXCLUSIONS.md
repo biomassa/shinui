@@ -22,7 +22,9 @@ come back.
 ## Waiting for Python libraries
 
 Python libraries are installed into shinui's venv only after telling the user; each one
-installed is listed here. Installed so far in this review: none.
+installed is listed here. Installed so far in this review: `librosa` 1.0.1 for CorpusMosaic
+(2026-12-12; it brought numba, llvmlite, scikit-learn, soxr, pooch, joblib and their own
+dependencies).
 
 | Script | Needs | Status |
 |---|---|---|
@@ -47,4 +49,5 @@ installed is listed here. Installed so far in this review: none.
 | Gestural Correspondence / Interplay | the toggles that open their settings pages | the pages are always in the panel |
 | Kotoński FSM Event Generator | Advanced_settings (the pages show by engine) | the pages are always in the panel, by engine |
 | Bolero Delay Machine | Live – microphone, the two device utilities, and the live-only rows (Sample_rate, Session_minutes, Feedback_protection, Calibration_sound, Input/Output_device, Live_prospective_duration_s) | offline only (decided) |
+| CorpusMosaic | Edit_preset_parameters (the page is always in the panel); its folder dialog during the run (the corpus folder is a required row); Praat's trust question (granted in shinui's run copy) | panel rows instead of dialogs |
 | Bolero Delay Machine | Save_performance, Save_folder; the plan review dialog; the "Ask" choice of If_returns_exceed_the_window; Praat's trust question | replaced by "Open the repetitions as files"; the review goes to the Report; trust is granted in shinui's run copy |

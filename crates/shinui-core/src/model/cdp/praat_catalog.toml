@@ -21281,6 +21281,8 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
 param_notes = [
   { before = 0, text = "Presets override the SCORE fields below (time signature, proportions," },
   { before = 0, text = "transformation, rotation, substitution, repetitions, material mapping)." },
@@ -21292,8 +21294,38 @@ param_notes = [
   { before = 13, text = "Output", section = true },
 ]
 
+[[process.script_presets]]
+option = 1
+params = [2, 3, 4, 7, 8, 9]
+values = [4.0, 4.0, 2.0, 1.0, 0.0, 1.0]
+
+[[process.script_presets]]
+option = 2
+params = [2, 3, 4, 7, 8, 9]
+values = [5.0, 4.0, 2.0, 1.0, 0.0, 1.0]
+
+[[process.script_presets]]
+option = 3
+params = [2, 3, 4, 7, 8, 9]
+values = [7.0, 8.0, 4.0, 2.0, 1.0, 1.0]
+
+[[process.script_presets]]
+option = 4
+params = [2, 3, 4, 7, 8, 9]
+values = [4.0, 4.0, 4.0, 3.0, 1.0, 1.0]
+
+[[process.script_presets]]
+option = 5
+params = [2, 3, 4, 7, 8, 9]
+values = [4.0, 4.0, 2.0, 1.0, 0.0, 2.0]
+
+[[process.script_presets]]
+option = 6
+params = [2, 3, 4, 7, 8, 9]
+values = [4.0, 4.0, 2.0, 1.0, 0.0, 1.0]
+
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -24296,9 +24328,36 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+
+[[process.script_presets]]
+option = 1
+params = [1, 2, 3, 4]
+values = [2.0, 1.0, 101.0, 3500.0]
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 3, 4]
+values = [4.0, 1.0, 127.0, 8000.0]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 3, 4]
+values = [4.0, 2.0, 255.0, 80.0]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 3, 4, 5]
+values = [2.0, 3.0, 127.0, 300.0, 3400.0]
+
+[[process.script_presets]]
+option = 5
+params = [1, 2, 3]
+values = [9.0, 1.0, 127.0]
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -24446,9 +24505,31 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+
+[[process.script_presets]]
+option = 1
+params = [1, 2, 3, 4]
+values = [2.0, 1.0, 4.0, 3500.0]
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 3, 4]
+values = [2.0, 1.0, 4.0, 8000.0]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 3, 4]
+values = [2.0, 2.0, 4.0, 80.0]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 3, 4]
+values = [2.0, 1.0, 4.0, 2000.0]
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -25408,9 +25489,41 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+
+[[process.script_presets]]
+option = 1
+params = [3, 4, 5, 6]
+values = [0.5, 6.0, 5.0, 60.0]
+
+[[process.script_presets]]
+option = 2
+params = [3, 4, 5, 6]
+values = [0.4, 10.0, 5.0, 50.0]
+
+[[process.script_presets]]
+option = 3
+params = [3, 4, 5, 6]
+values = [0.3, 15.0, 3.0, 40.0]
+
+[[process.script_presets]]
+option = 4
+params = [3, 4, 5, 6]
+values = [0.25, 18.0, 2.0, 30.0]
+
+[[process.script_presets]]
+option = 5
+params = [3, 4, 5, 6]
+values = [0.55, 4.0, 8.0, 80.0]
+
+[[process.script_presets]]
+option = 6
+params = [1, 2, 3, 4, 5, 6]
+values = [2500.0, 3700.0, 0.4, 10.0, 5.0, 50.0]
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -25689,9 +25802,46 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+
+[[process.script_presets]]
+option = 1
+params = [1, 2, 3]
+values = [15.0, 1.0, 0.25]
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 3]
+values = [8.0, 1.0, 0.4]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 3]
+values = [200.0, 1.0, 1.0]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 3]
+values = [150.0, 1.0, 0.8]
+
+[[process.script_presets]]
+option = 5
+params = [1, 2, 3]
+values = [666.0, 1.0, 1.0]
+
+[[process.script_presets]]
+option = 6
+params = [1, 2, 3]
+values = [100.0, 2.0, 0.7]
+
+[[process.script_presets]]
+option = 7
+params = [1, 2, 3]
+values = [1200.0, 1.0, 0.8]
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -26552,13 +26702,35 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
 param_notes = [
   { before = 3, text = "(> 1 = punchier attacks, < 1 = softer attacks)" },
   { before = 6, text = "(0 = preserve natural level; > 0 = normalize peak to this target)" },
 ]
 
+[[process.script_presets]]
+option = 1
+params = [1, 2, 3]
+values = [1.0, 2.0, 2.0]
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 3]
+values = [1.0, 0.5, 10.0]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 3]
+values = [3.0, 1.0, 5.0]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 3]
+values = [2.0, 1.0, 1.0]
+
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -27695,6 +27867,8 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
 param_notes = [
   { before = 1, text = "MANUAL SETTINGS (Custom only)", section = true },
   { before = 2, text = "Control Ranges (Direct Control only; C2 amplitude maps 0.5 to 1.0)", section = true },
@@ -27703,8 +27877,63 @@ param_notes = [
   { before = 10, text = "Output", section = true },
 ]
 
+[[process.script_presets]]
+option = 1
+params = [1]
+values = [1.0]
+
+[[process.script_presets]]
+option = 2
+params = [1]
+values = [1.0]
+
+[[process.script_presets]]
+option = 3
+params = [1]
+values = [1.0]
+
+[[process.script_presets]]
+option = 4
+params = [1]
+values = [2.0]
+
+[[process.script_presets]]
+option = 5
+params = [1]
+values = [2.0]
+
+[[process.script_presets]]
+option = 6
+params = [1, 4, 5]
+values = [3.0, 0.5, 2.0]
+
+[[process.script_presets]]
+option = 7
+params = [1, 4, 5]
+values = [3.0, 0.4, 4.0]
+
+[[process.script_presets]]
+option = 8
+params = [1, 6, 7]
+values = [4.0, 0.15, 0.15]
+
+[[process.script_presets]]
+option = 9
+params = [1, 6, 7]
+values = [4.0, 0.2, 0.1]
+
+[[process.script_presets]]
+option = 10
+params = [1, 8]
+values = [5.0, 5.0]
+
+[[process.script_presets]]
+option = 11
+params = [1, 8]
+values = [5.0, 30.0]
+
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -44115,14 +44344,56 @@ praat_pause_titles = ["Wave Terrain Synthesis - details"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
 param_notes = [
   { before = 0, text = "Preset and duration", section = true },
   { before = 2, text = "Custom core controls", section = true },
   { before = 7, text = "Output", section = true },
 ]
 
+[[process.script_presets]]
+option = 1
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+values = [1.0, 1.0, 220.0, 1.0, 330.0, 128.0, 1.0, 0.9, 0.0, 0.5, 0.0, 0.9, 90.0, 0.5, 0.0]
+
+[[process.script_presets]]
+option = 2
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+values = [2.0, 1.0, 165.0, 1.0, 247.0, 128.0, 1.0, 0.7, 0.0, 0.5, 0.0, 0.7, 90.0, 0.5, 0.0]
+
+[[process.script_presets]]
+option = 3
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+values = [4.0, 2.0, 110.0, 3.0, 165.0, 96.0, 1.5, 0.95, 0.0, 0.5, 2.3, 0.95, 90.0, 0.5, 3.7, 0.3]
+
+[[process.script_presets]]
+option = 4
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+values = [5.0, 1.0, 130.0, 1.0, 195.0, 128.0, 2.0, 0.85, 0.0, 0.5, 0.5, 0.85, 90.0, 0.5, 0.7, 0.4]
+
+[[process.script_presets]]
+option = 5
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+values = [1.0, 1.0, 440.0, 1.0, 660.0, 96.0, 2.0, 0.6, 0.0, 0.5, 6.5, 0.6, 90.0, 0.5, 9.8, 0.7]
+
+[[process.script_presets]]
+option = 6
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+values = [3.0, 4.0, 82.4, 2.0, 123.6, 128.0, 1.0, 0.9, 0.0, 0.5, 0.2, 0.9, 90.0, 0.5, 0.3, 0.6]
+
+[[process.script_presets]]
+option = 7
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+values = [1.0, 4.0, 8.0, 1.0, 440.0, 128.0, 3.0, 0.8, 0.0, 0.5, 0.0, 0.5, 90.0, 0.5, 0.0]
+
+[[process.script_presets]]
+option = 8
+params = [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+values = [1.0, 1.0, 55.0, 1.0, 82.5, 96.0, 0.5, 0.95, 0.0, 0.5, 0.1, 0.95, 90.0, 0.5, 0.15, 0.2]
+
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -46451,9 +46722,171 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 5]
+values = [1.0, 100.0, 1.0]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 5]
+values = [1.0, 200.0, 4.0]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 5]
+values = [1.0, 300.0, 2.5]
+
+[[process.script_presets]]
+option = 6
+params = [1, 3, 4]
+values = [2.0, 100.0, 600.0]
+
+[[process.script_presets]]
+option = 7
+params = [1, 3, 4]
+values = [2.0, 50.0, 1200.0]
+
+[[process.script_presets]]
+option = 8
+params = [1, 3, 4]
+values = [2.0, 200.0, 400.0]
+
+[[process.script_presets]]
+option = 10
+params = [1, 3, 4]
+values = [3.0, 800.0, 50.0]
+
+[[process.script_presets]]
+option = 11
+params = [1, 3, 4]
+values = [3.0, 1000.0, 100.0]
+
+[[process.script_presets]]
+option = 13
+params = [1, 2, 5]
+values = [4.0, 150.0, 0.3]
+
+[[process.script_presets]]
+option = 14
+params = [1, 2, 5]
+values = [4.0, 200.0, 0.5]
+
+[[process.script_presets]]
+option = 15
+params = [1, 2, 5]
+values = [4.0, 250.0, 1.0]
+
+[[process.script_presets]]
+option = 16
+params = [1, 2, 5]
+values = [4.0, 180.0, -0.4]
+
+[[process.script_presets]]
+option = 17
+params = [1, 2, 5]
+values = [4.0, 300.0, 1.5]
+
+[[process.script_presets]]
+option = 18
+params = [1, 2, 5]
+values = [4.0, 120.0, 0.1]
+
+[[process.script_presets]]
+option = 20
+params = [1, 2, 5, 6]
+values = [5.0, 300.0, 100.0, 2.0]
+
+[[process.script_presets]]
+option = 21
+params = [1, 2, 5, 6]
+values = [5.0, 400.0, 200.0, 3.0]
+
+[[process.script_presets]]
+option = 23
+params = [1, 2, 5, 6]
+values = [6.0, 200.0, 80.0, 0.5]
+
+[[process.script_presets]]
+option = 24
+params = [1, 2, 5, 6]
+values = [6.0, 250.0, 150.0, 0.8]
+
+[[process.script_presets]]
+option = 25
+params = [1, 2, 5, 6]
+values = [6.0, 300.0, 200.0, 1.2]
+
+[[process.script_presets]]
+option = 26
+params = [1, 2, 5, 6]
+values = [6.0, 150.0, 120.0, 0.6]
+
+[[process.script_presets]]
+option = 27
+params = [1, 2, 5, 6]
+values = [6.0, 400.0, 180.0, 1.5]
+
+[[process.script_presets]]
+option = 28
+params = [1, 2, 5, 6]
+values = [6.0, 180.0, 250.0, 0.7]
+
+[[process.script_presets]]
+option = 30
+params = [1, 2]
+values = [7.0, 100.0]
+
+[[process.script_presets]]
+option = 31
+params = [1, 2]
+values = [7.0, 200.0]
+
+[[process.script_presets]]
+option = 32
+params = [1, 2]
+values = [7.0, 300.0]
+
+[[process.script_presets]]
+option = 33
+params = [1, 2]
+values = [7.0, 500.0]
+
+[[process.script_presets]]
+option = 34
+params = [1, 2]
+values = [7.0, 800.0]
+
+[[process.script_presets]]
+option = 36
+params = [1, 2, 5, 6]
+values = [8.0, 200.0, 0.03, 5.0]
+
+[[process.script_presets]]
+option = 37
+params = [1, 2, 5, 6]
+values = [8.0, 440.0, 0.08, 25.0]
+
+[[process.script_presets]]
+option = 38
+params = [1, 2, 5, 6]
+values = [8.0, 100.0, 0.1, 10.0]
+
+[[process.script_presets]]
+option = 39
+params = [1, 2, 5, 6]
+values = [8.0, 300.0, 0.06, 20.0]
+
+[[process.script_presets]]
+option = 40
+params = [1, 2, 5, 6]
+values = [8.0, 150.0, 0.12, 30.0]
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -75603,6 +76036,8 @@ input = "wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 1
+preset_custom_option = 0
 param_notes = [
   { before = 0, text = "CREATIVE MODE", section = true },
   { before = 2, text = "Performance", section = true },
@@ -75614,6 +76049,31 @@ param_notes = [
   { before = 15, text = "Output", section = true },
 ]
 
+[[process.script_presets]]
+option = 1
+params = [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+values = [2.0, 0.005, 0.02, 6.0, 0.6, 6.0, 18.0, -36.0, 1.0, 0.05, 1.0, 0.6]
+
+[[process.script_presets]]
+option = 2
+params = [0, 3, 4, 6, 7, 8, 9, 10]
+values = [1.0, 0.008, 0.025, 0.4, 3.0, 15.0, -20.0, 5.0]
+
+[[process.script_presets]]
+option = 3
+params = [0, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13]
+values = [2.0, 0.005, 0.02, 5.0, 0.3, 8.0, 24.0, -48.0, 0.0, 1.0, 0.7]
+
+[[process.script_presets]]
+option = 4
+params = [0, 3, 4, 6]
+values = [5.0, 0.02, 0.05, 0.4]
+
+[[process.script_presets]]
+option = 5
+params = [0, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13]
+values = [4.0, 0.003, 0.015, 4.0, 10.0, 20.0, -40.0, 0.0, 0.25, 1.0, 0.5]
+
 [[process.params]]
 name = "Creative_mode"
 description = ""
@@ -75623,7 +76083,7 @@ options = ["Standard (Similarity Boost)", "Inverted (Novelty Extractor)", "Diago
 default = 0
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -83360,6 +83820,8 @@ input = "dual_wav"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 0
 param_notes = [
   { before = 1, text = "Timing", section = true },
   { before = 6, text = "Splice mode", section = true },
@@ -83368,8 +83830,28 @@ param_notes = [
   { before = 10, text = "Output", section = true },
 ]
 
+[[process.script_presets]]
+option = 1
+params = [1, 2, 3, 4, 5, 6, 7, 9]
+values = [2.0, 20.0, 95.0, 10.0, 45.0, 1.0, 50.0, 1.0]
+
+[[process.script_presets]]
+option = 2
+params = [1, 2, 3, 4, 5, 6, 7, 9]
+values = [150.0, 500.0, 60.0, 400.0, 1200.0, 2.0, 10.0, 2.0]
+
+[[process.script_presets]]
+option = 3
+params = [1, 2, 3, 4, 5, 6, 7, 9]
+values = [5.0, 50.0, 100.0, 125.0, 250.0, 2.0, 0.0, 1.0]
+
+[[process.script_presets]]
+option = 4
+params = [1, 2, 3, 4, 5, 6, 7, 9]
+values = [15.0, 300.0, 20.0, 20.0, 800.0, 3.0, 100.0, 2.0]
+
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -84254,6 +84736,8 @@ praat_pause_titles = ["Reich Generator - Dual Locked Loops"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 1
+preset_custom_option = 4
 param_notes = [
   { before = 0, text = "Mode [Dual Locked Loops opens its own settings dialog]", section = true },
   { before = 2, text = "Source Extraction", section = true },
@@ -84269,6 +84753,26 @@ param_notes = [
   { before = 25, text = "Spatialization and balance (100% = A only left, B only right)", section = true },
 ]
 
+[[process.script_presets]]
+option = 0
+params = [2, 3, 7, 9]
+values = [0.5, 1.0, 1.0, 0.0]
+
+[[process.script_presets]]
+option = 1
+params = [2, 3, 7, 9]
+values = [2.0, 4.0, 5.0, 0.1]
+
+[[process.script_presets]]
+option = 2
+params = [2, 3, 7, 9]
+values = [0.8, 1.2, 3.0, 0.02]
+
+[[process.script_presets]]
+option = 3
+params = [2, 3, 7, 9]
+values = [0.4, 0.9, 1.5, 0.3]
+
 [[process.params]]
 name = "Mode"
 description = ""
@@ -84278,7 +84782,7 @@ options = ["Single (Classic)", "Dual Locked Loops"]
 default = 0
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -89900,35 +90404,69 @@ subcategory = "py"
 short_description = "Offline Corpus Mosaic Synthesizer"
 description = "Offline Corpus Mosaic Synthesizer.\n\nReconstructs a target Sound object by splicing together tiny grains of audio from a folder of corpus sounds. The matching is performed offline via a Python engine which extracts a 6D feature vector (Loudness, Centroid, Flatness, Rolloff, ZCR, Pitch) for every grain, normalizes the space, and computes distances. Includes repetition penalties, continuity bonuses, and silence gating. \"Loudness\" is frame RMS (energy), not a psychoacoustic loudness model. Analysis and output are mono, at the source Sound's sample rate."
 praat_python_rewrite = true
+praat_form_locks = [["Edit_preset_parameters", 1]]
+output_new_buffer = true
 input = "wav"
-praat_open_in_praat = true
+praat_source_edits = [["    if not askForTrust ()\n", "    if 0\n"]]
+praat_extra_sounds = ["Stereo_comparison", "_source_"]
+praat_extra_label = "comparison"
+praat_pause_titles = ["Preset parameters"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 1
+preset_custom_option = 0
 param_notes = [
-  { before = 0, text = "Corpus folder (leave blank to choose with a dialog)" },
+  { before = 0, text = "Corpus folder (WAV/FLAC/AIFF)" },
+  { before = 7, text = "Grains" },
+  { before = 9, text = "What counts as a close match (relative weights)" },
+  { before = 12, text = "How a match is chosen" },
 ]
+
+[[process.script_presets]]
+option = 1
+params = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+values = [100.0, 50.0, 1.0, 1.0, 1.0, 5.0, 0.35, 0.35, 1.5, -40.0]
+
+[[process.script_presets]]
+option = 2
+params = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+values = [140.0, 60.0, 2.5, 0.6, 0.7, 4.0, 0.15, 0.5, 1.0, -45.0]
+
+[[process.script_presets]]
+option = 3
+params = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+values = [80.0, 70.0, 0.25, 2.5, 0.75, 8.0, 0.55, 0.25, 1.8, -42.0]
+
+[[process.script_presets]]
+option = 4
+params = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+values = [120.0, 65.0, 0.8, 1.2, 1.0, 6.0, 0.2, 0.95, 0.5, -45.0]
+
+[[process.script_presets]]
+option = 5
+params = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+values = [35.0, 75.0, 0.15, 1.6, 0.8, 15.0, 0.9, 0.05, 2.8, -38.0]
+
+[[process.script_presets]]
+option = 6
+params = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+values = [25.0, 20.0, 0.0, 1.8, 1.2, 6.0, 0.35, 0.1, 2.2, -32.0]
 
 [[process.params]]
 name = "Corpus_folder"
+required_when = ["", "Choose a corpus folder."]
 description = ""
 automatable = false
 kind = "folder_path"
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
 options = ["Custom", "Balanced", "Pitch Lock", "Timbre Morph", "Continuity Stream", "Granular Scatter", "Percussive Cut"]
 default = 1
-
-[[process.params]]
-name = "Edit_preset_parameters"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
 
 [[process.params]]
 name = "Stereo_comparison"
@@ -89971,6 +90509,136 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Grain_size_ms"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 100.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Overlap_percent"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 50.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pitch_weight"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Timbre_weight"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Loudness_weight"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Top_k_candidates"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 5.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Randomness"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.35
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Continuity_preference"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.35
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Repetition_penalty"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Gate_threshold_dB"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -40.0
+exponential = false
+scale = "plain"
 
 [[process]]
 key = "praat_py_corpus_concatenative_codec"
