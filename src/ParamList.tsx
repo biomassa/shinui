@@ -211,7 +211,10 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   // Inharmonicity Analyzer's Bell analysis page, 2026-12-11).
   const pageTail = (i: number) => i > 0 && pageOf(i - 1) !== null && (i >= (def()?.params.length ?? 0) || pageOf(i) === null);
   const allNotesBefore = (i: number) => def()?.param_notes.filter((n) => n.before === i) ?? [];
-  const isTail = (i: number, n: object) => pageTail(i) && !(n as { section?: boolean }).section;
+  // A note marked `after` ends the previous field's page; otherwise the old rule (next field
+  // outside any page) still applies to catalogs without the mark.
+  const isTail = (i: number, n: object) =>
+    i > 0 && pageOf(i - 1) !== null && !(n as { section?: boolean }).section && ((n as { after?: boolean }).after || pageTail(i));
   const notesBefore = (i: number) => allNotesBefore(i).filter((n) => !isTail(i, n));
   /** The notes ending the page `i` is the last field of. */
   const notesAfter = (i: number) => allNotesBefore(i + 1).filter((n) => isTail(i + 1, n));

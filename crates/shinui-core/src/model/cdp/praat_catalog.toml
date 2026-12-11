@@ -12171,7 +12171,7 @@ stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 0, text = "Selected Sound: partials vs. a harmonic series (stereo is mixed to mono). End 0 = end of Sound." },
-  { before = 13, text = "Bell modes: a Manual frequency is the Nominal. Options = mode overrides, tracking. Synthesis opens its own dialog." },
+  { before = 13, text = "Bell modes: a Manual frequency is the Nominal. Options = mode overrides, tracking. Synthesis opens its own dialog.", after = true },
   { before = 13, text = "Resynthesis runs Bell Analysis on the selected Sound first; presets need no Sound." },
   { before = 17, text = "Nominal 0 = as measured / 440 Hz; Duration 0 = as analysed / 6 s." },
   { before = 23, text = "e.g. Hum t1.5; Tierce c-20 a3; 4 s1.2   (f c a t i s; see script header)" },
@@ -12847,8 +12847,8 @@ output_is_stereo = false
 param_notes = [
   { before = 0, text = "Rhythm", section = true },
   { before = 6, text = "Output", section = true },
-  { before = 10, text = "Save dialog opens after analysis" },
-  { before = 10, text = "Optional", section = true },
+  { before = 10, text = "Save dialog opens after analysis", after = true },
+  { before = 10, text = "Optional", section = true, after = true },
   { before = 10, text = "Quantization" },
   { before = 14, text = "Detection details" },
   { before = 19, text = "Dynamics / verification" },
@@ -52247,7 +52247,7 @@ output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
-  { before = 10, text = "Haas: positive delays the right channel, negative the left" },
+  { before = 10, text = "Haas: positive delays the right channel, negative the left", after = true },
   { before = 15, text = "A list such as 0 4 7 11 overrides the step and voice count" },
 ]
 
@@ -70955,7 +70955,7 @@ param_notes = [
   { before = 0, text = "Draw the trajectory over the waveform; these fix the output format." },
   { before = 5, text = "Ambisonic trajectory" },
   { before = 7, text = "Rendering" },
-  { before = 8, text = "Distance is inverse-distance amplitude only; no near-field compensation." },
+  { before = 8, text = "Distance is inverse-distance amplitude only; no near-field compensation.", after = true },
 ]
 
 [[process.params]]
@@ -88523,8 +88523,9 @@ output_new_buffer = true
 input = "wav"
 praat_pause_keep = [{ block = 0, lines = ["structure = structure", "range_s = number(string$ (range_s))", "repetitions = number(string$ (repetitions))", "interval_s = number(string$ (interval_s))", "quantization = quantization", "advanced_settings = advanced_settings"] }]
 praat_report = true
-praat_source_edits = [["    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"], ["    beginPause: \"Bolero Delay Machine \" + version$ + \" - review: \" + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> \"\"\n            @splitBar: replace$ (cdReview.notes$, newline$, \"|\", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> \"\"\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then \"READY: the engine starts and waits for START (nothing is recorded before START).\" else \"Render: nothing is saved automatically.\" fi\n    .c = endPause: \"Cancel\", .go$, 2, 1\n    if .c = 1\n", "    appendInfoLine: \"\"\n    appendInfoLine: \"Review: \", presetLabel$\n    for .i to cdReview.n\n        appendInfoLine: cdReview.l$[.i]\n    endfor\n    if cdReview.notes$ <> \"\"\n        appendInfoLine: cdReview.notes$\n    endif\n    .c = 2\n"], ["        if duration_choice = 1\n            offline_duration = 1\n", "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n        appendInfoLine: \"Natural completion: \", extractLine$ (pl$, newline$ + \"plan_planned_s=\"), \" s   |   requested: \", cfReq$, \" s   ->   \", if duration_choice = 1 then \"Natural Completion (T + Dmax)\" else if duration_choice = 2 then \"Fixed Duration at the requested length - allow completion\" else \"Fixed Duration at the requested length - truncate (Event release fade)\" fi fi\n        if duration_choice = 1\n            offline_duration = 1\n"]]
+praat_source_edits = [["    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"], ["    beginPause: \"Bolero Delay Machine \" + version$ + \" - review: \" + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> \"\"\n            @splitBar: replace$ (cdReview.notes$, newline$, \"|\", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> \"\"\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then \"READY: the engine starts and waits for START (nothing is recorded before START).\" else \"Render: nothing is saved automatically.\" fi\n    .c = endPause: \"Cancel\", .go$, 2, 1\n", "    appendInfoLine: \"\"\n    appendInfoLine: \"Review: \", presetLabel$\n    for .i to cdReview.n\n        appendInfoLine: cdReview.l$[.i]\n    endfor\n    if cdReview.notes$ <> \"\"\n        appendInfoLine: cdReview.notes$\n    endif\n    .c = 2\n"], ["        if duration_choice = 1\n            offline_duration = 1\n", "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n        appendInfoLine: \"Natural completion: \", extractLine$ (pl$, newline$ + \"plan_planned_s=\"), \" s   |   requested: \", cfReq$, \" s   ->   \", if duration_choice = 1 then \"Natural Completion (T + Dmax)\" else if duration_choice = 2 then \"Fixed Duration at the requested length - allow completion\" else \"Fixed Duration at the requested length - truncate (Event release fade)\" fi fi\n        if duration_choice = 1\n            offline_duration = 1\n"]]
 praat_page_resets = [[1, "Standards"], [2, "Standards"], [3, "Standards"], [4, "Standards"], [5, "Standards"], [7, "Standards"], [8, "Standards"], [9, "Standards"], [10, "Standards"]]
+praat_conflicts = { header = "{Continuous_delay_architecture} reads complete, continuous streams (no cell selection, no forgetting, no onset quantization).  These settings are needed:", items = [{ when = [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Compositional_process", [2, 3, 4]]]], text = "Compositional process: Standard   (now {Compositional_process})" }, { when = [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Selection", [1, 2, 3]]]], text = "Selection: No selection   (now {Selection})" }, { when = [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Quantization", [2, 3, 4]]]], text = "Quantization: Off   (now {Quantization})" }, { when = [[["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]], [["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]], [["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Layer_lifecycle", [2, 3, 4, 5]]]], text = "Independent Delays has no trajectories: Dynamic Off, Spatial Fixed, Lifecycle Off" }] }
 praat_pause_titles = ["", "Advanced", "Compositional process", "Temporal organization", "Offline composition", "Continuous delay architecture", "", "Temporal / formal time", "Dynamic counterpoint", "Spatial counterpoint", "Structural counterpoint", "Bolero Delay Machine - check audio", "Duration", ""]
 output = "wav"
 stereo_native = true
@@ -88541,15 +88542,15 @@ param_notes = [
   { before = 27, text = "Temporal Convergence: the spacing between the returns moves from Interval_s to the" },
   { before = 27, text = "target; each return keeps its own speed and samples (only its start moves)." },
   { before = 30, text = "Responsive Memory: a due return waits for the performer, at most Maximum_wait_s." },
-  { before = 33, text = "Live: only sound clearly louder than the loudspeakers counts as the performer." },
+  { before = 33, text = "Live: only sound clearly louder than the loudspeakers counts as the performer.", after = true },
   { before = 33, text = "Each return's ONSET moves toward a grid; its length, speed, material and level stay." },
   { before = 33, text = "Shared Grid: one grid for every repetition (phase aligned)." },
   { before = 35, text = "Custom Grids: one interval (s) per repetition, R1 first - exactly Repetitions values" },
-  { before = 42, text = "Strength in percent: 0 = free, 100 = on the grid.  Offline the transition follows Process timing." },
+  { before = 42, text = "Strength in percent: 0 = free, 100 = on the grid.  Offline the transition follows Process timing.", after = true },
   { before = 42, text = "Offline the whole source is known: recording ends with it, the render ends when the memory is exhausted." },
   { before = 43, text = "Fit: the spacing of the returns is scaled (never the sound); the result says how close it came." },
   { before = 46, text = "Process timing scales Temporal Convergence and the quantization trajectory, not Range / Cell / Undercurrent." },
-  { before = 48, text = "Only silence the scheduler adds is trimmed; the source's own silences and decays stay." },
+  { before = 48, text = "Only silence the scheduler adds is trimmed; the source's own silences and decays stay.", after = true },
   { before = 48, text = "Continuous delay only.  Classic: D_k = k x Interval_s (the memory follows the delays, never the reverse)." },
   { before = 49, text = "Independent Delays / Process Counterpoint: one fixed delay per layer" },
   { before = 50, text = "Process Counterpoint only - Off / Fixed bypass the component", section = true },
@@ -92010,7 +92011,7 @@ param_notes = [
   { before = 14, text = "Freeze position is normalised: 0 = start, 1 = end of the Sound" },
   { before = 16, text = "Above the threshold keep every N-th track (by mean frequency)" },
   { before = 18, text = "Moving average of each track amplitude envelope (frequencies unchanged)" },
-  { before = 22, text = "Window is rounded to the nearest power of two in samples" },
+  { before = 22, text = "Window is rounded to the nearest power of two in samples", after = true },
 ]
 
 [[process.params]]
@@ -98714,7 +98715,7 @@ param_notes = [
   { before = 11, text = "Analysis / synthesis grid (chunk: power of 2, at least 2 x hop)" },
   { before = 16, text = "Mode options" },
   { before = 17, text = "(Replay: 0 = fit one source file to Duration; 2 = half speed)" },
-  { before = 19, text = "(Counterpoint: 0 = independent L/R, 1 = locked)" },
+  { before = 19, text = "(Counterpoint: 0 = independent L/R, 1 = locked)", after = true },
 ]
 
 [[process.params]]

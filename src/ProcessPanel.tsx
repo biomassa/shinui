@@ -459,6 +459,23 @@ export default function ProcessPanel(props: {
     const d = def();
     if (!d) return [] as string[];
     const out: string[] = [];
+    // Settings that don't work together (Bolero's continuous delay, decided 2026-12-11).
+    type Groups = [string, number[]][][];
+    const c = (d as unknown as { praat_conflicts?: { header: string; items: { when: Groups; text: string }[] } | null }).praat_conflicts;
+    if (c) {
+      const choiceOf = (name: string) => {
+        const j = d.params.findIndex((q) => q.name === name);
+        return ((values[j] as { Choice?: number } | undefined)?.Choice ?? -1) + 1;
+      };
+      const fill = (t: string) =>
+        t.replace(/\{([^}]+)\}/g, (_, name: string) => {
+          const j = d.params.findIndex((q) => q.name === name);
+          const opts = (d.params[j] as unknown as { option_labels?: string[] | null; options?: string[] } | undefined);
+          return (opts?.option_labels ?? opts?.options ?? [])[choiceOf(name) - 1] ?? name;
+        });
+      const hits = c.items.filter((it) => it.when.some((g) => g.every(([n, vs]) => vs.includes(choiceOf(n)))));
+      if (hits.length) out.push(fill(c.header), ...hits.map((it) => fill(it.text)));
+    }
     // Kotoński's "Selected Sound object" with nothing open (decided 2026-12-11).
     if (inputWhen() && !props.buffer) out.push("Open a file to use as source.");
     d.params.forEach((p, i) => {

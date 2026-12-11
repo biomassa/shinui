@@ -1161,6 +1161,19 @@ pub struct PraatPauseKeep {
 /// window can't be used, so the run copy replaces the loop with the points drawn in this app
 /// (each [`PraatDrawnCurve`] param), then `lines_after` (what the loop would have set on Enter,
 /// e.g. `action$ = "apply"`). The Demo drawing calls and a bare `Play` are dropped from the copy.
+/// `ProcessDef::praat_conflicts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Conflicts {
+    pub header: String,
+    pub items: Vec<ConflictItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConflictItem {
+    pub when: Vec<Vec<(String, Vec<u32>)>>,
+    pub text: String,
+}
+
 /// `ProcessDef::praat_preset_menus`: choosing `option` (1-based) of the choice `param` sets the
 /// rows in `values` (row name, value as text; a choice's value is its 1-based option); editing a
 /// row a menu sets switches it to `custom`.
@@ -1482,6 +1495,11 @@ pub struct ProcessDef {
     /// 2026-12-11). Used by the panel only.
     #[serde(default)]
     pub praat_preset_menus: Vec<PresetMenu>,
+    /// Settings that don't work together: while any item's groups hold, Preview/Apply are
+    /// greyed with the header and that item's text ({Param} = its current option). Bolero's
+    /// continuous-delay check (decided 2026-12-11).
+    #[serde(default)]
+    pub praat_conflicts: Option<Conflicts>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1717,6 +1735,10 @@ pub struct ParamNote {
     /// stripped — the dialog draws its own rule, so carrying four different ASCII styles
     /// through would only make one process look unlike the next.
     pub text: String,
+    /// Written after the previous field: it ends that field's settings page (a page's tail
+    /// note), even when the next field starts another page (Bolero, 2026-12-11).
+    #[serde(default)]
+    pub after: bool,
     /// A section heading (drawn as a titled rule, with a blank line above it) rather than a
     /// note (drawn as an indented, dimmed line under the field it describes).
     #[serde(default)]
@@ -2061,6 +2083,7 @@ mod tests {
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
+            praat_conflicts: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2178,6 +2201,7 @@ mod tests {
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
+            praat_conflicts: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2305,6 +2329,7 @@ mod tests {
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
+            praat_conflicts: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2403,6 +2428,7 @@ mod tests {
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
+            praat_conflicts: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2509,6 +2535,7 @@ mod tests {
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
+            praat_conflicts: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2600,6 +2627,7 @@ mod tests {
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
+            praat_conflicts: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

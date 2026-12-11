@@ -806,7 +806,7 @@ def drawing_leftovers(source: str, anchors=None) -> str:
 
 
 # Bolero's plan review dialog, written to the Info window instead (decided 2026-12-11).
-BOLERO_REVIEW_OLD = '    beginPause: "Bolero Delay Machine " + version$ + " - review: " + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> ""\n            @splitBar: replace$ (cdReview.notes$, newline$, "|", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> ""\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then "READY: the engine starts and waits for START (nothing is recorded before START)." else "Render: nothing is saved automatically." fi\n    .c = endPause: "Cancel", .go$, 2, 1\n    if .c = 1\n'
+BOLERO_REVIEW_OLD = '    beginPause: "Bolero Delay Machine " + version$ + " - review: " + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> ""\n            @splitBar: replace$ (cdReview.notes$, newline$, "|", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> ""\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then "READY: the engine starts and waits for START (nothing is recorded before START)." else "Render: nothing is saved automatically." fi\n    .c = endPause: "Cancel", .go$, 2, 1\n'
 BOLERO_REVIEW_NEW = '    appendInfoLine: ""\n    appendInfoLine: "Review: ", presetLabel$\n    for .i to cdReview.n\n        appendInfoLine: cdReview.l$[.i]\n    endfor\n    if cdReview.notes$ <> ""\n        appendInfoLine: cdReview.notes$\n    endif\n    .c = 2\n'
 
 PAUSE_HOISTS: dict[str, dict] = {
@@ -1182,6 +1182,22 @@ PAUSE_HOISTS: dict[str, dict] = {
             **{(10, n): [[["Layer_lifecycle", [5]]]] for n in ("Entry_times", "Entry_fades", "Exit_times", "Exit_fades")},
         },
         "preset_menus": "bolero",
+        # The script's "settings not supported" page as a panel note (its own words).
+        "conflicts": {
+            "header": "{Continuous_delay_architecture} reads complete, continuous streams (no cell selection, no forgetting, no onset quantization).  These settings are needed:",
+            "items": [
+                {"when": [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Compositional_process", [2, 3, 4]]]],
+                 "text": "Compositional process: Standard   (now {Compositional_process})"},
+                {"when": [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Selection", [1, 2, 3]]]],
+                 "text": "Selection: No selection   (now {Selection})"},
+                {"when": [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Quantization", [2, 3, 4]]]],
+                 "text": "Quantization: Off   (now {Quantization})"},
+                {"when": [[["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]],
+                          [["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]],
+                          [["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Layer_lifecycle", [2, 3, 4, 5]]]],
+                 "text": "Independent Delays has no trajectories: Dynamic Off, Spatial Fixed, Lifecycle Off"},
+            ],
+        },
         "new_buffer": True,
         "report": True,
         "why": "its settings pages; offline only",
@@ -5363,7 +5379,7 @@ def counts_python_assignments(source: str) -> int:
     return count
 
 
-def note_rows(params: list[Param]) -> list[tuple[int, Note]]:
+def note_rows(params: list[Param]) -> list[tuple[int, Note, bool]]:
     """Flatten per-param notes into the (before, note) pairs the catalog stores.
 
     `before` is the index of the param the note renders above; `len(params)` means "below the
@@ -5372,10 +5388,11 @@ def note_rows(params: list[Param]) -> list[tuple[int, Note]]:
     so a form's trailing comment stays put even when a hoisted pause block appends fields
     behind it.
     """
-    rows: list[tuple[int, Note]] = []
+    rows: list[tuple[int, Note, bool]] = []
     for i, param in enumerate(params):
-        rows.extend((i, note) for note in param.notes)
-        rows.extend((i + 1, note) for note in param.notes_after)
+        rows.extend((i, note, False) for note in param.notes)
+        # Marked: a note after a page's last field ends that page (Bolero, 2026-12-11).
+        rows.extend((i + 1, note, True) for note in param.notes_after)
     return rows
 
 
@@ -5457,6 +5474,12 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"praat_source_edits = [{pairs}]")
         if ph.get("page_resets"):
             out.append(f"praat_page_resets = [{', '.join(f'[{b}, {toml_string(l)}]' for b, l in ph['page_resets'])}]")
+        if ph.get("conflicts"):
+            c = ph["conflicts"]
+            def groups(gs):
+                return "[" + ", ".join("[" + ", ".join(f"[{toml_string(n)}, [{', '.join(str(v) for v in vs)}]]" for n, vs in g) + "]" for g in gs) + "]"
+            items = ", ".join(f"{{ when = {groups(it['when'])}, text = {toml_string(it['text'])} }}" for it in c["items"])
+            out.append(f"praat_conflicts = {{ header = {toml_string(c['header'])}, items = [{items}] }}")
         if ph.get("input_when"):
             out.append(f"praat_input_when = [{toml_string(ph['input_when'][0])}, {ph['input_when'][1]}]")
         if ph.get("marker_input"):
@@ -5509,9 +5532,10 @@ def render_catalog(processes: list[Process], sha: str) -> str:
         rows = note_rows(proc.params)
         if rows:
             out.append("param_notes = [")
-            for before, note in rows:
+            for before, note, after in rows:
                 section = ", section = true" if note.section else ""
-                out.append(f"  {{ before = {before}, text = {toml_string(note.text)}{section} }},")
+                tail = ", after = true" if after else ""
+                out.append(f"  {{ before = {before}, text = {toml_string(note.text)}{section}{tail} }},")
             out.append("]")
         out.append("")
 

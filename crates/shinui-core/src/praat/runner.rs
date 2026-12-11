@@ -1921,6 +1921,17 @@ mod tests {
         let secs = out.result[0].len() as f64 / f64::from(out.sample_rate);
         assert!(secs > 2.5, "longer than the input: {secs} s\n{:?}", out.report);
         assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
+        // A continuous delay with Independent Delays: its plan review goes to the Info window
+        // instead of a dialog, and the render goes on.
+        values[idx("Structure")] = ParamValue::Choice(2);
+        values[idx("Continuous_delay_architecture")] = ParamValue::Choice(1);
+        let mut job = job_with("", Duration::from_secs(300));
+        job.prefs_dir = prepare_prefs_dir(&prefs_root, &checkout);
+        let tone: Vec<f32> = (0..88_200).map(|i| (i as f32 * 0.05).sin() * 0.3 * ((i / 4410) % 2) as f32).collect();
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, python_venv_interpreter(&state_dir()).as_deref(), 1).expect("plans");
+        let out = run(&job).expect("continuous delay runs");
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
     }
 
     #[test]

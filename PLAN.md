@@ -1122,7 +1122,14 @@ Sub-steps:
         switches the menu to Manual / Custom, Standards resets a page to what the presets give;
         the rows the script fills itself got Manual / Faithful values as defaults. Checked on
         Xvfb: Competing Memories → Playback Undercurrent, Range_s 37, Interval_s 11.3; editing
-        Range_s → Manual. Next: the continuous-delay note, "Open the repetitions as files".
+        Range_s → Manual.
+        Step 4 built: `praat_conflicts` (the script's "settings not supported" page as a panel
+        note in its own words, "(now …)" = the current option; Apply greyed). Fixed: the plan
+        review edit had swallowed `if .c = 1`, so a continuous delay stopped with "Cancelled at
+        the review"; notes after a page's last field are marked `after` in the catalog and end
+        that page (the Offline composition note had shown on the next page). Real-Praat test
+        also renders a continuous delay (Independent Delays). Next: "Open the repetitions as
+        files".
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
