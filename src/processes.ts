@@ -31,16 +31,31 @@ export async function markUsed(key: string) {
 export const byKey = (key: string) => all().find((p) => p.key === key);
 
 /** Search: every word must match. Ranked: title starting with the query, title containing it, all words in the title, then in group or key, then in the description. */
+/** Lower case without accents, so "kotonski" finds "Kotoński" (decided 2026-12-11). Letters
+ * that don't decompose get their usual plain spelling. */
+export function fold(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/ł/g, "l")
+    .replace(/ø/g, "o")
+    .replace(/æ/g, "ae")
+    .replace(/œ/g, "oe")
+    .replace(/ß/g, "ss")
+    .replace(/đ/g, "d");
+}
+
 export function search(query: string, limit = 50, within: ProcessSummary[] = all()): ProcessSummary[] {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return [];
   // Every word must appear somewhere, in any order ("blur av" finds "Spectral Average — blur / average").
   const words = q.split(/\s+/);
   const scored: [number, ProcessSummary][] = [];
   for (const p of within) {
-    const t = p.title.toLowerCase();
-    const named = `${t} ${(p.group ?? "").toLowerCase()} ${p.key.toLowerCase()}`;
-    const all_ = `${named} ${p.shortDescription.toLowerCase()}`;
+    const t = fold(p.title);
+    const named = `${t} ${fold(p.group ?? "")} ${fold(p.key)}`;
+    const all_ = `${named} ${fold(p.shortDescription)}`;
     let score = -1;
     if (t.startsWith(q)) score = 0;
     else if (t.includes(q)) score = 1;

@@ -1082,7 +1082,8 @@ Sub-steps:
         Real-Praat test: Etude with nothing open, Sparse with its page values, Selected Sound
         object with a sound. Checked on Xvfb: Etude page by default, Legacy page with Sparse
         (values incl. Transition logic Cycle), the source note. Noticed: Ctrl+K search does not
-        match "kotonski" for "Kotoński" (accents not folded).
+        match "kotonski" for "Kotoński" (accents not folded); decided: the process search (Ctrl+K
+        and the PROCESSES filter) ignores accents (user, 2026-12-11).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

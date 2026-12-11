@@ -229,5 +229,6 @@ in the gui_blocking review and planned to refine while testing.
 - Kotoński FSM Event Generator is back as Open in Praat (its hoist no longer matches upstream).
 
 ## General
+- Ctrl+K and the PROCESSES filter ignore accents: "kotonski" finds Kotoński FSM Event Generator.
 - Process panel notes that sit after a settings page's last field now end that page.
 - Submenus open by click and by the Right key.
