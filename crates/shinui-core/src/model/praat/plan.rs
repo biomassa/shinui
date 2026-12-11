@@ -213,7 +213,8 @@ fn assignment_for(param: &ParamDef, value: &ParamValue) -> Result<Assignment, Pr
         | (ParamKind::FolderPath, ParamValue::Text(text)) => {
             Ok(Assignment::Text { label, value: text.clone() })
         }
-        (ParamKind::FilePath { .. }, ParamValue::FilePath(path)) => {
+        // A folder field's empty default can arrive as a file path (2026-12-11).
+        (ParamKind::FilePath { .. } | ParamKind::FolderPath, ParamValue::FilePath(path)) => {
             Ok(Assignment::Text { label, value: path.clone() })
         }
         (ParamKind::NumberList { separator, .. }, ParamValue::List(values)) => {
@@ -323,7 +324,7 @@ fn argument_for(def: &ProcessDef, index: usize, value: &ParamValue) -> Result<Dr
         // `SPEAR_Par-Text-Frame_Format_Parser` unable to plan at all ("has no Praat
         // equivalent") — caught by the real-binary sweep, not by any unit test, because
         // nothing else in the catalog pairs a `FilePath` param with the Praat backend.
-        (ParamKind::FilePath { .. }, ParamValue::FilePath(path)) => Ok(DriverArg::Text(path.clone())),
+        (ParamKind::FilePath { .. } | ParamKind::FolderPath, ParamValue::FilePath(path)) => Ok(DriverArg::Text(path.clone())),
         (ParamKind::NumberList { separator, .. }, ParamValue::List(values)) => {
             // `{v}` on an f64 is what `driver::praat_number_literal` uses for a numeric
             // argument, and prints 2.0 as `2` — the list editor clamps every entry into the
@@ -796,6 +797,8 @@ mod tests {
             praat_linked_rows: None,
             praat_marker_input: false,
             native_panel: None,
+            praat_apply_when: None,
+            praat_page_reset: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

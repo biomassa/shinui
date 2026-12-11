@@ -1023,6 +1023,20 @@ PAUSE_HOISTS: dict[str, dict] = {
                                     "Elevation", "Peripheral", "Fragmentation"]},
         "why": "behaviour and mapping pages; the Draw page is the app's drawing",
     },
+    # Spectral Inharmonicity Analyzer (decided 2026-12-11): the analysis modes give a report and a
+    # picture (no Apply); Bell Synthesis gives a new file and has its own page (with the script's
+    # "Standards" reset); the Bell Analysis options page shows in Bell Analysis mode.
+    "Analysis/Spectral_Inharmonicity_Analyzer.praat": {
+        "lock_on": ["Bell_options_dialog"],
+        "titles": {0: "Bell synthesis", 1: "Bell analysis options"},
+        "block_shown_when": {0: ["Analysis_mode", 4], 1: ["Analysis_mode", 3]},
+        "report": True,
+        "apply_when": ["Analysis_mode", 4],
+        "reset_button": [0, "Standards"],
+        "new_buffer": True,
+        "omit_rows": {0: ["Save_WAV"]},
+        "why": "Bell synthesis and Bell analysis option pages",
+    },
     # Peephole Montage (decided 2026-12-11): the Demo session is the drawing hoist above; here only
     # its output name is fixed, the markers are handed over, and the result is a new file.
     "Time & Granular/Peephole_montage.praat": {
@@ -2021,6 +2035,10 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 continue
             copied = replace(param)
             copied.pause_block = index
+            # A page shown only while a choice holds (`block_shown_when`, decided 2026-12-11).
+            when = hoist.get("block_shown_when", {}).get(index)
+            if when:
+                copied.shown_when = tuple(when)
             # A row whose seed is a literal on one path and computed on another. `auto_seed` sees
             # the literal, so a preset-set row has to be named here to be left to the script.
             seed = hoist.get("auto_rows", {}).get((index, copied.name))
@@ -5132,6 +5150,10 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_report = true")
         if ph.get("apply_label"):
             out.append(f"praat_apply_label = {toml_string(ph['apply_label'])}")
+        if ph.get("apply_when"):
+            out.append(f"praat_apply_when = [{toml_string(ph['apply_when'][0])}, {ph['apply_when'][1]}]")
+        if ph.get("reset_button"):
+            out.append(f"praat_page_reset = [{ph['reset_button'][0]}, {toml_string(ph['reset_button'][1])}]")
         if ph.get("marker_input"):
             out.append("praat_marker_input = true")
         if ph.get("extra_sounds"):

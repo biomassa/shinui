@@ -180,6 +180,11 @@ in the gui_blocking review and planned to refine while testing.
   "Stochastic_Composition_New_Voice" with the accepted recordings; New session clears.
   Closing and reopening the panel keeps the session. **Not checked by hand at all (folder
   dialog); listen.** **(P)**
+- Spectral Inharmonicity Analyzer: String / General / Bell Analysis → Preview gives the Report
+  (and the picture with Draw_report), no Apply. Bell Analysis shows "Bell analysis options";
+  Bell Synthesis / Resynthesis shows "Bell synthesis" with Standards (resets the page) and Apply
+  → new file. Export_files writes into Output_directory (empty = your home folder). **Listen** to
+  the bells; check the report numbers on a real piano/bell note. **(P)**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Audiovisual Sonification: "Open in Praat" → its setup page in Praat; Run → animation with

@@ -12159,14 +12159,25 @@ category = "praat"
 subcategory = "Analysis"
 short_description = "SPECTRAL INHARMONICITY ANALYZER Measures the partial frequencies of one selected Sound and compares them with a harmonic series (String mode, with the stiff-str"
 description = "SPECTRAL INHARMONICITY ANALYZER Measures the partial frequencies of one selected Sound and compares them with a harmonic series (String mode, with the stiff-string coefficient B) or lists frequency ratios to a reference (General mode, for bells, membranes, percussion). Native Praat only: no Python, no external programs."
+praat_form_locks = [["Bell_options_dialog", 1]]
+output_new_buffer = true
 input = "wav"
-praat_open_in_praat = true
+praat_report = true
+praat_apply_when = ["Analysis_mode", 4]
+praat_page_reset = [0, "Standards"]
+praat_pause_titles = ["Bell synthesis", "Bell analysis options"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 0, text = "Selected Sound: partials vs. a harmonic series (stereo is mixed to mono). End 0 = end of Sound." },
   { before = 13, text = "Bell modes: a Manual frequency is the Nominal. Options = mode overrides, tracking. Synthesis opens its own dialog." },
+  { before = 13, text = "Resynthesis runs Bell Analysis on the selected Sound first; presets need no Sound." },
+  { before = 17, text = "Nominal 0 = as measured / 440 Hz; Duration 0 = as analysed / 6 s." },
+  { before = 23, text = "e.g. Hum t1.5; Tierce c-20 a3; 4 s1.2   (f c a t i s; see script header)" },
+  { before = 28, text = "Approximate mode frequencies to search around (0 = automatic; +-50 cents)." },
+  { before = 28, text = "The Nominal is set with Fundamental = Manual frequency entry." },
+  { before = 32, text = "Time-resolved tracking (Gaussian-window spectrogram)." },
 ]
 
 [[process.params]]
@@ -12295,11 +12306,281 @@ automatable = false
 kind = "folder_path"
 
 [[process.params]]
-name = "Bell_options_dialog"
+name = "Synthesis_source"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Resynthesis of the selected Sound", "Traditional Tuned Bell", "Inharmonic Bell"]
+default = 0
+
+[[process.params]]
+name = "Nominal_Hz"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Duration_s"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Number_of_partials"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 12.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Envelopes"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Automatic (fit if reliable, else measured)", "Fitted exponential", "Measured trajectory"]
+default = 0
+
+[[process.params]]
+name = "Decay_time_factor"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Decay_tilt_per_octave"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Ratio_stretch"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Spectral_tilt_dB_per_octave"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Mode_edits"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "text"
+default = ""
+
+[[process.params]]
+name = "Attack"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Smooth onset", "Smooth onset + strike noise"]
+default = 0
+
+[[process.params]]
+name = "Attack_ms"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 3.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Output_peak_dB"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Play_result"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
 description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Analyze_result"
+praat_pause_block = 0
+shown_when = ["Analysis_mode", 4]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Hum_Hz"
+praat_pause_block = 1
+shown_when = ["Analysis_mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Prime_Hz"
+praat_pause_block = 1
+shown_when = ["Analysis_mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Tierce_Hz"
+praat_pause_block = 1
+shown_when = ["Analysis_mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Quint_Hz"
+praat_pause_block = 1
+shown_when = ["Analysis_mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Tracking_window_s"
+praat_pause_block = 1
+shown_when = ["Analysis_mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.1
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Tracking_step_s"
+praat_pause_block = 1
+shown_when = ["Analysis_mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.02
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Detect_doublets"
+praat_pause_block = 1
+shown_when = ["Analysis_mode", 3]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
 
 [[process]]
 key = "praat_analysis_spectrum_envelope_lab"

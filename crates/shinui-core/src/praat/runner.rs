@@ -1745,6 +1745,39 @@ mod tests {
         assert!((0.7..1.3).contains(&short), "Window_length 0.25: {short} s");
     }
 
+    /// Spectral Inharmonicity Analyzer: String mode reports on a harmonic tone; Bell Synthesis
+    /// (traditional bell preset) makes new audio through its hoisted page (decided 2026-12-11).
+    #[test]
+    fn spectral_inharmonicity_reports_and_synthesises() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Analysis/Spectral_Inharmonicity_Analyzer.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_analysis_spectral_inharmonicity_analyzer").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let tone: Vec<f32> = (0..88_200)
+            .map(|i| (1..=8).map(|h| (std::f32::consts::TAU * 220.0 * h as f32 * i as f32 / 44_100.0).sin() / h as f32).sum::<f32>() * 0.2)
+            .collect();
+        let render = |values: &[ParamValue]| {
+            let mut job = job_with("", Duration::from_secs(300));
+            job.inputs = vec![vec![tone.clone()]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, None, 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        let report = render(&values).report.unwrap_or_default();
+        assert!(report.contains("220") || report.to_lowercase().contains("partial"), "{}", &report[..report.len().min(600)]);
+        values[idx("Analysis_mode")] = ParamValue::Choice(3);
+        values[idx("Synthesis_source")] = ParamValue::Choice(1);
+        let bell = render(&values);
+        let secs = bell.result[0].len() as f64 / f64::from(bell.sample_rate);
+        assert!((4.0..8.0).contains(&secs), "bell {secs} s");
+    }
+
     #[test]
     fn a_textgrid_tier_reads_as_marks() {
         let tg = "File type = \"ooTextFile\"\nObject class = \"TextGrid\"\n\nxmin = 0\nxmax = 2\ntiers? <exists>\nsize = 2\nitem []:\n    item [1]:\n        class = \"IntervalTier\"\n        name = \"chords\"\n        xmin = 0\n        xmax = 2\n        intervals: size = 3\n        intervals [1]:\n            xmin = 0\n            xmax = 0.5\n            text = \"\"\n        intervals [2]:\n            xmin = 0.5\n            xmax = 1.5\n            text = \"C maj\"\n        intervals [3]:\n            xmin = 1.5\n            xmax = 2\n            text = \"A \"\"min\"\"\"\n    item [2]:\n        class = \"IntervalTier\"\n        intervals [1]:\n            xmin = 0\n            xmax = 2\n            text = \"C E G\"\n";

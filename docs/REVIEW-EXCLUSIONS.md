@@ -42,3 +42,4 @@ installed is listed here. Installed so far in this review: none.
 | Spatial Dramaturgy Composer | Praat's RealTier editor and its "Draw the dramaturgy" page; Show details | the curve is drawn in shinui; the detail pages are always in the panel |
 | Peephole Montage | its Demo window session (click marks, steppers, preview, commit) and Output_name | shinui's markers are the peepholes; the settings are panel rows |
 | Stochastic Composer | the script itself (shinui's own panel does the work); "Send arrangement to Ableton Live"; MP3/AU/NIST corpus files | native panel; Live Bridge left out |
+| Spectral Inharmonicity Analyzer | Save_WAV on the Bell synthesis page; Bell_options_dialog (the page shows in Bell Analysis mode) | Apply makes the file; the page has its own mode |

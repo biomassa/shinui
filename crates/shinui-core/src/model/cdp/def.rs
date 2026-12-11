@@ -1417,6 +1417,14 @@ pub struct ProcessDef {
     /// decided 2026-12-11).
     #[serde(default)]
     pub native_panel: Option<String>,
+    /// Apply only while this choice (param name, 1-based option) holds; otherwise the process
+    /// is analysis only (Spectral Inharmonicity Analyzer's Bell Synthesis, decided 2026-12-11).
+    #[serde(default)]
+    pub praat_apply_when: Option<(String, u32)>,
+    /// A button at the end of a settings page that resets its rows to their defaults: (page,
+    /// label). The script's "Standards" button (decided 2026-12-11).
+    #[serde(default)]
+    pub praat_page_reset: Option<(usize, String)>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1974,6 +1982,8 @@ mod tests {
             praat_linked_rows: None,
             praat_marker_input: false,
             native_panel: None,
+            praat_apply_when: None,
+            praat_page_reset: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2076,6 +2086,8 @@ mod tests {
             praat_linked_rows: None,
             praat_marker_input: false,
             native_panel: None,
+            praat_apply_when: None,
+            praat_page_reset: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2192,6 +2204,8 @@ mod tests {
             praat_linked_rows: None,
             praat_marker_input: false,
             native_panel: None,
+            praat_apply_when: None,
+            praat_page_reset: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2279,6 +2293,8 @@ mod tests {
             praat_linked_rows: None,
             praat_marker_input: false,
             native_panel: None,
+            praat_apply_when: None,
+            praat_page_reset: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2374,6 +2390,8 @@ mod tests {
             praat_linked_rows: None,
             praat_marker_input: false,
             native_panel: None,
+            praat_apply_when: None,
+            praat_page_reset: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2454,6 +2472,8 @@ mod tests {
             praat_linked_rows: None,
             praat_marker_input: false,
             native_panel: None,
+            praat_apply_when: None,
+            praat_page_reset: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

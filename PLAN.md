@@ -1034,6 +1034,18 @@ Sub-steps:
         (New session first); WAV/FLAC/AIFF only for now (others listed as skipped).
   - [x] `Analysis/Recursive WAV opener.praat`: left out, shinui's Open and BROWSE cover it (user,
         2026-12-11); in NEVER_PLANNED.
+  - [x] `Analysis/Spectral_Inharmonicity_Analyzer.praat` (decided 2026-12-11): String / General /
+        Bell Analysis: Preview runs the analysis, Report section + picture, no Apply. Bell
+        Synthesis / Resynthesis: a "Bell synthesis" page shown only in that mode, with the
+        script's "Standards" button (resets the page), Save_WAV hidden; Apply → new file. Bell
+        analysis options page shown only in Bell Analysis mode (Bell_options_dialog locked on).
+        Export_files and Output_directory kept (folder picker; empty = home folder, as the
+        script's "default"). Built: `block_shown_when`, `praat_apply_when`, `praat_page_reset`;
+        a page heading hides when none of its rows show; notes before a page's first row open
+        that page (they had shown at the end of the previous page); a folder field's empty
+        default no longer fails planning. Real-Praat test: String report; Bell synthesis 4–8 s.
+        Checked on Xvfb: no Apply in String mode, the page + Standards + Apply in Bell Synthesis,
+        Apply → new file.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

@@ -468,6 +468,15 @@ export default function ProcessPanel(props: {
     const k = d.params.findIndex((p) => p.name === t);
     return k >= 0 && (values[k] as { Toggle?: boolean } | undefined)?.Toggle === true;
   };
+  /** Apply only in one mode (Spectral Inharmonicity Analyzer's Bell Synthesis); the other modes
+   * are analysis only (decided 2026-12-11). */
+  const applyShown = () => {
+    const d = def() as unknown as { praat_apply_when?: [string, number] | null; params: { name: string }[] } | null;
+    const w = d?.praat_apply_when;
+    if (!d || !w) return true;
+    const j = d.params.findIndex((p) => p.name === w[0]);
+    return ((values[j] as { Choice?: number } | undefined)?.Choice ?? -1) + 1 === w[1];
+  };
   const applyLabel = () => {
     const d = def() as unknown as { praat_apply_label?: string | null; praat_apply_label_extra?: string | null } | null;
     return (extraOn() ? d?.praat_apply_label_extra : null) ?? d?.praat_apply_label ?? null;
@@ -1271,7 +1280,7 @@ export default function ProcessPanel(props: {
               )}
             </Show>
             {/* A score changes no audio: no Apply (decided 2026-12-10). */}
-            <div class="panel-sec panel-apply" style={{ display: pagesKind() || openKind() ? "none" : undefined }}>
+            <div class="panel-sec panel-apply" style={{ display: pagesKind() || openKind() || !applyShown() ? "none" : undefined }}>
               <Show when={!(builtin() && wholeFile()) && !applyLabel()}>
               <div class="prm-label">
                 <span>Apply to</span>

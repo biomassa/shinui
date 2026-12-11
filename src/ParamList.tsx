@@ -160,6 +160,20 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       else n.add(b);
       return n;
     });
+  /** A page with at least one row shown now (a page shown only in one mode, decided 2026-12-11). */
+  const pageVisible = (b: number) => (def()?.params ?? []).some((q, j) => pageOf(j) === b && !ctx.hidden(q, j) && shownNow(ctx, q));
+  const pageEnds = (i: number) => pageOf(i) !== null && (i === (def()?.params.length ?? 0) - 1 || pageOf(i + 1) !== pageOf(i));
+  /** The script's own reset button for a page ("Standards"): its rows back to their defaults. */
+  const pageReset = (b: number) => {
+    const r = (def() as unknown as { praat_page_reset?: [number, string] | null }).praat_page_reset;
+    return r && r[0] === b ? r[1] : null;
+  };
+  const resetPage = (b: number) => {
+    const d = ctx.defaults();
+    (def()?.params ?? []).forEach((_, j) => {
+      if (pageOf(j) === b && d[j] !== undefined) ctx.setValue(j, JSON.parse(JSON.stringify(d[j])) as ParamValue);
+    });
+  };
   const pageTitle = (b: number) => {
     const titles = (def() as unknown as { praat_pause_titles?: string[] })?.praat_pause_titles ?? [];
     if (titles[b]) return trimPageTitle(titles[b], def()?.title ?? "");
@@ -175,7 +189,9 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   };
   /** A note written after a settings page's last field belongs to that page, not to the field
    * after it (Spatial Trajectory Painter's Distance note, 2026-12-10). */
-  const pageTail = (i: number) => i > 0 && pageOf(i - 1) !== null && (i >= (def()?.params.length ?? 0) || pageOf(i) !== pageOf(i - 1));
+  // Not when the next field starts another page: then the notes open that page (Spectral
+  // Inharmonicity Analyzer's Bell analysis page, 2026-12-11).
+  const pageTail = (i: number) => i > 0 && pageOf(i - 1) !== null && (i >= (def()?.params.length ?? 0) || pageOf(i) === null);
   const allNotesBefore = (i: number) => def()?.param_notes.filter((n) => n.before === i) ?? [];
   const isTail = (i: number, n: object) => pageTail(i) && !(n as { section?: boolean }).section;
   const notesBefore = (i: number) => allNotesBefore(i).filter((n) => !isTail(i, n));
@@ -651,7 +667,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       <For each={def().params}>
         {(p, i) => (
           <>
-            <Show when={pageStarts(i())}>
+            <Show when={pageStarts(i()) && pageVisible(pageOf(i())!)}>
               <button class="page-head" aria-expanded={openPages().has(pageOf(i())!)} onClick={() => togglePage(pageOf(i())!)}>
                 <span class="page-caret">{openPages().has(pageOf(i())!) ? "▾" : "▸"}</span>
                 {pageTitle(pageOf(i())!)}
@@ -661,6 +677,11 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
               <For each={notesBefore(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
               <Show when={!ctx.hidden(p, i()) && shownNow(ctx, p)}>{Param(p, i())}</Show>
               <For each={notesAfter(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
+              <Show when={pageEnds(i()) && pageVisible(pageOf(i())!) && pageReset(pageOf(i())!)}>
+                <button class="btn page-reset" onClick={() => resetPage(pageOf(i())!)}>
+                  {pageReset(pageOf(i())!)}
+                </button>
+              </Show>
             </Show>
           </>
         )}

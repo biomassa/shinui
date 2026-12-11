@@ -774,3 +774,5 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .sc-grid { display: grid; grid-template-columns: 1fr 110px; gap: 6px; align-items: center; }
 .sc-finish { flex: 1; }
 .sc-auto { width: auto; margin-left: 4px; }
+
+.page-reset { margin: 4px 0 8px; }
