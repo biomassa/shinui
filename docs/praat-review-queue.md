@@ -6,10 +6,8 @@ Source: `third_party/praat-audiotools` at `5ad9315718cc205fd1d4085bac8b8ecaa7d68
 
 Each needs Praat's GUI (a pause dialog, an editor, a Demo window or a file dialog), or its hoist no longer matches the script. Until it is reviewed it is offered as "Open in Praat"; the review makes it native in shinui where it can.
 
-**16 scripts.**
+**14 scripts.**
 
-- `Dynamics & Envelope/Gestural_Correspondence.praat` — uses `beginPause`, `chooseFolder$`; offered as Open in Praat
-- `Dynamics & Envelope/Gestural_Interplay.praat` — uses `beginPause`, `chooseFolder$`; offered as Open in Praat
 - `Generative & Synthesis/Kotoński_FSM_Event_Generator.praat` — pause hoist failed: no parameter named 'Edit_state_sound_details' to lock on (upstream renamed or removed it?); offered as Open in Praat
 - `py/Bolero_Delay_Machine.praat` — uses `beginPause`, `demo`, `demoShow`; offered as Open in Praat
 - `py/CorpusMosaic.praat` — uses `beginPause`, `chooseFolder$`; offered as Open in Praat

@@ -617,6 +617,41 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
         </div>
       );
     }
+    if (k.kind === "folder_list") {
+      // Folders joined by the separator for the script (Gestural Correspondence, 2026-12-11).
+      const sep = String(k.separator ?? ";");
+      const max = Number(k.max ?? 0);
+      const list = () => ((v()?.Text as string) ?? "").split(sep).filter((f) => f.trim() !== "");
+      const put = (l: string[]) => setValue(i, { Text: l.join(sep) });
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{p.name}</span>
+          </div>
+          <For each={list()}>
+            {(f, j) => (
+              <div class="folder-row">
+                <span class="folder-path" title={f}>{f}</span>
+                <button class="icon" aria-label={`Remove ${f}`} onClick={() => put(list().filter((_, n) => n !== j()))}>
+                  ×
+                </button>
+              </div>
+            )}
+          </For>
+          <Show when={max === 0 || list().length < max}>
+            <button
+              class="prm-pick"
+              onClick={async () => {
+                const picked = await openDialog({ directory: true, multiple: false });
+                if (typeof picked === "string" && !list().includes(picked)) put([...list(), picked]);
+              }}
+            >
+              Add folder…
+            </button>
+          </Show>
+        </div>
+      );
+    }
     if (k.kind === "scala_scale") {
       const fallback = String((k as unknown as { default: string }).default);
       return (

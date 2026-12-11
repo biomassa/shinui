@@ -963,11 +963,16 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
     // The depth of a file input (a curve or formant input has none).
     let bits = render.snapshots.values().find(|s| s.data.is_none()).map_or(32, |s| s.bits_per_sample);
     let name = render.result_name.clone();
+    let item_names = render.values[&edge.from.node].side.item_names.clone();
     let delivery = match (dest, value) {
         (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name)] },
         (OutputDest::NewBuffer, Value::AudioSet(items)) => Delivery::NewBuffers {
             node: out_node,
-            buffers: items.iter().enumerate().map(|(i, a)| open_buffer(sh, a, bits, &if name.contains("{n}") { name.replace("{n}", &(i + 1).to_string()) } else { format!("{name} {}", i + 1) })).collect(),
+            buffers: items.iter().enumerate().map(|(i, a)| open_buffer(sh, a, bits, &match item_names.get(i) {
+                Some(n) if item_names.len() == items.len() => n.replace("{name}", &name),
+                _ if name.contains("{n}") => name.replace("{n}", &(i + 1).to_string()),
+                _ => format!("{name} {}", i + 1),
+            })).collect(),
         },
         (OutputDest::File(path), Value::Audio(a)) => match write_file(&path, &a) {
             Ok(()) => Delivery::File { node: out_node, path },

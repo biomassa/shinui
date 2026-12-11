@@ -776,3 +776,6 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .sc-auto { width: auto; margin-left: 4px; }
 
 .page-reset { margin: 4px 0 8px; }
+
+.folder-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.folder-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--subtext0); direction: rtl; text-align: left; }

@@ -668,6 +668,9 @@ pub enum ParamKind {
     /// path), picked from one drop-down (Scala Scale Auralizer, decided 2026-12-10). The value
     /// is a [`ParamValue::Text`]; `model::scala::read_scale` reads it.
     ScalaScale { default: String },
+    /// A list of folders, joined by `separator` for the script (Gestural Correspondence's
+    /// corpora, decided 2026-12-11). Fewer than `min` greys Preview/Apply with `note`.
+    FolderList { min: u32, max: u32, separator: String, note: String },
     /// A Praat `sentence` field that really holds a **delimited list of numbers**, edited as a
     /// list and joined back into one string on the way to the script.
     ///
@@ -750,6 +753,7 @@ impl ParamKind {
             // Apply until one is picked — same "never set" start as `FilePath`.
             ParamKind::FolderPath => ParamValue::Text(String::new()),
             ParamKind::ScalaScale { default } => ParamValue::Text(default.clone()),
+            ParamKind::FolderList { .. } => ParamValue::Text(String::new()),
             // One row, each column at its own default — mirrors how the UI seeds a
             // never-yet-configured table field (`App::open_cdp_table_editor`).
             ParamKind::Table { columns, .. } => {
@@ -944,6 +948,10 @@ pub struct ParamDef {
     /// "Compare with", only in A/B compare mode (decided 2026-12-10).
     #[serde(default)]
     pub shown_when: Option<(String, u32)>,
+    /// Required while a toggle is on: (toggle name, the note greying Preview/Apply). Gestural
+    /// Interplay's export folder (decided 2026-12-11).
+    #[serde(default)]
+    pub required_when: Option<(String, String)>,
     /// Labels shown for a choice's options in place of the script's own; the script still
     /// gets `options` (Scala's A/B option, 2026-12-10).
     #[serde(default)]
@@ -1425,6 +1433,10 @@ pub struct ProcessDef {
     /// label). The script's "Standards" button (decided 2026-12-11).
     #[serde(default)]
     pub praat_page_reset: Option<(usize, String)>,
+    /// With `praat_extra_sounds`: the main result opens too, and each extra Sound is named
+    /// "<result> – <label> A", "B"… (Gestural Interplay's voices, decided 2026-12-11).
+    #[serde(default)]
+    pub praat_extra_label: Option<String>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1698,6 +1710,7 @@ impl ParamDef {
             ParamKind::Choice { default, .. } => ParamValue::Choice(*default),
             ParamKind::NumberList { default, .. } => ParamValue::List(default.clone()),
             ParamKind::Text { default } | ParamKind::ScalaScale { default } => ParamValue::Text(default.clone()),
+            ParamKind::FolderList { .. } => ParamValue::Text(String::new()),
             ParamKind::MarkerTimeList { .. } => ParamValue::MarkerTimeList(Vec::new()),
             ParamKind::Table { .. } => ParamValue::Table(Vec::new()),
             ParamKind::HiliteBand { .. } => ParamValue::HiliteBand(Vec::new()),
@@ -1933,6 +1946,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1984,6 +1998,7 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_extra_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2023,6 +2038,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2046,6 +2062,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2088,6 +2105,7 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_extra_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2132,6 +2150,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2206,6 +2225,7 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_extra_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2249,6 +2269,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2295,6 +2316,7 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_extra_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2347,6 +2369,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2392,6 +2415,7 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_extra_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2432,6 +2456,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2474,6 +2499,7 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_extra_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

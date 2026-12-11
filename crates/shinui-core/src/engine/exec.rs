@@ -486,10 +486,17 @@ impl RealExecutor {
             input_sample_rate: rate,
             purpose: task.purpose,
         };
+        let item_names: Vec<String> = Vec::new();
         let out = run_praat(&job, ctx).map_err(|e| match e {
             PraatError::Cancelled => NodeError::Cancelled,
             other => NodeError::Praat(other),
         })?;
+        let item_names: Vec<String> = match &def.praat_extra_label {
+            Some(label) if !out.extras.is_empty() => std::iter::once("{name}".to_string())
+                .chain((0..out.extras.len()).map(|k| format!("{{name}} – {label} {}", (b'A' + (k % 26) as u8) as char)))
+                .collect(),
+            _ => item_names,
+        };
         let picture_png = out.picture.and_then(|img| {
             let mut bytes = std::io::Cursor::new(Vec::new());
             img.write_to(&mut bytes, image::ImageFormat::Png).ok().map(|_| bytes.into_inner())
@@ -498,10 +505,15 @@ impl RealExecutor {
             // Extra Sounds (Sonic Syntax's phrases) are the result when the run returned any.
             value: if out.extras.is_empty() {
                 Value::Audio(AudioValue::new(out.result, out.sample_rate))
+            } else if def.praat_extra_label.is_some() {
+                // The main result first, then the extras (Gestural Interplay's mix and voices).
+                let mut items = vec![AudioValue::new(out.result, out.sample_rate)];
+                items.extend(out.extras.into_iter().map(|(rate, ch)| AudioValue::new(ch, rate)));
+                Value::AudioSet(items)
             } else {
                 Value::AudioSet(out.extras.into_iter().map(|(rate, ch)| AudioValue::new(ch, rate)).collect())
             },
-            side: SideOutputs { picture_png, pages: out.pages, marks: out.marks, report: out.report, sidecar: out.side_file, ..SideOutputs::default() },
+            side: SideOutputs { picture_png, pages: out.pages, item_names: item_names.clone(), marks: out.marks, report: out.report, sidecar: out.side_file, ..SideOutputs::default() },
         })
     }
 }

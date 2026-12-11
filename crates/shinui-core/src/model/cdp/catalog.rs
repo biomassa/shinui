@@ -521,6 +521,7 @@ mod tests {
                     | ParamKind::Text { .. }
                     | ParamKind::FolderPath
                     | ParamKind::ScalaScale { .. }
+                    | ParamKind::FolderList { .. }
                     | ParamKind::CrystalVdat => {}
                 }
             }

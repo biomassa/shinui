@@ -1023,6 +1023,36 @@ PAUSE_HOISTS: dict[str, dict] = {
                                     "Elevation", "Peripheral", "Fragmentation"]},
         "why": "behaviour and mapping pages; the Draw page is the app's drawing",
     },
+    # Gestural Correspondence / Interplay (decided 2026-12-11): folder lists instead of the
+    # ";"-separated fields (empty = the script's own dialog, which can't run); pages always in
+    # the panel. Interplay: caches and validation hidden (each run is a fresh Praat), the export
+    # folder required while Export_files is on, voices as extra files beside the mix.
+    "Dynamics & Envelope/Gestural_Correspondence.praat": {
+        "lock_on": ["Advanced_settings"],
+        "titles": {0: "Advanced settings"},
+        "folder_lists": {"Corpus_A_folders": [1, 0, "Add a folder for Corpus A."],
+                         "Corpus_B_folders": [1, 0, "Add a folder for Corpus B."]},
+        "replace_notes": {"Folders per corpus, separated by ; (empty = choose one folder after OK)":
+                          "Folders per corpus: add one or more."},
+        "new_buffer": True,
+        "why": "advanced page; corpus folders as folder lists",
+    },
+    "Dynamics & Envelope/Gestural_Interplay.praat": {
+        "lock_on": ["Edit_matching_and_timing", "Edit_mix_output_and_cache"],
+        "titles": {0: "Matching and timing", 1: "Mix and output"},
+        "folder_lists": {"Voice_folders_(A;B;C;D_separated_by_;)": [2, 4, "Add at least 2 voice folders."]},
+        "omit_rows": {1: ["Keep caches between runs", "Use analysis cache", "Audio cache MB", "Cache action", "Validation folder"]},
+        "folder_rows": {1: ["Output folder"]},
+        "required_when": {"Output folder": ["Export_files", "Choose an export folder, or turn Export_files off."]},
+        "replace_notes": {"SOURCES: 2-4 folders, one per voice (empty = choose them after OK)":
+                          "SOURCES: 2-4 folders, one per voice (Voice A first)",
+                          "Export folder (empty = choose it after OK when Export_files is on)":
+                          "Export folder (used when Export_files is on)"},
+        "extra_sounds": ["Create_voice_Sounds", "Gestural_Interplay_voice_"],
+        "extra_label": "voice",
+        "new_buffer": True,
+        "why": "two pages; voice folders as a folder list",
+    },
     # Spectral Inharmonicity Analyzer (decided 2026-12-11): the analysis modes give a report and a
     # picture (no Apply); Bell Synthesis gives a new file and has its own page (with the script's
     # "Standards" reset); the Bell Analysis options page shows in Bell Analysis mode.
@@ -2092,6 +2122,30 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"no hoisted choice named {name!r} to relabel (upstream renamed it?)"
         if problems:
             return problems[0]
+        # Folder lists, folder rows and rows required while a toggle is on (decided 2026-12-11).
+        names = {q.name: q for q in params}
+        for name, (lo, hi, note) in hoist.get("folder_lists", {}).items():
+            if name not in names:
+                return f"no field {name!r} to make a folder list (upstream renamed it?)"
+            names[name].kind = "folder_list"
+            names[name].folder_list = (lo, hi, note)
+        for _block, rows in hoist.get("folder_rows", {}).items():
+            for name in rows:
+                if name not in names:
+                    return f"no row {name!r} to make a folder picker (upstream renamed it?)"
+                names[name].kind = "folder_path"
+        # Notes reworded for the app, on the form or on a page (loud when upstream rewords them).
+        for old, new in hoist.get("replace_notes", {}).items():
+            hits = [(q, attr, k) for q in params for attr in ("notes", "notes_after")
+                    for k, n in enumerate(getattr(q, attr)) if n.text == old]
+            if len(hits) != 1:
+                return f"note {old!r} found {len(hits)} times, expected once (upstream changed it?)"
+            q, attr, k = hits[0]
+            getattr(q, attr)[k] = Note(text=new, section=getattr(q, attr)[k].section)
+        for name, (toggle, note) in hoist.get("required_when", {}).items():
+            if name not in names or toggle not in names:
+                return f"required_when: no {name!r} or {toggle!r} (upstream renamed it?)"
+            names[name].required_when = (toggle, note)
         return [Process(key=key_for(top, stem), bin=str(rel).replace("\\", "/"),
                         title=title_for(stem), group=GROUP_DIRS[top], params=params,
                         inputs=inputs, description=description,
@@ -3053,6 +3107,10 @@ class Param:
     # A `scala_scale` param (Scala Scale Auralizer, 2026-12-10).
     stage_as: str = ""
     shown_when: tuple[str, int] | None = None
+    # A `folder_list` param: (min, max, note) (Gestural Correspondence, 2026-12-11).
+    folder_list: tuple | None = None
+    # Required while a toggle is on: (toggle, note).
+    required_when: tuple | None = None
     # Labels the dialog shows for a choice's options; the script still gets `options`.
     option_labels: list[str] = field(default_factory=list)
 
@@ -3896,6 +3954,8 @@ VARIADIC_INPUTS: dict[str, dict] = {
 
 # Scripts outside `ZERO_INPUT_DIR` that read no Sound (read, not inferred).
 ZERO_INPUTS: dict[str, str] = {
+    "Dynamics & Envelope/Gestural_Correspondence.praat": "builds from two corpus folders; reads no Sound",
+    "Dynamics & Envelope/Gestural_Interplay.praat": "builds from 2-4 voice folders; reads no Sound",
     "Analysis/Scala_Scale_Auralizer.praat": "synthesises a scale; reads no Sound",
 }
 
@@ -5157,9 +5217,12 @@ def render_catalog(processes: list[Process], sha: str) -> str:
         if ph.get("marker_input"):
             out.append("praat_marker_input = true")
         if ph.get("extra_sounds"):
-            toggle, filt, label = ph["extra_sounds"]
+            toggle, filt, *label = ph["extra_sounds"]
             out.append(f"praat_extra_sounds = [{toml_string(toggle)}, {toml_string(filt)}]")
-            out.append(f"praat_apply_label_extra = {toml_string(label)}")
+            if label:
+                out.append(f"praat_apply_label_extra = {toml_string(label[0])}")
+        if ph.get("extra_label"):
+            out.append(f"praat_extra_label = {toml_string(ph['extra_label'])}")
         if proc.linked_rows:
             lr = proc.linked_rows
             rules = ", ".join(
@@ -5254,6 +5317,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"praat_stage_as = {toml_string(param.stage_as)}")
             if param.shown_when:
                 out.append(f"shown_when = [{toml_string(param.shown_when[0])}, {param.shown_when[1]}]")
+            if param.required_when:
+                out.append(f"required_when = [{toml_string(param.required_when[0])}, {toml_string(param.required_when[1])}]")
             if param.auto_seed:
                 out.append(f"praat_auto_seed = {toml_string(param.auto_seed)}")
             if param.key_value_group:
@@ -5276,6 +5341,13 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"default = {toml_string(param.text_default)}")
             elif param.kind == "folder_path":
                 out.append('kind = "folder_path"')
+            elif param.kind == "folder_list":
+                lo, hi, note = param.folder_list
+                out.append('kind = "folder_list"')
+                out.append(f"min = {lo}")
+                out.append(f"max = {hi}")
+                out.append('separator = ";"')
+                out.append(f"note = {toml_string(note)}")
             elif param.kind == "scala_scale":
                 out.append('kind = "scala_scale"')
                 out.append(f"default = {toml_string(param.text_default)}")

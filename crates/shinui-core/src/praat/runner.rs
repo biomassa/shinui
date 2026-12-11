@@ -1778,6 +1778,66 @@ mod tests {
         assert!((4.0..8.0).contains(&secs), "bell {secs} s");
     }
 
+    /// Gestural Correspondence and Interplay from folders of tone bursts: folder lists reach the
+    /// script; Interplay with Create_voice_Sounds returns the mix and one Sound per voice
+    /// (decided 2026-12-11).
+    #[test]
+    fn gestural_scripts_compose_from_folders() {
+        use crate::model::cdp::ParamValue;
+        use crate::model::document::Document;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Dynamics & Envelope/Gestural_Interplay.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("shinui-gestures-{}", std::process::id()));
+        let mut folders = Vec::new();
+        for (v, f0) in [(0, 220.0f32), (1, 330.0)] {
+            let dir = root.join(format!("voice{v}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            for k in 0..4 {
+                let mut x: Vec<f32> = vec![0.0; 4410];
+                let n = 22_050 + k * 6000;
+                x.extend((0..n).map(|i| {
+                    let t = i as f32 / n as f32;
+                    let env = if k % 2 == 0 { (t * 8.0).min(1.0) * (1.0 - t) } else { t * t };
+                    (std::f32::consts::TAU * f0 * (1.0 + k as f32 * 0.1) * i as f32 / 44_100.0).sin() * env * 0.5
+                }));
+                x.extend(vec![0.0; 4410]);
+                let doc = Document { channels: vec![x].into(), sample_rate: 44_100, ..Default::default() };
+                crate::model::io::save_wav(&doc, dir.join(format!("g{k}.wav"))).unwrap();
+            }
+            folders.push(dir.to_string_lossy().into_owned());
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let run_def = |key: &str, set: &dyn Fn(&crate::model::cdp::ProcessDef, &mut Vec<ParamValue>)| {
+            let def = catalog.find(key).expect("in catalog");
+            let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+            set(def, &mut values);
+            let mut job = job_with("", Duration::from_secs(300));
+            job.inputs = Vec::new();
+            job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 0).expect("plans");
+            run(&job).expect("runs")
+        };
+        let idx = |def: &crate::model::cdp::ProcessDef, n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let corr = run_def("praat_dynamics_envelope_gestural_correspondence", &|d, v| {
+            v[idx(d, "Corpus_A_folders")] = ParamValue::Text(folders[0].clone());
+            v[idx(d, "Corpus_B_folders")] = ParamValue::Text(folders[1].clone());
+            v[idx(d, "Number_of_pairs")] = ParamValue::Number(3.0);
+        });
+        assert_eq!(corr.result.len(), 2, "stereo");
+        assert!(corr.result[0].iter().any(|x| x.abs() > 0.01));
+        let inter = run_def("praat_dynamics_envelope_gestural_interplay", &|d, v| {
+            v[idx(d, "Voice_folders_(A;B;C;D_separated_by_;)")] = ParamValue::Text(folders.join(";"));
+            v[idx(d, "Create_voice_Sounds")] = ParamValue::Toggle(true);
+            v[idx(d, "Duration_target_s")] = ParamValue::Number(8.0);
+        });
+        assert_eq!(inter.extras.len(), 2, "one Sound per voice");
+        assert!(inter.result.len() >= 2, "the mix is the main result, {} ch", inter.result.len());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     #[test]
     fn a_textgrid_tier_reads_as_marks() {
         let tg = "File type = \"ooTextFile\"\nObject class = \"TextGrid\"\n\nxmin = 0\nxmax = 2\ntiers? <exists>\nsize = 2\nitem []:\n    item [1]:\n        class = \"IntervalTier\"\n        name = \"chords\"\n        xmin = 0\n        xmax = 2\n        intervals: size = 3\n        intervals [1]:\n            xmin = 0\n            xmax = 0.5\n            text = \"\"\n        intervals [2]:\n            xmin = 0.5\n            xmax = 1.5\n            text = \"C maj\"\n        intervals [3]:\n            xmin = 1.5\n            xmax = 2\n            text = \"A \"\"min\"\"\"\n    item [2]:\n        class = \"IntervalTier\"\n        intervals [1]:\n            xmin = 0\n            xmax = 2\n            text = \"C E G\"\n";

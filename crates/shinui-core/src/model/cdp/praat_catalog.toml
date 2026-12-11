@@ -18837,29 +18837,39 @@ category = "praat"
 subcategory = "Dynamics"
 short_description = "Builds a two-voice stereo composition from two corpora of recordings"
 description = "Builds a two-voice stereo composition from two corpora of recordings. Every sounding gesture of both corpora is described by ONE feature only - the shape of its amplitude envelope - and each chosen gesture of Corpus A is paired with the Corpus B gesture whose dynamic shape (attack, growth, fluctuation, decay) is closest, whatever its pitch, timbre or origin. The pairs are then placed in time as two independent lines: Voice A = gestures from Corpus A Voice B = their dynamic counterparts from Corpus B and the two finished voices are mixed into one stereo Sound, each at its own equal-power pan position (default A -65, B +65), with Voice B optionally level-matched to Voice A. The gestures themselves are never transformed: no time stretch, pitch shift, filter, reversal or resynthesis, and no per-gesture gain. They are only selected, extracted whole and repositioned."
-input = "wav"
-praat_open_in_praat = true
+praat_form_locks = [["Advanced_settings", 1]]
+output_new_buffer = true
+input = "none"
+praat_pause_titles = ["Advanced settings"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 0, text = "Two corpora paired by the shape of their amplitude envelopes" },
-  { before = 0, text = "Folders per corpus, separated by ; (empty = choose one folder after OK)" },
+  { before = 0, text = "Folders per corpus: add one or more." },
+  { before = 17, text = "Gesture detection" },
+  { before = 20, text = "Pairing and scheduling" },
 ]
 
 [[process.params]]
 name = "Corpus_A_folders"
 description = ""
 automatable = false
-kind = "text"
-default = ""
+kind = "folder_list"
+min = 1
+max = 0
+separator = ";"
+note = "Add a folder for Corpus A."
 
 [[process.params]]
 name = "Corpus_B_folders"
 description = ""
 automatable = false
-kind = "text"
-default = ""
+kind = "folder_list"
+min = 1
+max = 0
+separator = ";"
+note = "Add a folder for Corpus B."
 
 [[process.params]]
 name = "Matching_mode"
@@ -18999,13 +19009,6 @@ scale = "plain"
 integer = true
 
 [[process.params]]
-name = "Advanced_settings"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
-
-[[process.params]]
 name = "Draw_visualization"
 description = ""
 automatable = false
@@ -19019,6 +19022,93 @@ automatable = false
 kind = "toggle"
 default = false
 
+[[process.params]]
+name = "Silence threshold dB"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 25.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Minimum silence duration s"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.15
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Minimum gesture duration s"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.1
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Candidates per gesture"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 5.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Inter pair gap ms"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 100.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Allow within voice overlap"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Edge fade ms"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 5.0
+exponential = false
+scale = "plain"
+
 [[process]]
 key = "praat_dynamics_envelope_gestural_interplay"
 bin = "Dynamics & Envelope/Gestural_Interplay.praat"
@@ -19027,23 +19117,36 @@ category = "praat"
 subcategory = "Dynamics"
 short_description = "Native Praat engine of the Gestural Mirror proof of concept (Python) and of its four-voice Phase 1 engine;"
 description = "Native Praat engine of the Gestural Mirror proof of concept (Python) and of its four-voice Phase 1 engine; companion of Gestural_Counterpoint.praat v1.2, which stays the focused two-corpus tool. Every audio file of a voice folder is ONE gesture. Gestures are described by their RMS envelope only. The audio is never transformed: no stretch, pitch shift, filter, reversal or per-gesture gain. Gestures are selected, copied whole by sample index and positioned; the only amplitude changes are 7 ms boundary fades, one gain per voice (level policy + manual trim), the pan coefficients and ONE common safety gain."
-input = "wav"
-praat_open_in_praat = true
+praat_form_locks = [["Edit_matching_and_timing", 1], ["Edit_mix_output_and_cache", 1]]
+output_new_buffer = true
+input = "none"
+praat_extra_sounds = ["Create_voice_Sounds", "Gestural_Interplay_voice_"]
+praat_extra_label = "voice"
+praat_pause_titles = ["Matching and timing", "Mix and output"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
-  { before = 0, text = "SOURCES: 2-4 folders, one per voice (empty = choose them after OK)", section = true },
+  { before = 0, text = "SOURCES: 2-4 folders, one per voice (Voice A first)", section = true },
   { before = 1, text = "COMPOSITION", section = true },
   { before = 6, text = "OUTPUT", section = true },
+  { before = 11, text = "Matching cost weights (default 0.70 shape, 0.15 peak, 0.12 duration, 0.03 level)" },
+  { before = 16, text = "Matched groups (default gap 0.17 s, tail 0.4 s; spacing acts among B, C, D)" },
+  { before = 21, text = "Active counterpoint density (100 = the POC's continuous voices; 4 = no limit)" },
+  { before = 23, text = "Output rate (0 = most common source rate); fades (default 7 ms); safety peak (0.95)" },
+  { before = 26, text = "Pan per voice (-100 left ... +100 right) and manual level trim per voice (dB, default 0)" },
+  { before = 35, text = "Export folder (used when Export_files is on)" },
 ]
 
 [[process.params]]
 name = "Voice_folders_(A;B;C;D_separated_by_;)"
 description = ""
 automatable = false
-kind = "text"
-default = ""
+kind = "folder_list"
+min = 2
+max = 4
+separator = ";"
+note = "Add at least 2 voice folders."
 
 [[process.params]]
 name = "Scheduling"
@@ -19111,20 +19214,6 @@ kind = "toggle"
 default = false
 
 [[process.params]]
-name = "Edit_matching_and_timing"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
-
-[[process.params]]
-name = "Edit_mix_output_and_cache"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
-
-[[process.params]]
 name = "Draw_visualization"
 description = ""
 automatable = false
@@ -19137,6 +19226,325 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Shape weight"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.7
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Peak weight"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.15
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Duration weight"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.12
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Rms weight"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.03
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Level term"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "choice"
+options = ["Relative: level rank within each library (recording level ignored)", "Absolute RMS ratio (the original POC)"]
+default = 0
+
+[[process.params]]
+name = "Entrance spacing s"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.15
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Group gap s"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.17
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Tail s"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.4
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Reuse limit"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 2.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Control rotation"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Target voice occupancy"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 65.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Maximum concurrent voices"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Output sampling rate Hz"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Fade ms"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 7.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Safety peak"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.95
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pan A"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -100.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pan B"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -33.3
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pan C"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 33.3
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pan D"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 100.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trim A dB"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trim B dB"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trim C dB"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trim D dB"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Rms match limit dB"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 24.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Output folder"
+praat_pause_block = 1
+required_when = ["Export_files", "Choose an export folder, or turn Export_files off."]
+description = ""
+automatable = false
+kind = "folder_path"
 
 [[process]]
 key = "praat_dynamics_envelope_intelligent_mastering_maximizer"

@@ -375,7 +375,27 @@ export default function ProcessPanel(props: {
     const n = props.markers.filter((m) => !sel || sel.start === sel.end || (m >= sel.start && m < sel.end)).length;
     return n >= 1 ? null : "Needs at least one marker. Add markers with M.";
   };
-  const blocked = () => needsFormants() || marksShortfall() !== null || markerShortfall() !== null;
+  // Folder lists below their minimum, and rows required while a toggle is on (Gestural
+  // Correspondence / Interplay, decided 2026-12-11).
+  const fieldNotes = () => {
+    const d = def();
+    if (!d) return [] as string[];
+    const out: string[] = [];
+    d.params.forEach((p, i) => {
+      const k = p as unknown as { kind: string; min?: number; separator?: string; note?: string; required_when?: [string, string] | null };
+      const text = ((values[i] as { Text?: string; FilePath?: string } | undefined)?.Text ?? (values[i] as { FilePath?: string } | undefined)?.FilePath ?? "").trim();
+      if (k.kind === "folder_list") {
+        const n = text.split(k.separator ?? ";").filter((f) => f.trim() !== "").length;
+        if (n < (k.min ?? 0) && k.note) out.push(k.note);
+      }
+      if (k.required_when && text === "") {
+        const t = d.params.findIndex((q) => q.name === k.required_when![0]);
+        if ((values[t] as { Toggle?: boolean } | undefined)?.Toggle) out.push(k.required_when[1]);
+      }
+    });
+    return out;
+  };
+  const blocked = () => needsFormants() || marksShortfall() !== null || markerShortfall() !== null || fieldNotes().length > 0;
   const [pitchPicks, setPitchPicks] = createSignal<Record<number, number>>({});
   async function pickPitch(i: number, v: number | "detected") {
     if (v === "detected") {
@@ -1219,6 +1239,7 @@ export default function ProcessPanel(props: {
               <Show when={markerShortfall()}>
                 <div class="prm-note-line">{markerShortfall()}</div>
               </Show>
+              <For each={fieldNotes()}>{(n) => <div class="prm-note-line">{n}</div>}</For>
               <div class="preview-status" classList={{ failed: status().kind === "failed", ready: status().kind === "ready" }}>
                 {blocked()
                   ? ""

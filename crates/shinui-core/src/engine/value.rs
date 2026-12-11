@@ -149,6 +149,9 @@ pub struct SideOutputs {
     pub report: Option<String>,
     /// A CDP sidecar file (e.g. a `matrix` result), to offer for saving.
     pub sidecar: Option<Vec<u8>>,
+    /// Names for the items of an AudioSet result, `{name}` standing for the result's name
+    /// (Gestural Interplay's mix and voices). Kept in the disk cache too.
+    pub item_names: Vec<String>,
     pub notices: Vec<Notice>,
 }
 
@@ -264,6 +267,9 @@ pub fn save(out: &NodeOutput, dir: &Path) -> io::Result<()> {
         let text: String = out.side.marks.iter().map(|(t, n)| format!("{t:?}\t{}\n", n.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n"))).collect();
         fs::write(dir.join("marks.txt"), text)?;
     }
+    if !out.side.item_names.is_empty() {
+        fs::write(dir.join("item_names.txt"), out.side.item_names.join("\n"))?;
+    }
     if let Some(r) = &out.side.report {
         fs::write(dir.join("report.txt"), r)?;
     }
@@ -338,6 +344,7 @@ pub fn load(dir: &Path) -> io::Result<NodeOutput> {
     }
     side.picture_png = fs::read(dir.join("picture.png")).ok();
     side.report = fs::read_to_string(dir.join("report.txt")).ok();
+    side.item_names = fs::read_to_string(dir.join("item_names.txt")).map(|t| t.lines().map(String::from).collect()).unwrap_or_default();
     if let Ok(text) = fs::read_to_string(dir.join("marks.txt")) {
         for line in text.lines() {
             let (t, n) = line.split_once('\t').ok_or_else(|| bad("bad mark line"))?;
@@ -399,6 +406,7 @@ mod tests {
                     report: Some("frames: 3\n".into()),
                     sidecar: Some(b"matrix".to_vec()),
                     notices: vec![Notice::ClipHeadroom { db: -3.5 }, Notice::LanePadded { frames: 12 }],
+                    item_names: vec!["{name}".into(), "{name} – voice A".into()],
                 },
             },
             NodeOutput {

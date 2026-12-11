@@ -185,6 +185,14 @@ in the gui_blocking review and planned to refine while testing.
   Bell Synthesis / Resynthesis shows "Bell synthesis" with Standards (resets the page) and Apply
   → new file. Export_files writes into Output_directory (empty = your home folder). **Listen** to
   the bells; check the report numbers on a real piano/bell note. **(P)**
+- Gestural Correspondence: "Add folder…" under Corpus_A_folders and Corpus_B_folders (× removes a
+  folder); with either empty, "Add a folder for Corpus A./B." greys Preview/Apply. Apply → a new
+  stereo file. Advanced settings page always there.
+- Gestural Interplay: Voice folders list (2–4, A first; "Add at least 2 voice folders."); pages
+  "Matching and timing" and "Mix and output"; Export_files on without an Output folder → "Choose
+  an export folder, or turn Export_files off."; Create_voice_Sounds → Apply opens "Gestural
+  Interplay" and "Gestural Interplay – voice A", "– voice B"… **Not checked by hand (folder
+  dialog); listen.** **(P)**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Audiovisual Sonification: "Open in Praat" → its setup page in Praat; Run → animation with

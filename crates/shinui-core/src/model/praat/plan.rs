@@ -210,7 +210,8 @@ fn assignment_for(param: &ParamDef, value: &ParamValue) -> Result<Assignment, Pr
                 options: options.len(),
             }),
         (ParamKind::Text { .. }, ParamValue::Text(text))
-        | (ParamKind::FolderPath, ParamValue::Text(text)) => {
+        | (ParamKind::FolderPath, ParamValue::Text(text))
+        | (ParamKind::FolderList { .. }, ParamValue::Text(text)) => {
             Ok(Assignment::Text { label, value: text.clone() })
         }
         // A folder field's empty default can arrive as a file path (2026-12-11).
@@ -319,7 +320,8 @@ fn argument_for(def: &ProcessDef, index: usize, value: &ParamValue) -> Result<Dr
         // `text` field takes one, and a folder path is a `sentence` field the app fills with a
         // browser instead of the keyboard.
         (ParamKind::Text { .. }, ParamValue::Text(text))
-        | (ParamKind::FolderPath, ParamValue::Text(text)) => Ok(DriverArg::Text(text.clone())),
+        | (ParamKind::FolderPath, ParamValue::Text(text))
+        | (ParamKind::FolderList { .. }, ParamValue::Text(text)) => Ok(DriverArg::Text(text.clone())),
         // A picked file is a path like any other string. Missed on the first pass, which left
         // `SPEAR_Par-Text-Frame_Format_Parser` unable to plan at all ("has no Praat
         // equivalent") — caught by the real-binary sweep, not by any unit test, because
@@ -742,6 +744,7 @@ mod tests {
             praat_directory_var: None,
             praat_stage_as: None,
             shown_when: None,
+            required_when: None,
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -799,6 +802,7 @@ mod tests {
             native_panel: None,
             praat_apply_when: None,
             praat_page_reset: None,
+            praat_extra_label: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

@@ -1047,6 +1047,23 @@ Sub-steps:
         Checked on Xvfb: no Apply in String mode, the page + Standards + Apply in Bell Synthesis,
         Apply → new file.
         Decided after: Play preview and A/B hidden in analysis-only modes, Space too (user).
+  - [x] `Dynamics & Envelope/Gestural_Correspondence.praat` and `Gestural_Interplay.praat` (decided
+        2026-12-11): the ";"-separated folder fields become folder lists ("Add folder…", each
+        folder with ×, joined by ";"; Interplay's voices 2-4, A first); an empty list greys
+        Preview/Apply with "Add a folder for Corpus A." / "Add a folder for Corpus B." / "Add at
+        least 2 voice folders."; the settings pages always in the panel, their toggles hidden;
+        Interplay keeps Export_files with a folder picker, and with it on and no folder: "Choose an
+        export folder, or turn Export_files off." Generators: no input, a new file.
+        Also decided: Interplay's cache rows and Validation folder hidden (each run is a fresh
+        Praat); Create_voice_Sounds kept, the mix "Gestural Interplay" and voices "Gestural
+        Interplay – voice A", "– voice B"…; notes reworded: "Folders per corpus: add one or
+        more.", "SOURCES: 2-4 folders, one per voice (Voice A first)", "Export folder (used
+        when Export_files is on)". Built: `ParamKind::FolderList`, `required_when`,
+        `praat_extra_label` (main result + extras with item names, kept in the cache),
+        hoist keys `folder_lists`, `folder_rows`, `required_when`, `replace_notes`. Real-Praat
+        test: Correspondence stereo from two folders; Interplay mix + one Sound per voice.
+        Checked on Xvfb: the folder lists, the three notes greying Preview/Apply. Not checked:
+        adding folders (the GTK folder dialog can't be driven).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
