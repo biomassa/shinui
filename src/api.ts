@@ -188,6 +188,16 @@ export const revealPath = (path: string) => invoke<void>("reveal_path", { path }
 export const reloadBuffer = (buffer: BufferId) => invoke<BufferInfo>("reload_buffer", { buffer });
 export const auditionPlay = (path: string) => invoke<void>("audition_play", { path });
 export const auditionStop = () => invoke<void>("audition_stop");
+// Stochastic Composer, native (decided 2026-12-11).
+export interface ScItem { name: string; seconds: number }
+export interface ScState { folder: string; count: number; skipped: [string, string][]; against: boolean; candidate: ScItem | null; accepted: ScItem[]; total_seconds: number }
+export const scState = () => invoke<ScState | null>("sc_state");
+export const scStart = (folder: string, seed: number, gapMs: number, fadeMs: number, against: BufferId | null) => invoke<ScState>("sc_start", { folder, seed, gapMs, fadeMs, against });
+export const scStep = (action: "accept" | "reject" | "undo") => invoke<ScState>("sc_step", { action });
+export const scSettings = (gapMs: number, fadeMs: number) => invoke<ScState | null>("sc_settings", { gapMs, fadeMs });
+export const scAudition = (kind: string) => invoke<void>("sc_audition", { kind });
+export const scFinish = (name: string) => invoke<BufferInfo>("sc_finish", { name });
+export const scClear = () => invoke<void>("sc_clear");
 export const cancelStream = (buffer: BufferId) => invoke<void>("cancel_stream", { buffer });
 export const saveBuffer = (buffer: BufferId, path: string | null, bits: number | null, dither: boolean) =>
   invoke<BufferInfo>("save_buffer", { buffer, path, bits, dither });

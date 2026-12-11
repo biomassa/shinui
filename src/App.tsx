@@ -2753,6 +2753,10 @@ export default function App() {
             duration={(processRange()[1] - processRange()[0]) / (file()?.sampleRate ?? 48000)}
             onClose={() => setSelectedProcess(null)}
             onBuiltinApplied={(r) => void builtinApplied(r)}
+            onOpened={(b) => {
+              setBuffers((list) => [...list, b]);
+              void switchTo(b.buffer);
+            }}
             data={dataRows()}
             headTailCount={htList().length}
             markers={markersAt()}

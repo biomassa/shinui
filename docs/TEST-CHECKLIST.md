@@ -172,6 +172,14 @@ in the gui_blocking review and planned to refine while testing.
   narrator: UN_*; Microscope: Microscope_*); Asymmetric_windows shows Pre/Post_length;
   Output_gain_handling "Peak to target" shows Peak_target. Random_seed 0 = new each run.
   **Listen.** Moving a marker re-renders the preview. **(P)**
+- Stochastic Composer (native panel): Choose… a folder of WAV/FLAC/AIFF → "n recordings · m
+  skipped", a candidate; ▶ Candidate / Local / Global / Composition play, ■ Stop stops;
+  Auto-audition plays each new candidate; Accept adds it to the list (a new candidate follows),
+  Reject draws another, Undo last removes the last; Transition_gap_ms / Edge_fade_ms change
+  what you hear; Against the selection mixes the selected sound in auditions only; Finish →
+  "Stochastic_Composition_New_Voice" with the accepted recordings; New session clears.
+  Closing and reopening the panel keeps the session. **Not checked by hand at all (folder
+  dialog); listen.** **(P)**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Audiovisual Sonification: "Open in Praat" → its setup page in Praat; Run → animation with

@@ -20,6 +20,7 @@ import type { LanesSpec } from "./LanesEditor";
 import { type Arc, type ArcsSpec } from "./ArcsEditor";
 import type { PicturePages } from "./PictureViewer";
 import ParamList, { type Curve } from "./ParamList";
+import StochasticPanel from "./StochasticPanel";
 import ChoiceField from "./ChoiceField";
 
 export type AutomationResult = { kind: "done"; points: [number, number][] } | { kind: "cancel" } | { kind: "remove" };
@@ -73,6 +74,8 @@ export default function ProcessPanel(props: {
   markers: number[];
   /** A built-in's Apply (an edit of the file, or a new file): the editor takes it from here. */
   onBuiltinApplied: (r: api.BuiltinApplied) => void;
+  /** A file a native panel made (Stochastic Composer's Finish). */
+  onOpened: (b: api.BufferInfo) => void;
 }) {
   const [def, setDef] = createSignal<ProcessDef | null>(null);
   const [defaults, setDefaults] = createSignal<ParamValue[]>([]);
@@ -286,7 +289,7 @@ export default function ProcessPanel(props: {
   /** Settings a preset could hold: params shown in the panel, or factory presets. */
   const hasSettings = () => {
     const dd = def();
-    if (!dd) return false;
+    if (!dd || nativeKind()) return false;
     return factory().length > 0 || dd.params.some((p, i) => !(i === presetParam() || isPlayToggle(p) || trajHidden(p)));
   };
   function choosePreset(value: string) {
@@ -446,7 +449,9 @@ export default function ProcessPanel(props: {
     }
   }
   /** An interactive script opened in Praat's own window (decided 2026-12-10). */
-  const openKind = () => !!(def() as unknown as { praat_open_in_praat?: boolean } | null)?.praat_open_in_praat;
+  /** A process shinui runs with its own panel, not the script (Stochastic Composer). */
+  const nativeKind = () => (def() as unknown as { native_panel?: string | null } | null)?.native_panel ?? null;
+  const openKind = () => !!(def() as unknown as { praat_open_in_praat?: boolean } | null)?.praat_open_in_praat || !!nativeKind();
   async function openInPraat() {
     try {
       await api.openInPraat(props.processKey, JSON.parse(JSON.stringify(values)) as ParamValue[], props.buffer?.buffer ?? null);
@@ -1073,6 +1078,9 @@ export default function ProcessPanel(props: {
               </Show>
             </div>
 
+            <Show when={nativeKind() === "stochastic_composer"}>
+              <StochasticPanel buffer={props.buffer} onOpened={props.onOpened} />
+            </Show>
             <div class="panel-sec panel-params" style={{ display: hasSettings() ? undefined : "none" }}>
               <Show when={builtin()}>
                 <BuiltinParams processKey={props.processKey} values={values} setValue={setValue} buffer={props.buffer} selection={props.selection} />
@@ -1186,7 +1194,7 @@ export default function ProcessPanel(props: {
               </div>
             </Show>
 
-            <Show when={openKind()}>
+            <Show when={openKind() && !nativeKind()}>
               <div class="panel-sec panel-apply">
                 <button class="btn primary" onClick={() => void openInPraat()}>
                   Open in Praat

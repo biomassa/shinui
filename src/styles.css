@@ -758,3 +758,19 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 /* An analysis's findings before they are markers (2026-12-10): dashed, dimmer flags. */
 .finding-flags .finding-flag { border-left-style: dashed; background: rgba(250, 179, 135, 0.08); opacity: 0.85; pointer-events: none; }
 .report-text { margin: 6px 0 0; padding: 8px; max-height: 260px; overflow: auto; background: var(--crust); border-radius: 6px; font-size: 11px; line-height: 1.4; color: var(--subtext0); white-space: pre-wrap; user-select: text; }
+
+/* Stochastic Composer, native panel (decided 2026-12-11). */
+.sc { display: flex; flex-direction: column; gap: 8px; }
+.sc-head { font-size: 11px; color: var(--subtext0); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 4px; }
+.sc-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.sc-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 6px; }
+.sc-cand { border: 1px solid var(--surface1); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.sc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-time { color: var(--subtext0); font-variant-numeric: tabular-nums; }
+.sc-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-main .btn { flex: 1; }
+.sc-list { border: 1px solid var(--surface1); border-radius: 6px; max-height: 220px; overflow: auto; }
+.sc-list .sc-row { padding: 4px 8px; border-bottom: 1px solid var(--surface1); }
+.sc-grid { display: grid; grid-template-columns: 1fr 110px; gap: 6px; align-items: center; }
+.sc-finish { flex: 1; }
+.sc-auto { width: auto; margin-left: 4px; }

@@ -58,6 +58,8 @@ struct AppState {
     data: data::DataState,
     /// The folder browser's audition player (M1′ K), separate from the open files' players.
     audition: Mutex<Option<AudioEngine>>,
+    /// The Stochastic Composer session, kept while shinui runs (decided 2026-12-11).
+    stochastic: Mutex<Option<shinui_core::model::stochastic::Session>>,
     /// Streamed files whose summary is still being read: their cancel flags (M1′ J).
     streams: Mutex<HashMap<BufferId, Arc<std::sync::atomic::AtomicBool>>>,
     /// The armed input and the take in progress (PLAN.md M1′ N).
@@ -1930,6 +1932,160 @@ fn files_exist(paths: Vec<String>) -> Vec<bool> {
     paths.iter().map(|p| std::path::Path::new(p).is_file()).collect()
 }
 
+// ---- Stochastic Composer, native (decided 2026-12-11) ----------------------------------------
+
+#[derive(serde::Serialize)]
+struct ScItem {
+    name: String,
+    seconds: f64,
+}
+
+#[derive(serde::Serialize)]
+struct ScState {
+    folder: String,
+    count: usize,
+    skipped: Vec<(String, String)>,
+    against: bool,
+    candidate: Option<ScItem>,
+    accepted: Vec<ScItem>,
+    total_seconds: f64,
+}
+
+fn sc_state_of(s: &shinui_core::model::stochastic::Session) -> ScState {
+    let item = |i: usize| ScItem { name: s.corpus.clips[i].name.clone(), seconds: s.corpus.clips[i].seconds() };
+    ScState {
+        folder: s.corpus.folder.to_string_lossy().into_owned(),
+        count: s.corpus.clips.len(),
+        skipped: s.corpus.skipped.clone(),
+        against: s.against(),
+        candidate: s.candidate.map(item),
+        accepted: s.accepted.iter().map(|&i| item(i)).collect(),
+        total_seconds: s.total_seconds(),
+    }
+}
+
+/// The session, if one is running.
+#[tauri::command]
+fn sc_state(state: tauri::State<'_, AppState>) -> Option<ScState> {
+    state.stochastic.lock().unwrap().as_ref().map(sc_state_of)
+}
+
+/// Starts a session on `folder`; `against`: the file whose selection (or whole file) is the
+/// existing voice. The first proposal is drawn at once.
+#[tauri::command]
+async fn sc_start(folder: String, seed: u64, gap_ms: f64, fade_ms: f64, against: Option<BufferId>, state: tauri::State<'_, AppState>) -> Result<ScState, String> {
+    let reference = match against {
+        Some(b) => {
+            let store = state.engine.buffers();
+            let doc = store.get(b).ok_or("that file is no longer open")?.doc();
+            not_streamed(doc)?;
+            let r = selected_range(doc).unwrap_or(0..doc.len_samples());
+            Some((doc.channels.iter().map(|c| c[r.start.min(c.len())..r.end.min(c.len())].to_vec()).collect(), doc.sample_rate))
+        }
+        None => None,
+    };
+    let dir = PathBuf::from(&folder);
+    let corpus = tauri::async_runtime::spawn_blocking(move || shinui_core::model::stochastic::scan(&dir))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    if corpus.clips.is_empty() {
+        return Err("No readable recordings in that folder (WAV, FLAC or AIFF).".into());
+    }
+    let mut s = shinui_core::model::stochastic::Session::new(corpus, seed, reference);
+    s.gap_ms = gap_ms;
+    s.fade_ms = fade_ms;
+    s.propose();
+    let out = sc_state_of(&s);
+    *state.stochastic.lock().unwrap() = Some(s);
+    Ok(out)
+}
+
+/// Accept / Reject / Undo last.
+#[tauri::command]
+fn sc_step(action: String, state: tauri::State<'_, AppState>) -> Result<ScState, String> {
+    let mut guard = state.stochastic.lock().unwrap();
+    let s = guard.as_mut().ok_or("no session")?;
+    match action.as_str() {
+        "accept" => s.accept(),
+        "reject" => s.reject(),
+        "undo" => s.undo(),
+        _ => return Err("unknown action".into()),
+    }
+    Ok(sc_state_of(s))
+}
+
+#[tauri::command]
+fn sc_settings(gap_ms: f64, fade_ms: f64, state: tauri::State<'_, AppState>) -> Option<ScState> {
+    let mut guard = state.stochastic.lock().unwrap();
+    let s = guard.as_mut()?;
+    s.gap_ms = gap_ms;
+    s.fade_ms = fade_ms;
+    Some(sc_state_of(s))
+}
+
+/// Plays an audition: "candidate", "local", "global" or "composition".
+#[tauri::command]
+fn sc_audition(kind: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    use shinui_core::model::stochastic::Audition;
+    let kind = match kind.as_str() {
+        "candidate" => Audition::Candidate,
+        "local" => Audition::Local,
+        "global" => Audition::Global,
+        "composition" => Audition::Composition,
+        _ => return Err("unknown audition".into()),
+    };
+    let (audio, rate) = {
+        let guard = state.stochastic.lock().unwrap();
+        let s = guard.as_ref().ok_or("no session")?;
+        (s.audition(kind).map_err(|e| e.to_string())?, s.rate)
+    };
+    if audio.first().is_none_or(Vec::is_empty) {
+        return Ok(());
+    }
+    let path = cache_root().with_file_name("stochastic-audition.wav");
+    let doc = shinui_core::model::document::Document { channels: audio.into(), sample_rate: rate, bits_per_sample: 32, ..Default::default() };
+    shinui_core::model::io::save_wav(&doc, &path).map_err(|e| e.to_string())?;
+    audition_play(path.to_string_lossy().into_owned(), state)
+}
+
+/// Finish: the composition (new voice only) as a new file `Stochastic_Composition_<name>`; the
+/// session ends.
+#[tauri::command]
+fn sc_finish(name: String, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
+    let (audio, rate) = {
+        let guard = state.stochastic.lock().unwrap();
+        let s = guard.as_ref().ok_or("no session")?;
+        if s.accepted.is_empty() {
+            return Err("Accept at least one recording first.".into());
+        }
+        (s.composition().map_err(|e| e.to_string())?, s.rate)
+    };
+    let mut store = state.engine.buffers();
+    let base = format!("Stochastic_Composition_{}", if name.trim().is_empty() { "New_Voice" } else { name.trim() });
+    let names: Vec<String> = store.iter().map(|b| b.display_name()).collect();
+    let mut full = base.clone();
+    let mut n = 2;
+    while names.contains(&full) {
+        full = format!("{base}_{n}");
+        n += 1;
+    }
+    let new = shinui_core::model::document::Document { channels: audio.into(), sample_rate: rate, dirty: true, ..Default::default() };
+    let id = store.insert_with_history(new, history_for(&state.config));
+    let buf = store.get_mut(id).ok_or("buffer vanished")?;
+    buf.set_name(full);
+    let out = info(buf, true);
+    drop(store);
+    *state.stochastic.lock().unwrap() = None;
+    Ok(out)
+}
+
+/// "New session": ends the session without a result.
+#[tauri::command]
+fn sc_clear(state: tauri::State<'_, AppState>) {
+    *state.stochastic.lock().unwrap() = None;
+}
+
 /// Saves a cached result's side file (a script's MusicXML score) to `path`.
 #[tauri::command]
 fn save_result_side_file(key: String, path: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
@@ -2061,7 +2217,7 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None), data: data::DataState::default(), recorder: Mutex::new(Default::default()) })
+        .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None), stochastic: Mutex::new(None), data: data::DataState::default(), recorder: Mutex::new(Default::default()) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
             Ok(())
@@ -2187,7 +2343,14 @@ pub fn run() {
             open_in_praat,
             save_result_side_file,
             scala_bundled,
-            files_exist
+            files_exist,
+            sc_state,
+            sc_start,
+            sc_step,
+            sc_settings,
+            sc_audition,
+            sc_finish,
+            sc_clear
         ])
         .run(tauri::generate_context!())
         .expect("error while running shinui");

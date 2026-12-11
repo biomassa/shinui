@@ -267,6 +267,12 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     # An interactive, real-time Demo-window lab with no audio result (decided 2026-12-10): the
     # app opens it in Praat's own window ("Open in Praat", `praat_open_in_praat`) with the
     # selection as its Sound, and runs nothing headless.
+    # A listening session the app runs itself (decided 2026-12-11): a native panel proposes,
+    # auditions and joins the corpus recordings; the script is not run (`native_panel`).
+    "Time & Granular/Stochastic_Composer.praat": {
+        "native_panel": "stochastic_composer",
+        "why": "interactive Demo-window session; shinui's own Stochastic Composer panel",
+    },
     "Analysis/Chladni_Resonance_Lab.praat": {
         "open_in_praat": True,
         "why": "interactive Demo-window lab; opened in Praat's own window",
@@ -5109,6 +5115,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_pages = true")
         if PAUSE_HOISTS.get(proc.bin, {}).get("pauses_unreachable"):
             out.append("praat_pauses_unreachable = true")
+        if GUI_BLOCKING_OVERRIDES.get(proc.bin, {}).get("native_panel"):
+            out.append(f"native_panel = {toml_string(GUI_BLOCKING_OVERRIDES[proc.bin]['native_panel'])}")
         if GUI_BLOCKING_OVERRIDES.get(proc.bin, {}).get("open_in_praat") or proc.bin in AUTO_OPEN:
             out.append("praat_open_in_praat = true")
         ph = PAUSE_HOISTS.get(proc.bin, {})

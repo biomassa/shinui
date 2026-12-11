@@ -20,6 +20,7 @@ pub mod riff;
 pub mod scala;
 pub mod selection;
 pub mod silence;
+pub mod stochastic;
 pub mod stereo_mix;
 pub mod stream;
 pub mod wavread;

@@ -1016,6 +1016,22 @@ Sub-steps:
         Xvfb: shortfall note, rows by style, markers → preview, Apply → new file. The script's
         note now reads "Peepholes are the markers in the selection (or the whole file without
         one)." (user, 2026-12-11).
+  - [x] `Time & Granular/Stochastic_Composer.praat` (decided 2026-12-11): native panel, shinui does
+        the work (the script is not run; `native_panel = "stochastic_composer"`), kept under
+        Praat · Time & Granular. Layout and texts as the mockup: Corpus + Choose…, "n recordings ·
+        m skipped"; Solo / Against the selection; candidate with ▶ Candidate / Local / Global /
+        Composition, ■ Stop, "Auto-audition:" Local/Global; Accept / Reject / Undo last;
+        "Composition · n recordings · total"; Transition_gap_ms, Edge_fade_ms, Random_seed,
+        New_voice_name; "Finish → new file" (Stochastic_Composition_<name>, _2… if taken) and
+        "New session" beside it. Session kept while shinui runs; Finish or New session clears
+        it. Ableton Live Bridge left out. Rules from the script: folder's own files (not
+        subfolders), highest rate, stereo if any file is, proposals avoid the rejected and the
+        last accepted, gap = silence, edge fade raised cosine ≤ half. Built:
+        `model::stochastic`, `sc_*` commands, StochasticPanel.tsx; auditions play through the
+        Browse audition player. Tests: proposal rules, conform, fades, a real folder session.
+        Checked on Xvfb: the panel before a session (the GTK folder dialog can't be driven).
+        Open (asked): Choose… is disabled while recordings are accepted (use New session first);
+        only WAV/FLAC/AIFF are read (the script also reads MP3, AU, NIST…).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

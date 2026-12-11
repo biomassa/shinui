@@ -1413,6 +1413,10 @@ pub struct ProcessDef {
     /// range are handed over (Peephole Montage, decided 2026-12-11).
     #[serde(default)]
     pub praat_marker_input: bool,
+    /// A process the app runs with its own panel instead of the script (Stochastic Composer,
+    /// decided 2026-12-11).
+    #[serde(default)]
+    pub native_panel: Option<String>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1969,6 +1973,7 @@ mod tests {
             praat_apply_label_extra: None,
             praat_linked_rows: None,
             praat_marker_input: false,
+            native_panel: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2070,6 +2075,7 @@ mod tests {
             praat_apply_label_extra: None,
             praat_linked_rows: None,
             praat_marker_input: false,
+            native_panel: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2185,6 +2191,7 @@ mod tests {
             praat_apply_label_extra: None,
             praat_linked_rows: None,
             praat_marker_input: false,
+            native_panel: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2271,6 +2278,7 @@ mod tests {
             praat_apply_label_extra: None,
             praat_linked_rows: None,
             praat_marker_input: false,
+            native_panel: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2365,6 +2373,7 @@ mod tests {
             praat_apply_label_extra: None,
             praat_linked_rows: None,
             praat_marker_input: false,
+            native_panel: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2444,6 +2453,7 @@ mod tests {
             praat_apply_label_extra: None,
             praat_linked_rows: None,
             praat_marker_input: false,
+            native_panel: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,
