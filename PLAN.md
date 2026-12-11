@@ -858,14 +858,15 @@ Sub-steps:
       real-Praat run (Stochastic Caesura, Polyphonic Improviser, CallResponse, LatentRelocation,
       SelfAttentionLatent, SpectralPermute, TemporalElasticity). Found: Praat's GUI asks
       permission (trust window) before a script started this way writes a file or runs a
-      command (asked 2026-12-11).
+      command; decided: left to the user, shinui changes nothing (user, 2026-12-11).
 - [x] rodio 0.22 -> 0.23 (no code changes) and symphonia 0.5.5 -> 0.6 (import code ported:
       probe/default_track(TrackType::Audio)/make_audio_decoder/copy_to_vecs_planar,
       next_packet Ok(None) ends the stream) (user, 2026-12-11). Tests pass, FLAC/AIFF import
       included. Playback not heard (null sink).
 - [x] mp3lame-encoder 0.2 -> 0.3 (mp3lame-sys 0.2, LAME 4.0 bundled; no code changes; LAME
       still LGPL-2+, THIRD_PARTY_NOTICES unchanged) (user, 2026-12-11). MP3 export tests pass.
-- [ ] solid-js 2 migration: assessed 2026-12-11, not started (user decides whether/when).
+- [ ] solid-js 2 migration: assessed 2026-12-11; waits until lucide-solid supports Solid 2, then
+      planned in (user, 2026-12-11).
       Source: https://docs.solidjs.com/migration/from-solid-1 (no v2.0.0 release notes upstream).
       Blockers: lucide-solid 1.90 supports only solid-js 1.x (used in 11 files: icons would need
       another source or a Solid 2 release of it); vite-plugin-solid is replaced by
