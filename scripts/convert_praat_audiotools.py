@@ -3919,6 +3919,11 @@ PHOTO_INPUTS: dict[str, str] = {
 # one. All are loud when the row or the text is gone, so an upstream edit is noticed instead of
 # silently undone.
 NOTE_EDITS: dict[str, dict] = {
+    # Marks and settings are shinui's markers and panel rows now (asked 2026-12-11).
+    "Time & Granular/Peephole_montage.praat": {
+        "replace": {"Marks and all montage settings are made in the Demo window.":
+                    "Peepholes are the markers in the selection (or the whole file without one)."},
+    },
     # The curve is always drawn in shinui; a RealTier can't be selected (asked 2026-12-10).
     "Spatial & Surround/Spatial_Dramaturgy_Composer.praat": {
         "option_labels": {"Dramaturgy": {"Draw (edit a curve / use a selected RealTier)":

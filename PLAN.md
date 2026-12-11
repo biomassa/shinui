@@ -1013,8 +1013,9 @@ Sub-steps:
         stood; assigned rows show in the panel when a process has no drawn curves), toggles in
         `praat_assign` and `shown_when`, "Play after Apply" only for drawings with curves.
         Real-Praat test: 4 marks ≈ 2 s, 2 marks ≈ 1 s, Window_length 0.25 halves it. Checked on
-        Xvfb: shortfall note, rows by style, markers → preview, Apply → new file. Open: the
-        script's note "Marks and all montage settings are made in the Demo window." (asked).
+        Xvfb: shortfall note, rows by style, markers → preview, Apply → new file. The script's
+        note now reads "Peepholes are the markers in the selection (or the whole file without
+        one)." (user, 2026-12-11).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

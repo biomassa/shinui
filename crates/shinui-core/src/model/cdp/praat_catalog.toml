@@ -81842,7 +81842,7 @@ output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
-  { before = 0, text = "Marks and all montage settings are made in the Demo window." },
+  { before = 0, text = "Peepholes are the markers in the selection (or the whole file without one)." },
 ]
 
 [[process.params]]
