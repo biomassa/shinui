@@ -863,6 +863,8 @@ Sub-steps:
       probe/default_track(TrackType::Audio)/make_audio_decoder/copy_to_vecs_planar,
       next_packet Ok(None) ends the stream) (user, 2026-12-11). Tests pass, FLAC/AIFF import
       included. Playback not heard (null sink).
+- [x] mp3lame-encoder 0.2 -> 0.3 (mp3lame-sys 0.2, LAME 4.0 bundled; no code changes; LAME
+      still LGPL-2+, THIRD_PARTY_NOTICES unchanged) (user, 2026-12-11). MP3 export tests pass.
 - [ ] praatAudioTools CDP/ scripts (decided 2026-12-11, user; LOWEST priority, after all the
       priority / major work): exclude CDP_Chain_1-3 and
       CDP_Composition_1-3 and rebuild them as shinui presets (format still to ask: node-window
