@@ -846,6 +846,19 @@ Sub-steps:
       Export all…. Real-Praat test: PNG pages. Checked on Xvfb: panel, Preview → thumbnail →
       viewer, Page 1 of 2 / 2 of 2. Not checked: Export all… (the GTK folder dialog ignores
       synthetic input on Xvfb). Error title "Export all" (user).
+- [x] praat-audiotools bumped 6e1dc09 -> 5ad9315 (user, 2026-12-11). GUI scripts are no longer
+      excluded (user: "one of the major points of going GUI was to stop excluding GUI scripts"):
+      a script whose only problem is Praat's GUI (pause, editor, Demo window, file/folder
+      dialog), or whose hoist broke after an upstream change, is offered as "Open in Praat" and
+      listed in the generated docs/praat-review-queue.md; the review aims to make every one
+      native, Open in Praat only where native can't work. Open in Praat runs a py/ script's
+      venv-rewritten copy. TinySOL_Retrieval excluded entirely (needs the TinySOL database).
+      DDSP scripts wait for ddsp/gin (user). Upstream chain_7 no longer matches Kotoński's form
+      (12 args vs 14), so that preset is not regenerated. Seven changed scripts pass a
+      real-Praat run (Stochastic Caesura, Polyphonic Improviser, CallResponse, LatentRelocation,
+      SelfAttentionLatent, SpectralPermute, TemporalElasticity). Found: Praat's GUI asks
+      permission (trust window) before a script started this way writes a file or runs a
+      command (asked 2026-12-11).
 - [ ] gui_blocking review, one script at a time (started 2026-12-10, user):
   The user answers quickly in this review and will refine while testing (2026-12-10): these
   decisions are provisional.

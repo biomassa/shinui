@@ -2138,7 +2138,8 @@ mod tests {
         let hoisted_only = std::env::var("SHINUI_PRAAT_AUDIT").ok().as_deref() == Some("hoisted");
         let matches = |d: &crate::model::cdp::ProcessDef| {
             d.backend() == crate::model::cdp::def::Backend::Praat
-                && (filter.is_empty() || d.key.contains(&filter))
+                // Several substrings, comma-separated: the scripts an upstream bump changed.
+                && (filter.is_empty() || filter.split(',').any(|f| !f.is_empty() && d.key.contains(f)))
                 && (!hoisted_only || d.params.iter().any(|p| p.praat_pause_block.is_some()))
         };
 

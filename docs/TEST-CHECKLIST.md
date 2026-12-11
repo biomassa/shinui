@@ -185,6 +185,13 @@ in the gui_blocking review and planned to refine while testing.
 ## Node window
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
+## Praat scripts offered as Open in Praat (not reviewed yet)
+- The 20 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
+  button; each opens in Praat's own window with the selection. **(P)**
+- A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
+  display has no venv). Praat may show a trust window before the script writes a file.
+- Kotoński FSM Event Generator is back as Open in Praat (its hoist no longer matches upstream).
+
 ## General
 - Process panel notes that sit after a settings page's last field now end that page.
 - Submenus open by click and by the Right key.

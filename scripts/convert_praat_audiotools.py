@@ -40,6 +40,14 @@ REPO = Path(__file__).resolve().parent.parent
 PLUGIN = REPO / "third_party" / "praat-audiotools"
 OUT_CATALOG = REPO / "crates" / "shinui-core" / "src" / "model" / "cdp" / "praat_catalog.toml"
 OUT_REPORT = REPO / "docs" / "praat-excluded-scripts.md"
+# Scripts that need Praat's GUI wait here for the review instead of being excluded (decided
+# 2026-12-11: no automatic exclusion for them; shown nowhere until decided).
+OUT_QUEUE = REPO / "docs" / "praat-review-queue.md"
+GUI_SLUGS = ("gui_blocking", "folder_chooser")
+# Scripts offered as "Open in Praat" because they need Praat's GUI and are not reviewed yet, or
+# their hoist broke (decided 2026-12-11: GUI scripts are usable at once; the review makes them
+# native where it can). Filled by `collect`, read by the emitter.
+AUTO_OPEN: set[str] = set()
 
 # Upstream directory -> browser group heading. Must match `PRAAT_DIRS` in
 # src/model/cdp/group.rs; a directory absent from here is excluded wholesale.
@@ -1492,10 +1500,6 @@ PAUSE_HOISTS: dict[str, dict] = {
             "Advanced_settings": False,
         },
         "why": "Selected Sound(s) source only; live-only rows locked at their defaults",
-    },
-    "Dynamics & Envelope/Gestural_Counterpoint.praat": {
-        "lock_on": ["Advanced_settings"],
-        "why": "advanced gesture-detection and scheduling page",
     },
 }
 
@@ -3967,6 +3971,9 @@ def apply_note_edits(params: list, edits: dict) -> str | None:
 # is pure install cost, so anything imported by these helpers and nothing else comes back out of
 # `PY_ALLOWED_IMPORTS` -- see `cv2` there.
 NEVER_PLANNED: dict[str, str] = {
+    # Needs the TinySOL descriptor database; excluded entirely by decision (user, 2026-12-11).
+    "py/TinySOL_Retrieval.praat":
+        "needs the TinySOL descriptor database; excluded entirely by decision (2026-12-11)",
     # Score-related scripts are excluded for now, by decision (the user, 2026-12-10, in the
     # gui_blocking review). Their hoist entries are kept for when they come back.
     # The older v0.3 copy upstream kept beside `Pitch_Loop_Finder.praat` v0.4.2, which is in the
@@ -4650,9 +4657,10 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
             found = anchored_region(checked, anchors) is not None if anchors else "# >>> INPUT LOOP" in source
             if not found or left:
                 why = f"left after the drawing hoist: {left.group(0)!r}" if left else "no INPUT LOOP markers / anchors"
-                excluded.append((str(rel), "gui_blocking", f"drawing hoist failed: {why}"))
-                continue
-        hit = next(
+                excluded.append((str(rel), "review", f"drawing hoist failed: {why}; offered as Open in Praat"))
+                drawing = None
+                AUTO_OPEN.add(rel_key)
+        hits = list(
             ((slug, why) for slug, pattern, why, over in EXCLUSIONS
              if pattern.search(scannable[over])
              # An override answers `gui_blocking` only. A script that also trips
@@ -4669,9 +4677,19 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
              and not (slug == "non_sound_input" and rel_key in PHOTO_INPUTS)
              # ...and an override that drops every option needing the other object.
              and not (slug == "non_sound_input" and override
-                      and override.get("optional_non_sound_input"))),
-            None,
+                      and override.get("optional_non_sound_input")))
         )
+        # GUI needs alone are not a reason to leave a script out: it is offered as "Open in
+        # Praat" until reviewed (decided 2026-12-11). Any other reason still excludes it.
+        other = [h for h in hits if h[0] not in GUI_SLUGS]
+        if hits and not other and rel_key not in AUTO_OPEN:
+            gui = next(pat for slug, pat, _, _ in EXCLUSIONS if slug == "gui_blocking")
+            found = sorted({m.group(0).strip() for m in gui.finditer(code_only(source))})
+            found += ["chooseDirectory$"] if "chooseDirectory$" in code_only(source) else []
+            excluded.append((str(rel), "review", "uses " + ", ".join(f"`{f}`" for f in found)
+                             + "; offered as Open in Praat"))
+            AUTO_OPEN.add(rel_key)
+        hit = other[0] if other else None
         if hit:
             detail = hit[1]
             # A script excluded as `non_sound_input` that reads a *Photo* is a candidate for
@@ -4682,6 +4700,10 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
             # which is the same bar `GENERATORS` and `PAUSE_HOISTS` set.
             if hit[0] == "non_sound_input" and PHOTO_HINT_RE.search(source):
                 detail += " -- reads a Photo; a candidate for PHOTO_INPUTS once verified"
+            if hit[0] == "gui_blocking":
+                gui = next(pat for slug, pat, _, _ in EXCLUSIONS if slug == "gui_blocking")
+                found = sorted({m.group(0).strip() for m in gui.finditer(code_only(source))})
+                detail = "uses " + ", ".join(f"`{f}`" for f in found)
             excluded.append((str(rel), hit[0], detail))
             continue
 
@@ -4689,7 +4711,7 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
         # unless it is a listed generator, which builds one from material of its own.
         # A script opened in Praat's own window returns nothing to the app, so reading no Sound
         # is fine for it (`open_in_praat`, Audiovisual Sonification).
-        opens_in_praat = GUI_BLOCKING_OVERRIDES.get(rel_key, {}).get("open_in_praat")
+        opens_in_praat = GUI_BLOCKING_OVERRIDES.get(rel_key, {}).get("open_in_praat") or rel_key in AUTO_OPEN
         if rel_key not in GENERATORS and not opens_in_praat and ("selected" not in source or '"Sound"' not in source):
             excluded.append((str(rel), "not_a_sound_process",
                              "never reads the selected Sound object"))
@@ -4733,17 +4755,19 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
         needs_python_rewrite = counts_python_assignments(source) > 0
         first_new = len(processes)
 
+        # A hoist that no longer matches the script falls back to "Open in Praat" and goes back
+        # on the review queue (decided 2026-12-11).
         if hoist:
             built = build_hoisted_processes(rel, top, path.stem, source, params, hoist,
                                             2 if needs_two_sounds(source) else 1,
                                             extract_description(source))
-            if isinstance(built, str):
-                excluded.append((str(rel), "gui_blocking", f"pause hoist failed: {built}"))
-                continue
-            kept = keep_blocks_for(source, hoist)
-            if isinstance(kept, str):
-                excluded.append((str(rel), "gui_blocking", f"pause hoist failed: {kept}"))
-                continue
+            kept = keep_blocks_for(source, hoist) if not isinstance(built, str) else None
+            failure = built if isinstance(built, str) else kept if isinstance(kept, str) else None
+            if failure:
+                excluded.append((str(rel), "review", f"pause hoist failed: {failure}; offered as Open in Praat"))
+                AUTO_OPEN.add(rel_key)
+                hoist = None
+        if hoist:
             titles = pause_titles(source)
             for index, title in hoist.get("titles", {}).items():
                 if index < len(titles):
@@ -4805,7 +4829,8 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
         # param's label, and "Internal Preset" is not the name the script knows it by.
         for proc in processes[first_new:]:
             gap = preset_coverage_gap(proc, source)
-            if gap and rel_key not in PRESET_COVERAGE_EXEMPT:
+            # Not for a script offered as Open in Praat: it waits for review (decided 2026-12-11).
+            if gap and rel_key not in PRESET_COVERAGE_EXEMPT and rel_key not in AUTO_OPEN:
                 preset_gaps.append(f"{rel_key}: {gap}")
 
         for row in preset_rows:
@@ -5031,7 +5056,7 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_pages = true")
         if PAUSE_HOISTS.get(proc.bin, {}).get("pauses_unreachable"):
             out.append("praat_pauses_unreachable = true")
-        if GUI_BLOCKING_OVERRIDES.get(proc.bin, {}).get("open_in_praat"):
+        if GUI_BLOCKING_OVERRIDES.get(proc.bin, {}).get("open_in_praat") or proc.bin in AUTO_OPEN:
             out.append("praat_open_in_praat = true")
         ph = PAUSE_HOISTS.get(proc.bin, {})
         if ph.get("side_file"):
@@ -5197,6 +5222,21 @@ def render_catalog(processes: list[Process], sha: str) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+def render_queue(queue: list[tuple[str, str, str]], sha: str) -> str:
+    """The review queue: scripts that need Praat's GUI, or whose hoist no longer matches the
+    script, waiting for a decision. Not in the catalog until reviewed."""
+    lines = ["# Praat scripts waiting for review", "",
+             "Generated by `scripts/convert_praat_audiotools.py`; do not hand-edit.", "",
+             f"Source: `third_party/praat-audiotools` at `{sha}`.", "",
+             "Each needs Praat's GUI (a pause dialog, an editor, a Demo window or a file dialog), "
+             "or its hoist no longer matches the script. Until it is reviewed it is offered as "
+             "\"Open in Praat\"; the review makes it native in shinui where it can.", "",
+             f"**{len(queue)} scripts.**", ""]
+    for rel, _slug, detail in queue:
+        lines.append(f"- `{rel}` — {detail}")
+    return "\n".join(lines) + "\n"
+
+
 def render_report(processes: list[Process], excluded: list[tuple[str, str, str]], sha: str) -> str:
     by_reason: dict[str, list[tuple[str, str]]] = {}
     for rel, slug, detail in excluded:
@@ -5328,10 +5368,14 @@ def main() -> int:
 
     OUT_CATALOG.write_text(render_catalog(processes, sha), encoding="utf-8")
     OUT_REPORT.parent.mkdir(parents=True, exist_ok=True)
+    queue = sorted(e for e in excluded if e[1] == "review")
+    excluded = [e for e in excluded if e[1] != "review"]
     OUT_REPORT.write_text(render_report(processes, excluded, sha), encoding="utf-8")
+    OUT_QUEUE.write_text(render_queue(queue, sha), encoding="utf-8")
 
     print(f"{len(processes)} processes -> {OUT_CATALOG.relative_to(REPO)}")
     print(f"{len(excluded)} excluded  -> {OUT_REPORT.relative_to(REPO)}")
+    print(f"{len(queue)} to review -> {OUT_QUEUE.relative_to(REPO)}")
     groups: dict[str, int] = {}
     for proc in processes:
         groups[proc.group] = groups.get(proc.group, 0) + 1

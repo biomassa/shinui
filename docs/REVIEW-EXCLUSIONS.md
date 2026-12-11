@@ -12,10 +12,21 @@ parts of scripts. The full generated list of every excluded script, for every re
 | `Analysis/Pitch_Contour_Graphic_Score.praat` | score-related (was built: page viewer, Export all…) | yes, may come back |
 | `Analysis/Formant_to_MusicXML_Chord_Converter.praat` | score-related (was built: Save MusicXML…) | yes, may come back |
 | `Analysis/Pitch Loop Finder.praat` | older v0.3 copy of `Pitch_Loop_Finder.praat`, which is in | no |
+| `py/TinySOL_Retrieval.praat` | needs the TinySOL descriptor database (.db files); after the 2026-12-11 bump it failed without one | no, excluded entirely |
 | `Analysis/Universal_Audio_IO.praat` | file utility; shinui's Open, Save As and Export cover it (batch folder conversion could come later as a shinui feature) | no |
 
 The two score scripts that were built keep their code, hoists and (ignored) tests for when they
 come back.
+
+## Waiting for Python libraries
+
+Python libraries are installed into shinui's venv only after telling the user; each one
+installed is listed here. Installed so far in this review: none.
+
+| Script | Needs | Status |
+|---|---|---|
+| `py/DDSPNeuralDrawingSynthesizer.praat` | `ddsp`, `gin` (several GB via TensorFlow) | waits (user, 2026-12-11) |
+| `py/DDSPNeuralRevoicing.praat` | `ddsp`, `gin` | waits (user, 2026-12-11) |
 
 ## Parts of scripts
 

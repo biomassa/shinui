@@ -137,7 +137,7 @@ Generative_Exploration_Map.praat
 ==============================================================================
 
   Stage 1: enginePath$
-    !! script not found: /home/dingus/scripts/tui-wave-experimental/third_party/praat-audiotools/enginePath$
+    !! script not found: /home/dingus/scripts/shinui/third_party/praat-audiotools/enginePath$
 
 ==============================================================================
 Live_1.praat
@@ -939,18 +939,21 @@ chain_7.praat
     15. Play_result            = 0   [boolean]
 
   Stage 2: Generative & Synthesis/Kotoński_FSM_Event_Generator.praat
-     1. Preset                    = "Custom Finite-State Field"   [optionmenu]
-     2. Duration_s                = 30   [real]
-     3. Sample_rate_Hz            = 44100   [real]
-     4. Num_events                = 120   [real]
-     5. Global_amplitude          = 0.60   [real]
-     6. Transition_logic          = "Palindrome"   [optionmenu]
-     7. State_hold_events         = 10   [real]
-     8. Spatial_mode              = "Mono"   [optionmenu]
-     9. Edit_state_sound_details  = 0   [boolean]
-    10. Peak_protection           = 1   [boolean]
-    11. Draw_visualization        = 0   [boolean]
-    12. Play_result               = 0   [boolean]
+    !! ARITY MISMATCH: chain passes 12 argument(s), form declares 14 field(s)
+     1. Preset              = "Custom Finite-State Field"   [optionmenu]
+     2. Generation_profile  = 30   [optionmenu]
+     3. Sound_source        = 44100   [optionmenu]
+     4. Timing              = 120   [optionmenu]
+     5. Target_duration_s   = 0.60   [real]
+     6. Random_seed         = "Palindrome"   [real]
+     7. Spatial_mode        = 10   [optionmenu]
+     8. Global_amplitude    = "Mono"   [real]
+     9. Sample_rate_Hz      = 0   [real]
+    10. Advanced_settings   = 1   [boolean]
+    11. Research_report     = 0   [optionmenu]
+    12. Peak_protection     = 0   [boolean]
+    13. Draw_visualization  = (not supplied)   [boolean]
+    14. Play_result         = (not supplied)   [boolean]
 
   Stage 3: Generative & Synthesis/Risset's_Mutations.praat
      1. Preset              = "Full Composition (3-Part Arc)"   [optionmenu]

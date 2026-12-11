@@ -572,7 +572,11 @@ python_command$ = \"py\"
         // (numpy/scipy/soundfile only). Upstream deleted `Live_1`, which was never planned.
         // 54 -> 55 on 2026-11-23: the 6e1dc09 bump made `AudioTools_CallResponse` runnable in
         // its Selected Sound(s) source, with its live-only rows locked.
-        assert_eq!(flagged, 55, "the py group plus PYTHON_ELSEWHERE is 55 processes");
+        // 55 -> 68 on 2026-12-11: the 5ad9315 bump, and GUI scripts are no longer excluded but
+        // offered as Open in Praat (which runs the venv-rewritten copy too): 11 py/ scripts
+        // waiting for review plus the new Bolero_Delay_Machine and Rhythmic_Imprinting.
+        // 68 -> 67 the same day: TinySOL_Retrieval excluded entirely (user).
+        assert_eq!(flagged, 67, "the py group plus PYTHON_ELSEWHERE is 67 processes");
     }
 
     /// End to end through the planner: a py-group process must come out asking for a rewritten

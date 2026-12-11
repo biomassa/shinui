@@ -1947,8 +1947,9 @@ fn open_in_praat(key: String, values: Vec<ParamValue>, buffer: Option<BufferId>,
     let def = state.engine.catalog().process(&key).ok_or("unknown process")?.clone();
     let audiotools = state.config.praat_audiotools_path();
     shinui_core::praat::validate_audiotools_dir(&audiotools).map_err(|e| e.to_string())?;
-    let planned = shinui_core::model::praat::plan_praat_job_with(&def, &values, &audiotools, None, 1).map_err(|e| format!("{e:?}"))?;
-    let (without, with) = planned.gui_driver.ok_or("this process doesn't open in Praat")?;
+    let interpreter = shinui_core::praat::runner::python_venv_interpreter(&shinui_core::praat::runner::state_dir());
+    let planned = shinui_core::model::praat::plan_praat_job_with(&def, &values, &audiotools, interpreter.as_deref(), 1).map_err(|e| format!("{e:?}"))?;
+    let (mut without, mut with) = planned.gui_driver.clone().ok_or("this process doesn't open in Praat")?;
     let root = cache_root().with_file_name("praat-open");
     if let Ok(entries) = std::fs::read_dir(&root) {
         for e in entries.flatten() {
@@ -1975,6 +1976,20 @@ fn open_in_praat(key: String, values: Vec<ParamValue>, buffer: Option<BufferId>,
         }
         None => None,
     };
+    // A py/ script runs a copy that uses shinui's Python venv, like a normal run (its helper is
+    // still found next to the original: `defaultDirectory$` points there).
+    if let Some(rewrite) = &planned.python_rewrite {
+        let original = &planned.script_path;
+        let source = std::fs::read_to_string(original).map_err(|e| e.to_string())?;
+        let original_dir = original.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let (rewritten, _) = shinui_core::model::praat::python::rewrite_for_venv(&source, &rewrite.interpreter, &original_dir);
+        let copy = dir.join("script.praat");
+        std::fs::write(&copy, rewritten).map_err(|e| e.to_string())?;
+        let from = shinui_core::model::praat::driver::praat_string_literal(&original.to_string_lossy());
+        let to = shinui_core::model::praat::driver::praat_string_literal(&copy.to_string_lossy());
+        without = without.replace(&from, &to);
+        with = with.replace(&from, &to);
+    }
     let driver = dir.join("open.praat");
     std::fs::write(&driver, if sound.is_some() { with } else { without }).map_err(|e| e.to_string())?;
     let bin = shinui_core::praat::runner::praat_bin_for(&state.config.praat_bin);
