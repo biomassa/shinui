@@ -95,6 +95,9 @@ export function nodeParams(ctx: ParamListCtx, limit: number): number[] {
   return all.filter((i) => auto.has(i) || others.has(i));
 }
 
+/** The name shown for a row: its `label` when the script's name differs (Bolero, 2026-12-11). */
+export const labelOf = (p: ParamDef) => (p as unknown as { label?: string | null }).label ?? p.name;
+
 /** A param shown only while another has a given choice (`shown_when`, 1-based). */
 export function shownNow(ctx: ParamListCtx, p: ParamDef): boolean {
   // Any one group holding is enough; a group holds when each choice has one of its options.
@@ -175,8 +178,10 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   const pageEnds = (i: number) => pageOf(i) !== null && (i === (def()?.params.length ?? 0) - 1 || pageOf(i + 1) !== pageOf(i));
   /** The script's own reset button for a page ("Standards"): its rows back to their defaults. */
   const pageReset = (b: number) => {
-    const r = (def() as unknown as { praat_page_reset?: [number, string] | null }).praat_page_reset;
-    return r && r[0] === b ? r[1] : null;
+    const d = def() as unknown as { praat_page_reset?: [number, string] | null; praat_page_resets?: [number, string][] };
+    const r = d.praat_page_reset;
+    if (r && r[0] === b) return r[1];
+    return d.praat_page_resets?.find(([page]) => page === b)?.[1] ?? null;
   };
   const resetPage = (b: number) => {
     const d = ctx.defaults();
@@ -272,7 +277,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <ListEditor
             name={p.name}
@@ -302,7 +307,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
             <Show when={ed()}>
               <button class="btn small" onClick={() => void openWide()}>
                 Edit
@@ -317,7 +322,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <HiliteBands
             name={p.name}
@@ -357,7 +362,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <TableGrid
             name={p.name}
@@ -379,7 +384,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <Show when={opts().length > 0} fallback={<div class="prm-note-line">Extract formants first: Process ▸ Pitch and Formants.</div>}>
             <select class="prm-text prm-source" aria-label={p.name} value={String(ctx.formantSource?.value() ?? "")} onChange={(e) => ctx.formantSource?.set(Number(e.currentTarget.value))}>
@@ -412,7 +417,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <MarkerStrip markers={markers()} duration={Math.max(0.001, ctx.duration())} name={p.name} onClick={() => void open()} />
         </div>
@@ -589,14 +594,14 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       if (props.limit !== undefined)
         return (
           <div class="prm-oneline" title={p.description}>
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
             <ChoiceField label={p.name} options={choiceOptions} value={String(cur())} onChange={(x) => setValue(i, { Choice: +x })} />
           </div>
         );
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <Show
             when={options.length <= 4}
@@ -621,7 +626,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <input class="prm-text" type="text" value={(v()?.Text as string) ?? ""} onChange={(e) => setValue(i, { Text: e.currentTarget.value })} />
         </div>
@@ -636,7 +641,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <For each={list()}>
             {(f, j) => (
@@ -667,7 +672,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <ScalaPicker label={p.name} value={(v()?.Text as string) ?? fallback} fallback={fallback} onChange={(s) => setValue(i, { Text: s })} />
         </div>
@@ -678,7 +683,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       return (
         <div class="prm" title={p.description}>
           <div class="prm-label">
-            <span>{p.name}</span>
+            <span>{labelOf(p)}</span>
           </div>
           <button
             class="prm-pick"
@@ -697,7 +702,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
     return (
       <div class="prm" title={p.description}>
         <div class="prm-label">
-          <span>{p.name}</span>
+          <span>{labelOf(p)}</span>
           <span class="prm-note">default</span>
         </div>
       </div>
