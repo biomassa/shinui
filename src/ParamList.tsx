@@ -37,6 +37,8 @@ export interface ParamListCtx {
   inputCount: () => number;
   /** Parameters set elsewhere (the preset choice, Praat's Play toggles). */
   hidden: (p: ParamDef, i: number) => boolean;
+  /** A page's reset (Standards) of the panel's own, when it knows more than the defaults. */
+  resetPage?: (page: number) => void;
   pitchError?: () => Record<number, string>;
   curveOf: (i: number) => Curve | null;
   laneRange: (i: number) => [number, number];
@@ -184,6 +186,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
     return d.praat_page_resets?.find(([page]) => page === b)?.[1] ?? null;
   };
   const resetPage = (b: number) => {
+    if (ctx.resetPage) return ctx.resetPage(b);
     const d = ctx.defaults();
     (def()?.params ?? []).forEach((_, j) => {
       if (pageOf(j) === b && d[j] !== undefined) ctx.setValue(j, JSON.parse(JSON.stringify(d[j])) as ParamValue);

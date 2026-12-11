@@ -249,6 +249,67 @@ export default function ProcessPanel(props: {
     return opts.map((name, option) => ({ name, option })).filter((o) => o.option !== d.preset_custom_option);
   });
 
+  // ---- preset menus that fill rows (Bolero, decided 2026-12-11)
+  type PresetMenus = { param: string; custom: number; options: { option: number; values: [string, string][] }[] }[];
+  const presetMenus = (): PresetMenus => (def() as unknown as { praat_preset_menus?: PresetMenus } | null)?.praat_preset_menus ?? [];
+  /** A table value as the row's kind wants it (a choice's value is its 1-based option). */
+  const asValue = (j: number, text: string): ParamValue | null => {
+    const k = def()?.params[j] as unknown as { kind: string; options?: string[] } | undefined;
+    if (!k) return null;
+    if (k.kind === "text") return { Text: text };
+    const n = Number(text);
+    if (!Number.isFinite(n)) return null;
+    if (k.kind === "choice") return Number.isInteger(n) && n >= 1 && n <= (k.options?.length ?? 0) ? { Choice: n - 1 } : null;
+    if (k.kind === "toggle") return { Toggle: n !== 0 };
+    return { Number: n };
+  };
+  /** Sets the rows of `menu`'s current option (only those in `only` when given). */
+  function fillFromMenu(menu: PresetMenus[number], only?: Set<number>) {
+    const d = def();
+    if (!d) return;
+    const m = d.params.findIndex((p) => p.name === menu.param);
+    const choice = ((values[m] as { Choice?: number } | undefined)?.Choice ?? -1) + 1;
+    const table = menu.options.find((o) => o.option === choice);
+    if (!table) return;
+    for (const [name, text] of table.values) {
+      const j = d.params.findIndex((p) => p.name === name);
+      if (j < 0 || (only && !only.has(j))) continue;
+      const v = asValue(j, text);
+      if (v) setValues(j, reconcile(v));
+    }
+  }
+  /** After row `i` changed: a menu changed fills its rows; a row a menu sets switches that menu
+   * to its custom option. */
+  function presetMenusAfter(i: number) {
+    const d = def();
+    if (!d) return;
+    const name = d.params[i]?.name;
+    for (const menu of presetMenus()) {
+      if (menu.param === name) {
+        fillFromMenu(menu);
+        continue;
+      }
+      const covers = menu.options.some((o) => o.values.some(([n]) => n === name));
+      const m = d.params.findIndex((p) => p.name === menu.param);
+      if (covers && m >= 0) setValues(m, reconcile({ Choice: menu.custom - 1 }));
+    }
+  }
+  /** Standards: a page back to its defaults, then to what the current presets give. */
+  function resetPage(page: number) {
+    const d = def();
+    if (!d) return;
+    const rows = new Set<number>();
+    d.params.forEach((p, j) => {
+      if ((p as unknown as { praat_pause_block?: number | null }).praat_pause_block === page) {
+        rows.add(j);
+        const dv = defaults()[j];
+        if (dv !== undefined) setValues(j, reconcile(JSON.parse(JSON.stringify(dv)) as ParamValue));
+      }
+    });
+    // The playback menu first, then the compositional one over it, as the script's Standards.
+    for (const menu of [...presetMenus()].reverse()) fillFromMenu(menu, rows);
+  }
+
   function setValue(i: number, v: ParamValue) {
     setValues(i, reconcile(v)); // replace whole: a store set merges objects, which would mix kinds
     setPresetName(null);
@@ -257,6 +318,7 @@ export default function ProcessPanel(props: {
     const pp = presetParam();
     if (d && pp !== null && i !== pp) setValues(pp, { Choice: d.preset_custom_option });
     if (d) applyLinkedRows(d, i);
+    if (d) presetMenusAfter(i);
   }
 
   /** Rows filled from other settings (Spatial Dramaturgy's Mapping rows follow the strategy,
@@ -1151,6 +1213,7 @@ export default function ProcessPanel(props: {
                   duration: () => props.duration,
                   inputCount,
                   hidden: (p, i) => i === presetParam() || isPlayToggle(p) || trajHidden(p),
+                  resetPage: presetMenus().length ? resetPage : undefined,
                   pitchError,
                   pitchSource: {
                     options: () => ownRows().filter((r) => r.kind === "curve").map((r) => ({ id: r.id, name: r.name })),

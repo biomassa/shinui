@@ -612,6 +612,86 @@ def without_pause_blocks(source: str) -> str:
     return source
 
 
+def bolero_preset_menus(source: str, params: list) -> list | str:
+    """Bolero's two preset menus as tables (decided 2026-12-11): for each option, the value
+    every row it sets ends with, computed the way the script does (`cp_*` defaults and blocks,
+    the `x = cp_x` copies, the playback table `presetRow$`). Also turns the rows the script fills
+    itself ("auto") into concrete defaults: Manual / Faithful Playback's values. Values are
+    numbers (choices 1-based) or strings."""
+    lit = re.compile(r'^\s*(cp_\w+\$?)\s*=\s*("(?:[^"]|"")*"|-?[0-9.]+)\s*$')
+    def val(t: str):
+        return t[1:-1].replace('""', '"') if t.startswith('"') else float(t)
+    lines = source.splitlines()
+    start = next((i for i, l in enumerate(lines) if l.strip() == 'compositionName$ = ""'), None)
+    gate = next((i for i, l in enumerate(lines) if l.strip() == "if compositional_preset > 1"), None)
+    if start is None or gate is None:
+        return "Bolero presets: compositional preset section not found (upstream changed it?)"
+    defaults = {}
+    for l in lines[start:gate]:
+        m = lit.match(l)
+        if m:
+            defaults[m.group(1)] = val(m.group(2))
+    per: dict[int, dict] = {}
+    cur = None
+    depth_end = next(i for i in range(gate + 1, len(lines)) if lines[i].strip() == "structure = cp_structure")
+    for l in lines[gate + 1:depth_end]:
+        m = re.match(r"^\s*(?:if|elsif) compositional_preset = (\d+)\s*$", l)
+        if m:
+            cur = int(m.group(1))
+            per[cur] = {}
+            continue
+        m = lit.match(l)
+        if m and cur is not None:
+            per[cur][m.group(1)] = val(m.group(2))
+    # Row variable <- cp variable (the copies; the conditional ones apply for a preset > 1).
+    copies = {}
+    for l in lines:
+        m = re.match(r"^\s*(\w+\$?)\s*=\s*(cp_\w+\$?)\s*$", l)
+        if m and not m.group(1).startswith("cp_"):
+            copies.setdefault(m.group(1), m.group(2))
+    # The playback table: selection normalize first crescendo density wet.
+    rows = dict(re.findall(r'^presetRow\$\[(\d)\] = "([^"]*)"', source, re.M))
+    if "1" not in rows:
+        return "Bolero presets: presetRow$ table not found (upstream changed it?)"
+    rows["6"] = rows["1"]
+    sel = {"chance": 1, "rules": 2, "undercurrent": 3, "none": 4}
+    def playback(k: int) -> dict:
+        w = rows[str(k)].split()
+        return {"selection": sel[w[0]], "normalize_level": float(w[1]), "first_repetition_dB": float(w[2]),
+                "crescendo_dB": float(w[3]), "density_compensation": float(w[4]), "wet_level_dB": float(w[5])}
+    var_of = {}
+    for q in params:
+        var_of.setdefault(praat_variable(q.name), q.name)
+    def to_rows(values: dict) -> dict:
+        return {var_of[v]: x for v, x in values.items() if v in var_of}
+    comp_tables = {}
+    for k, over in sorted(per.items()):
+        cp = {**defaults, **over}
+        pb = int(cp.get("cp_playback_preset", 1))
+        values = {"playback_preset": pb, **playback(pb)}
+        for var, src in copies.items():
+            if src in cp:
+                values[var] = cp[src]
+        comp_tables[k] = to_rows(values)
+    play_tables = {k: to_rows(playback(k)) for k in range(1, 7)}
+    # Rows the script fills itself get Manual / Faithful Playback's values as their defaults.
+    base = {**{v: defaults[s] for v, s in copies.items() if s in defaults}, **playback(1)}
+    for q in params:
+        v = praat_variable(q.name)
+        if q.auto_seed and v in base:
+            q.auto_seed = ""
+            if q.kind == "text":
+                q.text_default = str(base[v])
+            elif q.kind == "choice":
+                q.default = int(base[v]) - 1
+            elif q.kind == "toggle":
+                q.default = bool(base[v])
+            else:
+                q.default = base[v]
+    return [{"param": "Compositional_preset", "custom": 1, "tables": comp_tables},
+            {"param": "Playback_preset", "custom": 6, "tables": play_tables}]
+
+
 def linked_rows_for(hoist: dict, source: str, params: list) -> dict | None:
     """`praat_linked_rows` for a hoist that asks for it, read from the script so it follows
     upstream. Spatial Dramaturgy (decided 2026-12-10): the Mapping rows show the chosen
@@ -1101,6 +1181,7 @@ PAUSE_HOISTS: dict[str, dict] = {
             **{(10, n): [[["Layer_lifecycle", [3, 4]]]] for n in ("First_exit", "Exit_step", "Exit_fade")},
             **{(10, n): [[["Layer_lifecycle", [5]]]] for n in ("Entry_times", "Entry_fades", "Exit_times", "Exit_fades")},
         },
+        "preset_menus": "bolero",
         "new_buffer": True,
         "report": True,
         "why": "its settings pages; offline only",
@@ -2280,6 +2361,11 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
             if name not in names or toggle not in names:
                 return f"required_when: no {name!r} or {toggle!r} (upstream renamed it?)"
             names[name].required_when = (toggle, note)
+        preset_menus = None
+        if hoist.get("preset_menus") == "bolero":
+            preset_menus = bolero_preset_menus(source, params)
+            if isinstance(preset_menus, str):
+                return preset_menus
         return [Process(key=key_for(top, stem), bin=str(rel).replace("\\", "/"),
                         title=title_for(stem), group=GROUP_DIRS[top], params=params,
                         inputs=inputs, description=description,
@@ -2291,7 +2377,8 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                         input_kind=zero_or_photo_input_kind(str(rel).replace("\\", "/")),
                         form_locks=form_locks,
                         output_new_buffer=bool(hoist.get("new_buffer")),
-                        linked_rows=linked_rows_for(hoist, source, params))]
+                        linked_rows=linked_rows_for(hoist, source, params),
+                        preset_menus=preset_menus)]
 
     # --- split: one entry per option of a hoisted optionmenu ------------------------------
     variants = hoist.get("variants", {})
@@ -3276,6 +3363,8 @@ class Process:
     output_new_buffer: bool = False
     # Rows the app fills from other settings (`praat_linked_rows`, Spatial Dramaturgy).
     linked_rows: dict | None = None
+    # Preset menus that fill rows (`praat_preset_menus`, Bolero 2026-12-11).
+    preset_menus: list | None = None
     # Read out of the script's own `# Description:` header block -- see `extract_description`.
     # Empty for the handful of scripts that carry no such header; the emitter falls back to the
     # title, which is what every entry used to get.
@@ -5436,6 +5525,18 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("values = [" + ", ".join(toml_number(values[k]) for k in keys) + "]")
             out.append("")
 
+        # After every plain key: a key written below a [[...]] header would belong to it.
+        if proc.preset_menus:
+            for menu in proc.preset_menus:
+                out.append("[[process.praat_preset_menus]]")
+                out.append(f"param = {toml_string(menu['param'])}")
+                out.append(f"custom = {menu['custom']}")
+                for k, table in sorted(menu["tables"].items()):
+                    out.append("[[process.praat_preset_menus.options]]")
+                    out.append(f"option = {k}")
+                    cells = ", ".join(f"[{toml_string(n)}, {toml_string(v) if isinstance(v, str) else toml_string(toml_number(v))}]" for n, v in sorted(table.items()))
+                    out.append(f"values = [{cells}]")
+                out.append("")
         for param in proc.params:
             out.append("[[process.params]]")
             out.append(f"name = {toml_string(param.name)}")

@@ -88573,6 +88573,83 @@ param_notes = [
   { before = 92, text = "compositional decisions and are never scaled." },
 ]
 
+[[process.praat_preset_menus]]
+param = "Compositional_preset"
+custom = 1
+[[process.praat_preset_menus.options]]
+option = 2
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "15.0"], ["Cell_s", "0.73"], ["Compositional_process", "1.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "6.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.45"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "2.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-3.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "11.3"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "5.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "173.0"], ["Range_s", "37.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "3.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "17.3"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 3
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "60.0"], ["Cell_s", "0.47"], ["Compositional_process", "2.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "14.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.3"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "3.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-5.0"], ["Forgetting_rate", "0.65"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "9.7"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "18.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "4.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "271.0"], ["Range_s", "43.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "2.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "12.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 4
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "15.0"], ["Cell_s", "0.83"], ["Compositional_process", "3.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "4.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.6"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "3.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-3.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "23.7"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "5.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "137.0"], ["Range_s", "31.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "3.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_interval_s", "0.7"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "3.0"], ["Transition_duration_s", "480.0"], ["Undercurrent_period_s", "13.7"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 5
+values = [["Activity_threshold_dB", "-42.0"], ["Cell_release_ms", "25.0"], ["Cell_s", "0.61"], ["Compositional_process", "4.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "3.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.4"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "2.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-2.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "5.3"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "12.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "4.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "317.0"], ["Range_s", "19.0"], ["Repetitions", "6.0"], ["Response_strategy", "2.0"], ["Selection", "2.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "12.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 6
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "15.0"], ["Cell_s", "0.67"], ["Compositional_process", "3.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "5.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.45"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "4.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-3.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "13.7"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "5.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "137.0"], ["Range_s", "47.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "3.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_interval_s", "1.3"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "3.0"], ["Transition_duration_s", "360.0"], ["Undercurrent_period_s", "19.1"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 7
+values = [["Activity_threshold_dB", "-42.0"], ["Cell_release_ms", "40.0"], ["Cell_s", "0.61"], ["Compositional_process", "4.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "3.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.4"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "3.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-2.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "5.3"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "12.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "4.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "317.0"], ["Range_s", "19.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "2.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "12.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 8
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "15.0"], ["Cell_s", "0.73"], ["Compositional_process", "1.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "6.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.45"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "2.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-3.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.47"], ["Grid_phase", "2.0"], ["Grid_ratio", "1.37"], ["Interval_gap_s", "15.0"], ["Interval_s", "11.3"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "5.0"], ["Quantization", "3.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "401.0"], ["Range_s", "37.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "3.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "75.0"], ["Structure", "1.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "17.3"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 9
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "40.0"], ["Cell_s", "0.67"], ["Compositional_process", "3.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "5.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.55"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "3.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-3.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.61"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "17.3"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "4.0"], ["Quantization", "2.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "2.0"], ["Quantization_transition_s", "360.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "409.0"], ["Range_s", "43.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "2.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "0.0"], ["Structure", "1.0"], ["Target_interval_s", "2.7"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "360.0"], ["Undercurrent_period_s", "12.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 10
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "120.0"], ["Cell_s", "0.47"], ["Compositional_process", "2.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "12.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.35"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "4.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-5.0"], ["Forgetting_rate", "0.65"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.83"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_s", "9.7"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "18.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "4.0"], ["Quantization", "2.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "3.0"], ["Quantization_transition_s", "360.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "419.0"], ["Range_s", "43.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "2.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "100.0"], ["Structure", "1.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "0.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "12.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 11
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "15.0"], ["Cell_s", "0.67"], ["Compositional_process", "1.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "4.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.45"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "2.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-3.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.53"], ["Grid_phase", "3.0"], ["Grid_ratio", "1.43"], ["Interval_gap_s", "15.0"], ["Interval_s", "13.7"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "5.0"], ["Quantization", "3.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "5.0"], ["Quantization_transition_s", "360.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "421.0"], ["Range_s", "47.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "3.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "0.0"], ["Structure", "1.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "19.1"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 12
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "15.0"], ["Cell_s", "0.67"], ["Compositional_process", "3.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "5.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.45"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "4.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "-3.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.41"], ["Grid_phase", "2.0"], ["Grid_ratio", "1.31"], ["Interval_gap_s", "15.0"], ["Interval_s", "13.7"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "5.0"], ["Quantization", "3.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "4.0"], ["Quantization_transition_s", "240.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "431.0"], ["Range_s", "47.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "3.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "0.0"], ["Structure", "1.0"], ["Target_interval_s", "1.3"], ["Target_level_dB", "-30.0"], ["Target_strength", "90.0"], ["Temporal_trajectory", "3.0"], ["Transition_duration_s", "360.0"], ["Undercurrent_period_s", "19.1"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 13
+values = [["Activity_threshold_dB", "-45.0"], ["Cell_release_ms", "15.0"], ["Cell_s", "0.5"], ["Compositional_process", "1.0"], ["Continuous_delay_architecture", "3.0"], ["Crescendo_dB", "0.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "2.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.0"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "1.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "0.0"], ["Forgetting_rate", "1.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.37"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.29"], ["Interval_gap_s", "15.0"], ["Interval_s", "10.0"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Maximum_wait_s", "8.0"], ["Memory_retention_percent", "30.0"], ["Normalize_level", "0.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "1.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Random_seed", "0.0"], ["Range_s", "60.0"], ["Repetitions", "6.0"], ["Response_strategy", "1.0"], ["Selection", "4.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "70.0"], ["Structure", "3.0"], ["Target_interval_s", "2.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Temporal_trajectory", "1.0"], ["Transition_duration_s", "300.0"], ["Undercurrent_period_s", "12.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 14
+values = [["Cell_release_ms", "15.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "0.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.0"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "1.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "0.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "1.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Repetitions", "5.0"], ["Selection", "4.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 15
+values = [["Cell_release_ms", "15.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "0.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.0"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "1.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "2.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "1.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "0.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "5.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "1.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Repetitions", "6.0"], ["Selection", "4.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 16
+values = [["Cell_release_ms", "15.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "0.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.0"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "3.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "4.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "1.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "0.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "1.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Repetitions", "6.0"], ["Selection", "4.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "1.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 17
+values = [["Cell_release_ms", "15.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "0.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.0"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "2.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "1.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "1.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "0.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "1.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "1.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Repetitions", "5.0"], ["Selection", "4.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "7.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 18
+values = [["Cell_release_ms", "15.0"], ["Continuous_delay_architecture", "1.0"], ["Crescendo_dB", "0.0"], ["Delay_base_s", "10.0"], ["Delay_distribution", "1.0"], ["Delay_ratio", "2.0"], ["Density_compensation", "0.0"], ["Dynamic_duration", "100.0"], ["Dynamic_shape", "1.0"], ["Dynamic_start", "0.0"], ["Dynamic_trajectory_mode", "5.0"], ["Entry_fade", "5.0"], ["Entry_step", "10.0"], ["Event_boundary_articulation", "1.0"], ["Event_release_ms", "10.0"], ["Exit_fade", "10.0"], ["Exit_step", "10.0"], ["First_entry", "0.0"], ["First_exit", "50.0"], ["First_repetition_dB", "0.0"], ["Formal_time_reference", "4.0"], ["Grid_interval_s", "0.5"], ["Grid_phase", "1.0"], ["Grid_ratio", "1.3"], ["Interval_gap_s", "15.0"], ["Interval_step_s", "5.0"], ["Layer_lifecycle", "5.0"], ["Normalize_level", "1.0"], ["Peak_position_percent", "50.0"], ["Playback_preset", "1.0"], ["Quantization", "1.0"], ["Quantization_direction", "1.0"], ["Quantization_trajectory", "1.0"], ["Quantization_transition_s", "300.0"], ["Random_max_s", "120.0"], ["Random_min_s", "5.0"], ["Repetitions", "6.0"], ["Selection", "4.0"], ["Spatial_duration", "100.0"], ["Spatial_shape", "3.0"], ["Spatial_start", "0.0"], ["Spatial_trajectory_mode", "6.0"], ["Start_level_dB", "0.0"], ["Start_strength", "65.0"], ["Structure", "1.0"], ["Target_level_dB", "-30.0"], ["Target_strength", "100.0"], ["Wet_level_dB", "0.0"]]
+
+[[process.praat_preset_menus]]
+param = "Playback_preset"
+custom = 6
+[[process.praat_preset_menus.options]]
+option = 1
+values = [["Crescendo_dB", "0.0"], ["Density_compensation", "0.0"], ["First_repetition_dB", "0.0"], ["Normalize_level", "0.0"], ["Selection", "4.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 2
+values = [["Crescendo_dB", "6.0"], ["Density_compensation", "0.35"], ["First_repetition_dB", "-2.0"], ["Normalize_level", "1.0"], ["Selection", "4.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 3
+values = [["Crescendo_dB", "12.0"], ["Density_compensation", "0.75"], ["First_repetition_dB", "-4.0"], ["Normalize_level", "1.0"], ["Selection", "4.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 4
+values = [["Crescendo_dB", "0.0"], ["Density_compensation", "0.0"], ["First_repetition_dB", "0.0"], ["Normalize_level", "0.0"], ["Selection", "2.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 5
+values = [["Crescendo_dB", "0.0"], ["Density_compensation", "0.0"], ["First_repetition_dB", "0.0"], ["Normalize_level", "0.0"], ["Selection", "3.0"], ["Wet_level_dB", "0.0"]]
+[[process.praat_preset_menus.options]]
+option = 6
+values = [["Crescendo_dB", "0.0"], ["Density_compensation", "0.0"], ["First_repetition_dB", "0.0"], ["Normalize_level", "0.0"], ["Selection", "4.0"], ["Wet_level_dB", "0.0"]]
+
 [[process.params]]
 name = "Compositional_preset"
 description = ""
@@ -88732,7 +88809,6 @@ integer = true
 [[process.params]]
 name = "First_repetition_dB"
 praat_pause_block = 1
-praat_auto_seed = "first_repetition_dB"
 description = ""
 automatable = false
 kind = "number"
@@ -88746,7 +88822,6 @@ scale = "plain"
 [[process.params]]
 name = "Crescendo_dB"
 praat_pause_block = 1
-praat_auto_seed = "crescendo_dB"
 description = ""
 automatable = false
 kind = "number"
@@ -88760,7 +88835,6 @@ scale = "plain"
 [[process.params]]
 name = "Density_compensation"
 praat_pause_block = 1
-praat_auto_seed = "density_compensation"
 description = ""
 automatable = false
 kind = "number"
@@ -88795,7 +88869,6 @@ scale = "plain"
 [[process.params]]
 name = "Wet_level_dB"
 praat_pause_block = 1
-praat_auto_seed = "wet_level_dB"
 description = ""
 automatable = false
 kind = "number"
@@ -88818,28 +88891,26 @@ default = 0
 [[process.params]]
 name = "Event_release_ms"
 praat_pause_block = 1
-praat_auto_seed = "event_release_ms"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 10.0
 exponential = false
 scale = "plain"
 
 [[process.params]]
 name = "Cell_release_ms"
 praat_pause_block = 1
-praat_auto_seed = "cell_release_ms"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 15.0
 exponential = false
 scale = "plain"
 
@@ -88951,14 +89022,13 @@ scale = "plain"
 name = "Grid_interval_s"
 praat_pause_block = 3
 shown_any = [[["Quantization", [2, 3]]]]
-praat_auto_seed = "grid_interval_s"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 0.5
 exponential = false
 scale = "plain"
 
@@ -88966,14 +89036,13 @@ scale = "plain"
 name = "Grid_ratio"
 praat_pause_block = 3
 shown_any = [[["Quantization", [3]]]]
-praat_auto_seed = "grid_ratio"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 1.3
 exponential = false
 scale = "plain"
 
@@ -89020,14 +89089,13 @@ default = 0
 name = "Start_strength"
 praat_pause_block = 3
 shown_any = [[["Quantization", [2, 3, 4]]]]
-praat_auto_seed = "start_strength"
 description = ""
 automatable = false
 kind = "number"
 min = -inf
 max = inf
 step = 0.01
-default = 0.0
+default = 65.0
 exponential = false
 scale = "plain"
 
@@ -89035,14 +89103,13 @@ scale = "plain"
 name = "Target_strength"
 praat_pause_block = 3
 shown_any = [[["Quantization", [2, 3, 4]]]]
-praat_auto_seed = "target_strength"
 description = ""
 automatable = false
 kind = "number"
 min = -inf
 max = inf
 step = 0.01
-default = 0.0
+default = 100.0
 exponential = false
 scale = "plain"
 
@@ -89050,14 +89117,13 @@ scale = "plain"
 name = "Quantization_transition_s"
 praat_pause_block = 3
 shown_any = [[["Quantization", [2, 3, 4]]]]
-praat_auto_seed = "quantization_transition_s"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 300.0
 exponential = false
 scale = "plain"
 
@@ -89197,14 +89263,13 @@ default = "custom_delays_s$"
 name = "Delay_base_s"
 praat_pause_block = 7
 shown_any = [[["Delay_distribution", [3, 4, 5, 6]]]]
-praat_auto_seed = "delay_base_s"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 10.0
 exponential = false
 scale = "plain"
 
@@ -89212,14 +89277,13 @@ scale = "plain"
 name = "Delay_ratio"
 praat_pause_block = 7
 shown_any = [[["Delay_distribution", [3]]]]
-praat_auto_seed = "delay_ratio"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 2.0
 exponential = false
 scale = "plain"
 
@@ -89227,14 +89291,13 @@ scale = "plain"
 name = "Interval_gap_s"
 praat_pause_block = 7
 shown_any = [[["Delay_distribution", [5, 6]]]]
-praat_auto_seed = "interval_gap_s"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 15.0
 exponential = false
 scale = "plain"
 
@@ -89242,14 +89305,13 @@ scale = "plain"
 name = "Interval_step_s"
 praat_pause_block = 7
 shown_any = [[["Delay_distribution", [5, 6]]]]
-praat_auto_seed = "interval_step_s"
 description = ""
 automatable = false
 kind = "number"
 min = -inf
 max = inf
 step = 0.01
-default = 0.0
+default = 5.0
 exponential = false
 scale = "plain"
 
@@ -89257,14 +89319,13 @@ scale = "plain"
 name = "Random_min_s"
 praat_pause_block = 7
 shown_any = [[["Delay_distribution", [7]]]]
-praat_auto_seed = "random_min_s"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 5.0
 exponential = false
 scale = "plain"
 
@@ -89272,14 +89333,13 @@ scale = "plain"
 name = "Random_max_s"
 praat_pause_block = 7
 shown_any = [[["Delay_distribution", [7]]]]
-praat_auto_seed = "random_max_s"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 120.0
 exponential = false
 scale = "plain"
 
@@ -89306,7 +89366,6 @@ default = 0
 name = "Start_level_dB"
 praat_pause_block = 8
 shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
-praat_auto_seed = "start_level_dB"
 description = ""
 automatable = false
 kind = "number"
@@ -89321,14 +89380,13 @@ scale = "plain"
 name = "Target_level_dB"
 praat_pause_block = 8
 shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
-praat_auto_seed = "target_level_dB"
 description = ""
 automatable = false
 kind = "number"
 min = -inf
 max = inf
 step = 0.01
-default = 0.0
+default = -30.0
 exponential = false
 scale = "plain"
 
@@ -89336,7 +89394,6 @@ scale = "plain"
 name = "Dynamic_start"
 praat_pause_block = 8
 shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
-praat_auto_seed = "dynamic_start"
 description = ""
 automatable = false
 kind = "number"
@@ -89351,14 +89408,13 @@ scale = "plain"
 name = "Dynamic_duration"
 praat_pause_block = 8
 shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
-praat_auto_seed = "dynamic_duration"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 100.0
 exponential = false
 scale = "plain"
 
@@ -89366,14 +89422,13 @@ scale = "plain"
 name = "Peak_position_percent"
 praat_pause_block = 8
 shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]]]
-praat_auto_seed = "peak_position_percent"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 50.0
 exponential = false
 scale = "plain"
 
@@ -89472,7 +89527,6 @@ default = "target_positions$"
 name = "Spatial_start"
 praat_pause_block = 9
 shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
-praat_auto_seed = "spatial_start"
 description = ""
 automatable = false
 kind = "number"
@@ -89487,14 +89541,13 @@ scale = "plain"
 name = "Spatial_duration"
 praat_pause_block = 9
 shown_any = [[["Structure", [3]], ["Continuous_delay_architecture", [3]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]]]
-praat_auto_seed = "spatial_duration"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 100.0
 exponential = false
 scale = "plain"
 
@@ -89520,7 +89573,6 @@ default = "spatial_durations$"
 name = "First_entry"
 praat_pause_block = 10
 shown_any = [[["Layer_lifecycle", [2, 4]]]]
-praat_auto_seed = "first_entry"
 description = ""
 automatable = false
 kind = "number"
@@ -89535,14 +89587,13 @@ scale = "plain"
 name = "Entry_step"
 praat_pause_block = 10
 shown_any = [[["Layer_lifecycle", [2, 4]]]]
-praat_auto_seed = "entry_step"
 description = ""
 automatable = false
 kind = "number"
 min = -inf
 max = inf
 step = 0.01
-default = 0.0
+default = 10.0
 exponential = false
 scale = "plain"
 
@@ -89550,14 +89601,13 @@ scale = "plain"
 name = "Entry_fade"
 praat_pause_block = 10
 shown_any = [[["Layer_lifecycle", [2, 4]]]]
-praat_auto_seed = "entry_fade"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 5.0
 exponential = false
 scale = "plain"
 
@@ -89565,14 +89615,13 @@ scale = "plain"
 name = "First_exit"
 praat_pause_block = 10
 shown_any = [[["Layer_lifecycle", [3, 4]]]]
-praat_auto_seed = "first_exit"
 description = ""
 automatable = false
 kind = "number"
 min = -inf
 max = inf
 step = 0.01
-default = 0.0
+default = 50.0
 exponential = false
 scale = "plain"
 
@@ -89580,14 +89629,13 @@ scale = "plain"
 name = "Exit_step"
 praat_pause_block = 10
 shown_any = [[["Layer_lifecycle", [3, 4]]]]
-praat_auto_seed = "exit_step"
 description = ""
 automatable = false
 kind = "number"
 min = -inf
 max = inf
 step = 0.01
-default = 0.0
+default = 10.0
 exponential = false
 scale = "plain"
 
@@ -89595,14 +89643,13 @@ scale = "plain"
 name = "Exit_fade"
 praat_pause_block = 10
 shown_any = [[["Layer_lifecycle", [3, 4]]]]
-praat_auto_seed = "exit_fade"
 description = ""
 automatable = false
 kind = "number"
 min = 0.0
 max = inf
 step = 0.01
-default = 0.0
+default = 10.0
 exponential = false
 scale = "plain"
 

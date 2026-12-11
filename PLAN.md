@@ -1116,8 +1116,13 @@ Sub-steps:
         `row_shown_any`), duplicate rows on a page merged, live rows hidden, the conflict row
         labelled "If the duration conflicts" (`label`), If_returns_exceed_the_window without
         "Ask" (`praat_option_values`), `praat_page_resets`. Real-Praat test: an offline render.
-        Next: panel (labels, resets, auto rows), the preset menus filling rows, the
-        continuous-delay note, "Open the repetitions as files".
+        Step 2-3 built: row labels, several pages' Standards; `praat_preset_menus` computed by
+        the converter from the script (cp_* defaults and blocks, the x = cp_x copies, the
+        presetRow$ playback table); choosing an option fills its rows, editing a covered row
+        switches the menu to Manual / Custom, Standards resets a page to what the presets give;
+        the rows the script fills itself got Manual / Faithful values as defaults. Checked on
+        Xvfb: Competing Memories → Playback Undercurrent, Range_s 37, Interval_s 11.3; editing
+        Range_s → Manual. Next: the continuous-delay note, "Open the repetitions as files".
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
