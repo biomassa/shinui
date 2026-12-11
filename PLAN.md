@@ -859,6 +859,15 @@ Sub-steps:
       SelfAttentionLatent, SpectralPermute, TemporalElasticity). Found: Praat's GUI asks
       permission (trust window) before a script started this way writes a file or runs a
       command (asked 2026-12-11).
+- [x] rodio 0.22 -> 0.23 (no code changes) and symphonia 0.5.5 -> 0.6 (import code ported:
+      probe/default_track(TrackType::Audio)/make_audio_decoder/copy_to_vecs_planar,
+      next_packet Ok(None) ends the stream) (user, 2026-12-11). Tests pass, FLAC/AIFF import
+      included. Playback not heard (null sink).
+- [ ] praatAudioTools CDP/ scripts (decided 2026-12-11, user; LOWEST priority, after all the
+      priority / major work): exclude CDP_Chain_1-3 and
+      CDP_Composition_1-3 and rebuild them as shinui presets (format still to ask: node-window
+      patch or chain preset); keep Intensity_Driven_Temporal_Walk, Spectral_Anticipation,
+      Spectral_Hysteresis (Praat analysis driving CDP). Exclude only once the presets exist.
 - [ ] gui_blocking review, one script at a time (started 2026-12-10, user):
   The user answers quickly in this review and will refine while testing (2026-12-10): these
   decisions are provisional.

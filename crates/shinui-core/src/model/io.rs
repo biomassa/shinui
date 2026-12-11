@@ -57,23 +57,24 @@ pub fn probe_header(path: impl AsRef<Path>) -> Option<HeaderInfo> {
             Some(HeaderInfo { sample_rate: i.sample_rate, bits_per_sample: i.bits_per_sample, channels: i.channels, frames: i.frame_count })
         }
         "flac" | "aif" | "aiff" => {
-            use symphonia::core::formats::FormatOptions;
+            use symphonia::core::formats::probe::Hint;
+            use symphonia::core::formats::{FormatOptions, TrackType};
             use symphonia::core::io::MediaSourceStream;
             use symphonia::core::meta::MetadataOptions;
-            use symphonia::core::probe::Hint;
             let file = std::fs::File::open(path).ok()?;
             let stream = MediaSourceStream::new(Box::new(file), Default::default());
             let mut hint = Hint::new();
             hint.with_extension(&ext);
-            let probed = symphonia::default::get_probe()
-                .format(&hint, stream, &FormatOptions::default(), &MetadataOptions::default())
+            let format = symphonia::default::get_probe()
+                .probe(&hint, stream, FormatOptions::default(), MetadataOptions::default())
                 .ok()?;
-            let params = &probed.format.default_track()?.codec_params;
+            let track = format.default_track(TrackType::Audio)?;
+            let params = track.codec_params.as_ref()?.audio()?;
             Some(HeaderInfo {
                 sample_rate: params.sample_rate?,
                 bits_per_sample: params.bits_per_sample.unwrap_or(32) as u16,
-                channels: params.channels?.count(),
-                frames: params.n_frames.unwrap_or(0),
+                channels: params.channels.as_ref()?.count(),
+                frames: track.num_frames.unwrap_or(0),
             })
         }
         _ => None,
@@ -89,13 +90,12 @@ pub fn probe_header(path: impl AsRef<Path>) -> Option<HeaderInfo> {
 /// sits next to the audio file rather than inside it and so is format-agnostic by
 /// construction.
 fn load_symphonia(path: &Path) -> color_eyre::Result<Document> {
-    use symphonia::core::audio::Signal;
-    use symphonia::core::codecs::DecoderOptions;
+    use symphonia::core::codecs::audio::AudioDecoderOptions;
     use symphonia::core::errors::Error as SymphoniaError;
-    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::formats::probe::Hint;
+    use symphonia::core::formats::{FormatOptions, TrackType};
     use symphonia::core::io::MediaSourceStream;
     use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
 
     let file = std::fs::File::open(path)?;
     let stream = MediaSourceStream::new(Box::new(file), Default::default());
@@ -103,23 +103,29 @@ fn load_symphonia(path: &Path) -> color_eyre::Result<Document> {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
-    let probed = symphonia::default::get_probe().format(
+    let mut format = symphonia::default::get_probe().probe(
         &hint,
         stream,
-        &FormatOptions::default(),
-        &MetadataOptions::default(),
+        FormatOptions::default(),
+        MetadataOptions::default(),
     )?;
-    let mut format = probed.format;
     let track = format
-        .default_track()
+        .default_track(TrackType::Audio)
         .ok_or_else(|| color_eyre::eyre::eyre!("no audio track in {}", path.display()))?;
     let track_id = track.id;
-    let params = track.codec_params.clone();
+    let num_frames = track.num_frames;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
+        .ok_or_else(|| color_eyre::eyre::eyre!("no audio track in {}", path.display()))?
+        .clone();
     let sample_rate = params
         .sample_rate
         .ok_or_else(|| color_eyre::eyre::eyre!("{} declares no sample rate", path.display()))?;
     let channel_count = params
         .channels
+        .as_ref()
         .map(|c| c.count())
         .ok_or_else(|| color_eyre::eyre::eyre!("{} declares no channels", path.display()))?;
     // 32 matches `Document::bits_per_sample`'s "synthesized buffer" default — a format that
@@ -127,19 +133,20 @@ fn load_symphonia(path: &Path) -> color_eyre::Result<Document> {
     let bits_per_sample = params.bits_per_sample.unwrap_or(32) as u16;
 
     let mut decoder =
-        symphonia::default::get_codecs().make(&params, &DecoderOptions::default())?;
+        symphonia::default::get_codecs().make_audio_decoder(&params, &AudioDecoderOptions::default())?;
     let mut channels: Vec<Vec<f32>> = vec![Vec::new(); channel_count];
-    if let Some(frames) = params.n_frames {
+    if let Some(frames) = num_frames {
         for ch in &mut channels {
             ch.reserve(frames as usize);
         }
     }
 
+    let mut planes: Vec<Vec<f32>> = Vec::new();
     loop {
+        // symphonia 0.6 ends the stream with `Ok(None)`; an I/O EOF still ends it too.
         let packet = match format.next_packet() {
-            Ok(p) => p,
-            // The reader signals a clean end of stream as an I/O EOF rather than a dedicated
-            // variant, so this is the normal way out of the loop, not an error path.
+            Ok(Some(p)) => p,
+            Ok(None) => break,
             Err(SymphoniaError::IoError(e))
                 if e.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
@@ -147,21 +154,15 @@ fn load_symphonia(path: &Path) -> color_eyre::Result<Document> {
             }
             Err(e) => return Err(e.into()),
         };
-        if packet.track_id() != track_id {
+        if packet.track_id != track_id {
             continue;
         }
         match decoder.decode(&packet) {
             Ok(decoded) => {
-                // Convert whatever the codec produced into planar f32 in one step; every
-                // `AudioBufferRef` variant knows how to do this for itself.
-                let spec = *decoded.spec();
-                let mut buf = symphonia::core::audio::AudioBuffer::<f32>::new(
-                    decoded.capacity() as u64,
-                    spec,
-                );
-                decoded.convert(&mut buf);
-                for (ch, out) in channels.iter_mut().enumerate().take(buf.spec().channels.count()) {
-                    out.extend_from_slice(buf.chan(ch));
+                // Planar f32 in one step, whatever sample format the codec produced.
+                decoded.copy_to_vecs_planar::<f32>(&mut planes);
+                for (out, plane) in channels.iter_mut().zip(&planes) {
+                    out.extend_from_slice(plane);
                 }
             }
             // A corrupt packet mid-file is recoverable: symphonia's own guidance is to skip

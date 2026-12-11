@@ -288,8 +288,9 @@ structure, and most of its channels are empty, so Remove Empty Channels has some
 
 `io::load_audio` dispatches on extension: `.wav` to `load_wav`, `.flac`/`.aif`/`.aiff` to
 symphonia. This routing matters: `load_wav` is the only reader that reads BWF `cue `/`adtl` markers
-and `bext`. symphonia is pinned to **0.5.5**, the version rodio already uses; 0.6 would add a second
-copy. MP3 is export-only and not in `IMPORT_EXTENSIONS`. The CDP runner still calls `load_wav`
+and `bext`. symphonia is **0.6** (bumped
+2026-12-11 with rodio 0.23). rodio is built without its decoders, so shinui has one copy of
+symphonia; check `cargo tree -d` if that changes. MP3 is export-only and not in `IMPORT_EXTENSIONS`. The CDP runner still calls `load_wav`
 directly.
 
 `App::wav_save_path` gates all three in-place save paths. A buffer loaded from `.flac`/`.aif` has no
