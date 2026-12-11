@@ -413,7 +413,8 @@ fn run_job_body(
                      scripts are probably a different version"
                 )));
             }
-            source = source.replacen(old.as_str(), new, 1);
+            // `{run_dir}`: this run's own folder (Bolero's repetitions are saved there).
+            source = source.replacen(old.as_str(), &new.replace("{run_dir}", &temp_dir.to_string_lossy()), 1);
         }
 
         // A `py`-group script picks its own interpreter, and on macOS picks an absolute path that
@@ -1932,6 +1933,19 @@ mod tests {
         job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, python_venv_interpreter(&state_dir()).as_deref(), 1).expect("plans");
         let out = run(&job).expect("continuous delay runs");
         assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
+        // "Open the repetitions as files": the separate repetitions come back as extras.
+        values[idx("Structure")] = ParamValue::Choice(0);
+        values[idx("Open the repetitions as files")] = ParamValue::Toggle(true);
+        let mut job = job_with("", Duration::from_secs(300));
+        job.prefs_dir = prepare_prefs_dir(&prefs_root, &checkout);
+        let tone: Vec<f32> = (0..88_200).map(|i| (i as f32 * 0.05).sin() * 0.3 * ((i / 4410) % 2) as f32).collect();
+        job.inputs = vec![vec![tone]];
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, python_venv_interpreter(&state_dir()).as_deref(), 1).expect("plans");
+        let out = run(&job).expect("repetitions run");
+
+        assert_eq!(out.result.len(), 2, "the main result is the stereo render, not the repetitions");
+        assert_eq!(out.extras.len(), 1, "the repetitions came back as one Sound");
+        assert_eq!(out.extras[0].1.len(), 3, "one channel per repetition");
     }
 
     #[test]

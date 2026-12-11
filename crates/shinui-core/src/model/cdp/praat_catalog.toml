@@ -88523,55 +88523,58 @@ output_new_buffer = true
 input = "wav"
 praat_pause_keep = [{ block = 0, lines = ["structure = structure", "range_s = number(string$ (range_s))", "repetitions = number(string$ (repetitions))", "interval_s = number(string$ (interval_s))", "quantization = quantization", "advanced_settings = advanced_settings"] }]
 praat_report = true
-praat_source_edits = [["    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"], ["    beginPause: \"Bolero Delay Machine \" + version$ + \" - review: \" + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> \"\"\n            @splitBar: replace$ (cdReview.notes$, newline$, \"|\", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> \"\"\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then \"READY: the engine starts and waits for START (nothing is recorded before START).\" else \"Render: nothing is saved automatically.\" fi\n    .c = endPause: \"Cancel\", .go$, 2, 1\n", "    appendInfoLine: \"\"\n    appendInfoLine: \"Review: \", presetLabel$\n    for .i to cdReview.n\n        appendInfoLine: cdReview.l$[.i]\n    endfor\n    if cdReview.notes$ <> \"\"\n        appendInfoLine: cdReview.notes$\n    endif\n    .c = 2\n"], ["        if duration_choice = 1\n            offline_duration = 1\n", "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n        appendInfoLine: \"Natural completion: \", extractLine$ (pl$, newline$ + \"plan_planned_s=\"), \" s   |   requested: \", cfReq$, \" s   ->   \", if duration_choice = 1 then \"Natural Completion (T + Dmax)\" else if duration_choice = 2 then \"Fixed Duration at the requested length - allow completion\" else \"Fixed Duration at the requested length - truncate (Event release fade)\" fi fi\n        if duration_choice = 1\n            offline_duration = 1\n"]]
+praat_source_edits = [["    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"], ["    beginPause: \"Bolero Delay Machine \" + version$ + \" - review: \" + presetLabel$\n        for .i to cdReview.n\n            comment: cdReview.l$[.i]\n        endfor\n        if cdReview.notes$ <> \"\"\n            @splitBar: replace$ (cdReview.notes$, newline$, \"|\", 0)\n            for .i to splitBar.n\n                if splitBar.f$[.i] <> \"\"\n                    comment: splitBar.f$[.i]\n                endif\n            endfor\n        endif\n        comment: if .live then \"READY: the engine starts and waits for START (nothing is recorded before START).\" else \"Render: nothing is saved automatically.\" fi\n    .c = endPause: \"Cancel\", .go$, 2, 1\n", "    appendInfoLine: \"\"\n    appendInfoLine: \"Review: \", presetLabel$\n    for .i to cdReview.n\n        appendInfoLine: cdReview.l$[.i]\n    endfor\n    if cdReview.notes$ <> \"\"\n        appendInfoLine: cdReview.notes$\n    endif\n    .c = 2\n"], ["saveWordUsed$ = saveWord$[save_performance]\n", "if open_the_repetitions_as_files\n    save_performance = 3\n    save_folder$ = \"{run_dir}/repetitions\"\nelse\n    save_performance = 1\nendif\nsaveWordUsed$ = saveWord$[save_performance]\n"], ["        if duration_choice = 1\n            offline_duration = 1\n", "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n        appendInfoLine: \"Natural completion: \", extractLine$ (pl$, newline$ + \"plan_planned_s=\"), \" s   |   requested: \", cfReq$, \" s   ->   \", if duration_choice = 1 then \"Natural Completion (T + Dmax)\" else if duration_choice = 2 then \"Fixed Duration at the requested length - allow completion\" else \"Fixed Duration at the requested length - truncate (Event release fade)\" fi fi\n        if duration_choice = 1\n            offline_duration = 1\n"]]
 praat_page_resets = [[1, "Standards"], [2, "Standards"], [3, "Standards"], [4, "Standards"], [5, "Standards"], [7, "Standards"], [8, "Standards"], [9, "Standards"], [10, "Standards"]]
 praat_conflicts = { header = "{Continuous_delay_architecture} reads complete, continuous streams (no cell selection, no forgetting, no onset quantization).  These settings are needed:", items = [{ when = [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Compositional_process", [2, 3, 4]]]], text = "Compositional process: Standard   (now {Compositional_process})" }, { when = [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Selection", [1, 2, 3]]]], text = "Selection: No selection   (now {Selection})" }, { when = [[["Structure", [3]], ["Continuous_delay_architecture", [2, 3]], ["Quantization", [2, 3, 4]]]], text = "Quantization: Off   (now {Quantization})" }, { when = [[["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Dynamic_trajectory_mode", [2, 3, 4, 5]]], [["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Spatial_trajectory_mode", [2, 3, 4, 5, 6, 7]]], [["Structure", [3]], ["Continuous_delay_architecture", [2]], ["Layer_lifecycle", [2, 3, 4, 5]]]], text = "Independent Delays has no trajectories: Dynamic Off, Spatial Fixed, Lifecycle Off" }] }
+praat_extra_sounds = ["Open the repetitions as files", "Bolero_Repetitions"]
+praat_extra_label = "repetition"
+praat_extra_split_channels = true
 praat_pause_titles = ["", "Advanced", "Compositional process", "Temporal organization", "Offline composition", "Continuous delay architecture", "", "Temporal / formal time", "Dynamic counterpoint", "Spatial counterpoint", "Structural counterpoint", "Bolero Delay Machine - check audio", "Duration", ""]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
-  { before = 1, text = "A compositional preset loads musical settings; a review dialog allows changes." },
+  { before = 1, text = "A compositional preset loads musical settings; you can change them below." },
   { before = 12, text = "Preset values are loaded below; what you change here is used for this run" },
   { before = 16, text = "Levels: R1 re the normalised level (Normalize_level on), crescendo up from R1" },
   { before = 22, text = "Articulation: how a cut return ends (event) and how a cell stops before a held-back one" },
-  { before = 25, text = "Forgetting: an event forgotten by the memory never returns in any later repetition." },
-  { before = 25, text = "R1 remembers everything; by the last repetition this share is left", section = true },
-  { before = 26, text = "Forgetting_rate: 1 = evenly over the repetitions, > 1 earlier, < 1 later" },
-  { before = 27, text = "(reproducible with a fixed Random_seed in Advanced Settings)" },
-  { before = 27, text = "Temporal Convergence: the spacing between the returns moves from Interval_s to the" },
-  { before = 27, text = "target; each return keeps its own speed and samples (only its start moves)." },
-  { before = 30, text = "Responsive Memory: a due return waits for the performer, at most Maximum_wait_s." },
-  { before = 33, text = "Live: only sound clearly louder than the loudspeakers counts as the performer.", after = true },
-  { before = 33, text = "Each return's ONSET moves toward a grid; its length, speed, material and level stay." },
-  { before = 33, text = "Shared Grid: one grid for every repetition (phase aligned)." },
-  { before = 35, text = "Custom Grids: one interval (s) per repetition, R1 first - exactly Repetitions values" },
-  { before = 42, text = "Strength in percent: 0 = free, 100 = on the grid.  Offline the transition follows Process timing.", after = true },
-  { before = 42, text = "Offline the whole source is known: recording ends with it, the render ends when the memory is exhausted." },
-  { before = 43, text = "Fit: the spacing of the returns is scaled (never the sound); the result says how close it came." },
-  { before = 46, text = "Process timing scales Temporal Convergence and the quantization trajectory, not Range / Cell / Undercurrent." },
-  { before = 48, text = "Only silence the scheduler adds is trimmed; the source's own silences and decays stay.", after = true },
-  { before = 48, text = "Continuous delay only.  Classic: D_k = k x Interval_s (the memory follows the delays, never the reverse)." },
-  { before = 49, text = "Independent Delays / Process Counterpoint: one fixed delay per layer" },
-  { before = 50, text = "Process Counterpoint only - Off / Fixed bypass the component", section = true },
-  { before = 54, text = "Custom: exactly one delay (s) per layer, R1 first; the order is kept (not sorted)." },
-  { before = 55, text = "Geometric: D_k = Delay_base_s x Delay_ratio^(k-1)" },
-  { before = 59, text = "Seeded Random: uniform between the limits, from Random_seed (Advanced), drawn once, not sorted" },
-  { before = 61, text = "Layer gain over formal time (raised cosine, holds its end values); the read position never changes." },
-  { before = 61, text = "The shape gives the direction between the two levels (crescendo low -> high, arch low -> high -> low ...)." },
-  { before = 61, text = "Shapes per layer (comma separated; Custom: empty = the shape below)", section = true },
-  { before = 68, text = "Competing: group B takes the mirrored shape.  Groups (A/B per layer; empty = A, B, A, B ...)", section = true },
-  { before = 69, text = "Per layer (comma separated, one value per layer; empty = the shared value above)", section = true },
-  { before = 74, text = "Pan -1 (left) ... +1 (right), equal power.  Stereo only: Discrete routing is not remapped." },
-  { before = 75, text = "Shapes per layer (comma separated; empty = the shape above)", section = true },
-  { before = 76, text = "Start and target positions, one per layer (required)", section = true },
-  { before = 80, text = "Custom timing per layer (empty = the shared values above)", section = true },
-  { before = 82, text = "Entry = the start of the fade-in, Exit = the start of the fade-out (raised cosine)." },
-  { before = 82, text = "A silent layer keeps reading (never restarted); nothing sounds before it has been recorded." },
-  { before = 82, text = "Entry of R k = First_entry + (k-1) x Entry_step" },
-  { before = 85, text = "Exit of R k = First_exit + (k-1) x Exit_step" },
-  { before = 88, text = "One value per layer (comma separated); a negative time = no entry / no exit", section = true },
-  { before = 92, text = "compositional decisions and are never scaled." },
+  { before = 26, text = "Forgetting: an event forgotten by the memory never returns in any later repetition." },
+  { before = 26, text = "R1 remembers everything; by the last repetition this share is left", section = true },
+  { before = 27, text = "Forgetting_rate: 1 = evenly over the repetitions, > 1 earlier, < 1 later" },
+  { before = 28, text = "(reproducible with a fixed Random_seed in Advanced Settings)" },
+  { before = 28, text = "Temporal Convergence: the spacing between the returns moves from Interval_s to the" },
+  { before = 28, text = "target; each return keeps its own speed and samples (only its start moves)." },
+  { before = 31, text = "Responsive Memory: a due return waits for the performer, at most Maximum_wait_s." },
+  { before = 34, text = "Live: only sound clearly louder than the loudspeakers counts as the performer.", after = true },
+  { before = 34, text = "Each return's ONSET moves toward a grid; its length, speed, material and level stay." },
+  { before = 34, text = "Shared Grid: one grid for every repetition (phase aligned)." },
+  { before = 36, text = "Custom Grids: one interval (s) per repetition, R1 first - exactly Repetitions values" },
+  { before = 43, text = "Strength in percent: 0 = free, 100 = on the grid.  Offline the transition follows Process timing.", after = true },
+  { before = 43, text = "Offline the whole source is known: recording ends with it, the render ends when the memory is exhausted." },
+  { before = 44, text = "Fit: the spacing of the returns is scaled (never the sound); the result says how close it came." },
+  { before = 47, text = "Process timing scales Temporal Convergence and the quantization trajectory, not Range / Cell / Undercurrent." },
+  { before = 49, text = "Only silence the scheduler adds is trimmed; the source's own silences and decays stay.", after = true },
+  { before = 49, text = "Continuous delay only.  Classic: D_k = k x Interval_s (the memory follows the delays, never the reverse)." },
+  { before = 50, text = "Independent Delays / Process Counterpoint: one fixed delay per layer" },
+  { before = 51, text = "Process Counterpoint only - Off / Fixed bypass the component", section = true },
+  { before = 55, text = "Custom: exactly one delay (s) per layer, R1 first; the order is kept (not sorted)." },
+  { before = 56, text = "Geometric: D_k = Delay_base_s x Delay_ratio^(k-1)" },
+  { before = 60, text = "Seeded Random: uniform between the limits, from Random_seed (Advanced), drawn once, not sorted" },
+  { before = 62, text = "Layer gain over formal time (raised cosine, holds its end values); the read position never changes." },
+  { before = 62, text = "The shape gives the direction between the two levels (crescendo low -> high, arch low -> high -> low ...)." },
+  { before = 62, text = "Shapes per layer (comma separated; Custom: empty = the shape below)", section = true },
+  { before = 69, text = "Competing: group B takes the mirrored shape.  Groups (A/B per layer; empty = A, B, A, B ...)", section = true },
+  { before = 70, text = "Per layer (comma separated, one value per layer; empty = the shared value above)", section = true },
+  { before = 75, text = "Pan -1 (left) ... +1 (right), equal power.  Stereo only: Discrete routing is not remapped." },
+  { before = 76, text = "Shapes per layer (comma separated; empty = the shape above)", section = true },
+  { before = 77, text = "Start and target positions, one per layer (required)", section = true },
+  { before = 81, text = "Custom timing per layer (empty = the shared values above)", section = true },
+  { before = 83, text = "Entry = the start of the fade-in, Exit = the start of the fade-out (raised cosine)." },
+  { before = 83, text = "A silent layer keeps reading (never restarted); nothing sounds before it has been recorded." },
+  { before = 83, text = "Entry of R k = First_entry + (k-1) x Entry_step" },
+  { before = 86, text = "Exit of R k = First_exit + (k-1) x Exit_step" },
+  { before = 89, text = "One value per layer (comma separated); a negative time = no entry / no exit", section = true },
+  { before = 93, text = "compositional decisions and are never scaled." },
 ]
 
 [[process.praat_preset_menus]]
@@ -88914,6 +88917,14 @@ step = 0.01
 default = 15.0
 exponential = false
 scale = "plain"
+
+[[process.params]]
+name = "Open the repetitions as files"
+praat_pause_block = 1
+description = ""
+automatable = false
+kind = "toggle"
+default = false
 
 [[process.params]]
 name = "Memory_retention_percent"

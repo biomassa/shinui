@@ -1216,7 +1216,11 @@ mod tests {
         let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
         let mut unread = Vec::new();
         for def in catalog.processes.iter().filter(|d| d.backend() == Backend::Praat) {
-            let Ok(source) = std::fs::read_to_string(checkout.join(&def.bin)) else { continue };
+            let Ok(mut source) = std::fs::read_to_string(checkout.join(&def.bin)) else { continue };
+            // The run copy's edits can read a row of shinui's own (Bolero's repetitions toggle).
+            for (old, new) in &def.praat_source_edits {
+                source = source.replacen(old.as_str(), new, 1);
+            }
             for param in &def.params {
                 if param.name == "Internal Preset"
                     || param.praat_directory_var.is_some()

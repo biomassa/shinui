@@ -3028,6 +3028,7 @@ mod tests {
             praat_page_reset: None,
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
+            praat_extra_split_channels: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),

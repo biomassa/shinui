@@ -491,7 +491,14 @@ impl RealExecutor {
             PraatError::Cancelled => NodeError::Cancelled,
             other => NodeError::Praat(other),
         })?;
+        let mut out = out;
+        if def.praat_extra_split_channels {
+            out.extras = out.extras.into_iter().flat_map(|(rate, chans)| chans.into_iter().map(move |c| (rate, vec![c]))).collect();
+        }
         let item_names: Vec<String> = match &def.praat_extra_label {
+            Some(label) if !out.extras.is_empty() && def.praat_extra_split_channels => std::iter::once("{name}".to_string())
+                .chain((1..=out.extras.len()).map(|k| format!("{{name}} – {label} {k}")))
+                .collect(),
             Some(label) if !out.extras.is_empty() => std::iter::once("{name}".to_string())
                 .chain((0..out.extras.len()).map(|k| format!("{{name}} – {label} {}", (b'A' + (k % 26) as u8) as char)))
                 .collect(),

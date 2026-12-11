@@ -46,3 +46,5 @@ installed is listed here. Installed so far in this review: none.
 | Gestural Interplay | Keep caches between runs, Use analysis cache, Audio cache MB, Cache action, Validation folder (and their notes) | each shinui run starts a fresh Praat; validation is a developer check |
 | Gestural Correspondence / Interplay | the toggles that open their settings pages | the pages are always in the panel |
 | Kotoński FSM Event Generator | Advanced_settings (the pages show by engine) | the pages are always in the panel, by engine |
+| Bolero Delay Machine | Live – microphone, the two device utilities, and the live-only rows (Sample_rate, Session_minutes, Feedback_protection, Calibration_sound, Input/Output_device, Live_prospective_duration_s) | offline only (decided) |
+| Bolero Delay Machine | Save_performance, Save_folder; the plan review dialog; the "Ask" choice of If_returns_exceed_the_window; Praat's trust question | replaced by "Open the repetitions as files"; the review goes to the Report; trust is granted in shinui's run copy |

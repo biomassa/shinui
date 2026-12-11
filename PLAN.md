@@ -1084,7 +1084,7 @@ Sub-steps:
         (values incl. Transition logic Cycle), the source note. Noticed: Ctrl+K search does not
         match "kotonski" for "Kotoński" (accents not folded); decided: the process search (Ctrl+K
         and the PROCESSES filter) ignores accents (user, 2026-12-11).
-  - [ ] `py/Bolero_Delay_Machine.praat` (decided 2026-12-11): native, offline only ("Selected
+  - [x] `py/Bolero_Delay_Machine.praat` (decided 2026-12-11): native, offline only ("Selected
         Sound"); Live – microphone and the two device utilities left out. Built step by step
         (15 pages, 3 the converter can't read yet, dialogs during the run); page rules and the
         mid-run dialogs asked as they come up.
@@ -1128,8 +1128,14 @@ Sub-steps:
         review edit had swallowed `if .c = 1`, so a continuous delay stopped with "Cancelled at
         the review"; notes after a page's last field are marked `after` in the catalog and end
         that page (the Offline composition note had shown on the next page). Real-Praat test
-        also renders a continuous delay (Independent Delays). Next: "Open the repetitions as
-        files".
+        also renders a continuous delay (Independent Delays).
+        Step 5 built (2026-12-12): "Open the repetitions as files" (end of the Advanced page;
+        `extra_rows` now go after their page's last row) sets save_performance 3 into the run
+        folder; the repetitions Sound is split per channel (`praat_extra_split_channels`), named
+        "<result> – repetition 1…" (user kept the app's naming). The driver now takes the main
+        result as the last Sound that is not an extra (the render, not the repetitions). Main
+        note reworded to "…you can change them below." (user). Checked on Xvfb: 6 repetitions
+        open beside the stereo result.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

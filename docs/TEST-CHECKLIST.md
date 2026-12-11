@@ -216,6 +216,13 @@ in the gui_blocking review and planned to refine while testing.
   new file with that many channels. **Listen** to the stereo result and the motion. **(P)**
 - Score-related scripts (OM Score Transformer, Pitch Contour Graphic Score, Formant to MusicXML)
   are excluded for now: they should not appear in PROCESSES.
+- Bolero Delay Machine (offline only): a render of b.wav (Apply → new file, stereo). Compositional
+  preset "Competing Memories" → Playback_preset Undercurrent, Range_s 37, Interval_s 11.3;
+  editing Range_s → Manual. Standards on a page resets it. Structure "Continuous delay" with
+  Independent Delays and Compositional_process Forgetting → the script's warning in the panel,
+  Apply greyed; Standard again → Apply back. Advanced ▸ "Open the repetitions as files" → one file
+  per repetition ("… – repetition 1" …) beside the result. Match Source / Fit to Target → "If the
+  duration conflicts" row; the Report says when it applied. **Listen.** **(P)**
 
 ## Node window
 - The hands-on review of the node window as a whole is still open (PLAN.md).

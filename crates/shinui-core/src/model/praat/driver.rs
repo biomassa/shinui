@@ -294,6 +294,20 @@ pub fn driver_script(
         None => String::new(),
     };
 
+    // With extras, the main result is the last Sound that is not one of them: Bolero reads its
+    // saved repetitions in after the render, and the last Sound would be those.
+    let main_pick = match &options.extra_sounds {
+        Some(filter) => format!(
+            "for im to n\n\
+             \x20   if index(selected$(\"Sound\", im), {f}) = 0\n\
+             \x20       last = selected(\"Sound\", im)\n\
+             \x20   endif\n\
+             endfor\n",
+            f = praat_string_literal(filter)
+        ),
+        None => String::new(),
+    };
+
     // `Save as 32-bit WAV file:` rather than the plain `Save as WAV file:`, which writes 16-bit.
     // Praat cannot write float at all (its WAV writer only ever emits PCM), so int32 is the
     // widest return leg available; `model::wavread` already reads it, including the
@@ -309,6 +323,7 @@ pub fn driver_script(
          \x20   exitScript: \"praat script produced no Sound object\"\n\
          endif\n\
          last = selected(\"Sound\", n)\n\
+         {main_pick}\
          selectObject: last\n\
          Save as 32-bit WAV file: output_file$\n\
          {picture}\

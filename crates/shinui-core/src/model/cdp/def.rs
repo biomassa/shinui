@@ -1482,6 +1482,10 @@ pub struct ProcessDef {
     /// "<result> – <label> A", "B"… (Gestural Interplay's voices, decided 2026-12-11).
     #[serde(default)]
     pub praat_extra_label: Option<String>,
+    /// Each extra Sound's channels open as separate files, numbered "<label> 1", "2"… (Bolero's
+    /// repetitions, R1 = channel 1; decided 2026-12-12).
+    #[serde(default)]
+    pub praat_extra_split_channels: bool,
     /// A process that reads no Sound except while this choice holds (param, 1-based option):
     /// then it reads the active file's selection (Kotoński's "Selected Sound object", decided
     /// 2026-12-11).
@@ -2080,6 +2084,7 @@ mod tests {
             praat_page_reset: None,
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
+            praat_extra_split_channels: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2198,6 +2203,7 @@ mod tests {
             praat_page_reset: None,
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
+            praat_extra_split_channels: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2326,6 +2332,7 @@ mod tests {
             praat_page_reset: None,
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
+            praat_extra_split_channels: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2425,6 +2432,7 @@ mod tests {
             praat_page_reset: None,
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
+            praat_extra_split_channels: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2532,6 +2540,7 @@ mod tests {
             praat_page_reset: None,
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
+            praat_extra_split_channels: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2624,6 +2633,7 @@ mod tests {
             praat_page_reset: None,
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
+            praat_extra_split_channels: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),

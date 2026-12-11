@@ -1115,6 +1115,9 @@ PAUSE_HOISTS: dict[str, dict] = {
         "source_edits": [
             ("    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"),
             (BOLERO_REVIEW_OLD, BOLERO_REVIEW_NEW),
+            ("saveWordUsed$ = saveWord$[save_performance]\n",
+             "if open_the_repetitions_as_files\n    save_performance = 3\n    save_folder$ = \"{run_dir}/repetitions\"\nelse\n    save_performance = 1\nendif\n"
+             "saveWordUsed$ = saveWord$[save_performance]\n"),
             ("        if duration_choice = 1\n            offline_duration = 1\n",
              "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n"
              "        appendInfoLine: \"Natural completion: \", extractLine$ (pl$, newline$ + \"plan_planned_s=\"), \" s   |   requested: \", cfReq$, \" s   ->   \", if duration_choice = 1 then \"Natural Completion (T + Dmax)\" else if duration_choice = 2 then \"Fixed Duration at the requested length - allow completion\" else \"Fixed Duration at the requested length - truncate (Event release fade)\" fi fi\n"
@@ -1129,6 +1132,12 @@ PAUSE_HOISTS: dict[str, dict] = {
                    4: "Offline composition", 5: "Continuous delay architecture",
                    7: "Temporal / formal time", 8: "Dynamic counterpoint",
                    9: "Spatial counterpoint", 10: "Structural counterpoint", 12: "Duration"},
+        # "Open the repetitions as files" in place of Save_performance / Save_folder: the engine
+        # saves the separate repetitions into the run's own folder, and they come back as files.
+        "extra_rows": [(1, "Open the repetitions as files", False)],
+        "extra_sounds": ["Open the repetitions as files", "Bolero_Repetitions"],
+        "extra_label": "repetition",
+        "extra_split_channels": True,
         "omit_rows": {1: ["Sample_rate", "Session_minutes", "Feedback_protection", "Calibration_sound",
                           "Save_performance", "Save_folder"],
                       7: ["Live_prospective_duration_s", "Session_minutes"]},
@@ -2339,8 +2348,14 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
             deduped.append(q)
         params[:] = deduped
         # Rows of the app's own on a page (`extra_rows`): (page, name, default), toggles.
+        # Placed after that page's last row, so the page stays one page.
         for block, name, default in hoist.get("extra_rows", []):
-            params.append(Param(name=name, kind="toggle", default=default, pause_block=block))
+            row = Param(name=name, kind="toggle", default=default, pause_block=block)
+            last = max((i for i, q in enumerate(params) if q.pause_block == block), default=None)
+            if last is None:
+                params.append(row)
+            else:
+                params.insert(last + 1, row)
         for (block, name), label in hoist.get("row_labels", {}).items():
             row = next((q for q in params if q.pause_block == block and q.name == name), None)
             if row is None:
@@ -4251,6 +4266,11 @@ PHOTO_INPUTS: dict[str, str] = {
 # one. All are loud when the row or the text is gone, so an upstream edit is noticed instead of
 # silently undone.
 NOTE_EDITS: dict[str, dict] = {
+    # The review dialog is gone in shinui; the preset fills the rows below (asked 2026-12-12).
+    "py/Bolero_Delay_Machine.praat": {
+        "replace": {"A compositional preset loads musical settings; a review dialog allows changes.":
+                    "A compositional preset loads musical settings; you can change them below."},
+    },
     # Marks and settings are shinui's markers and panel rows now (asked 2026-12-11).
     "Time & Granular/Peephole_montage.praat": {
         "replace": {"Marks and all montage settings are made in the Demo window.":
@@ -5491,6 +5511,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"praat_apply_label_extra = {toml_string(label[0])}")
         if ph.get("extra_label"):
             out.append(f"praat_extra_label = {toml_string(ph['extra_label'])}")
+        if ph.get("extra_split_channels"):
+            out.append("praat_extra_split_channels = true")
         if proc.linked_rows:
             lr = proc.linked_rows
             rules = ", ".join(
