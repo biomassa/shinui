@@ -865,6 +865,29 @@ Sub-steps:
       included. Playback not heard (null sink).
 - [x] mp3lame-encoder 0.2 -> 0.3 (mp3lame-sys 0.2, LAME 4.0 bundled; no code changes; LAME
       still LGPL-2+, THIRD_PARTY_NOTICES unchanged) (user, 2026-12-11). MP3 export tests pass.
+- [ ] solid-js 2 migration: assessed 2026-12-11, not started (user decides whether/when).
+      Source: https://docs.solidjs.com/migration/from-solid-1 (no v2.0.0 release notes upstream).
+      Blockers: lucide-solid 1.90 supports only solid-js 1.x (used in 11 files: icons would need
+      another source or a Solid 2 release of it); vite-plugin-solid is replaced by
+      @solidjs/vite-plugin. What shinui would have to change (frontend: 36 files, ~11,200
+      lines):
+      - imports: solid-js/web -> @solidjs/web, solid-js/store merged into solid-js (5 files);
+        tsconfig jsxImportSource @solidjs/web.
+      - classList is a compile error (68 uses in 23 files) -> object/array form of class.
+      - store setters: path form `setValues(i, reconcile(v))` -> draft callbacks (about 20 calls
+        in ProcessPanel, store use in 3 files; reconcile in 2, produce in 1).
+      - effects: createEffect(fn) -> createEffect(compute, effect) (10 files); on(...) removed
+        (13 uses in 28 files' worth of imports) -> dependencies in the compute phase; effect
+        onCleanup -> returned cleanup; onMount -> onSettled (13 files).
+      - <Index> -> <For keyed={false}> (4 files); createResource -> async createMemo + <Loading>
+        (1 file).
+      - timing: writes are staged until the next microtask (a read right after a setter sees the
+        old value) and writes inside component bodies/memos are rejected in dev: the riskiest
+        part, needs a careful pass over every panel and the node window.
+      Plan if done: (1) wait for / pick an icon source that supports Solid 2, (2) switch the
+      build to @solidjs/vite-plugin and imports, (3) mechanical rewrites (classList, Index,
+      onMount), (4) effects and stores file by file, (5) full Xvfb pass of every panel, editor
+      and the node window. Estimate: a few days of work; nothing gained for users right now.
 - [ ] praatAudioTools CDP/ scripts (decided 2026-12-11, user; LOWEST priority, after all the
       priority / major work): exclude CDP_Chain_1-3 and
       CDP_Composition_1-3 and rebuild them as shinui presets (format still to ask: node-window
