@@ -13,6 +13,7 @@ parts of scripts. The full generated list of every excluded script, for every re
 | `Analysis/Formant_to_MusicXML_Chord_Converter.praat` | score-related (was built: Save MusicXML…) | yes, may come back |
 | `Analysis/Pitch Loop Finder.praat` | older v0.3 copy of `Pitch_Loop_Finder.praat`, which is in | no |
 | `py/TinySOL_Retrieval.praat` | needs the TinySOL descriptor database (.db files); after the 2026-12-11 bump it failed without one | no, excluded entirely |
+| `Analysis/Recursive WAV opener.praat` | a file loader; shinui's Open and BROWSE cover it | no |
 | `Analysis/Universal_Audio_IO.praat` | file utility; shinui's Open, Save As and Export cover it (batch folder conversion could come later as a shinui feature) | no |
 
 The two score scripts that were built keep their code, hoists and (ignored) tests for when they

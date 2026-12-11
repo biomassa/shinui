@@ -4031,6 +4031,9 @@ NEVER_PLANNED: dict[str, str] = {
         "v0.3 of Pitch_Loop_Finder.praat (v0.4.2), which is in the catalog",
     # A file utility (open a folder into Praat, export Sounds, batch-convert a folder); shinui's
     # own Open, Save As and Export cover it (decided 2026-12-10).
+    # A file loader; shinui's Open and BROWSE cover it (decided 2026-12-11).
+    "Analysis/Recursive WAV opener.praat":
+        "a file loader; shinui's Open and BROWSE cover it",
     "Analysis/Universal_Audio_IO.praat":
         "a file utility; shinui's own Open, Save As and Export cover it",
     "Analysis/OM_Score_Transformer.praat":

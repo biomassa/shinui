@@ -1032,6 +1032,8 @@ Sub-steps:
         Checked on Xvfb: the panel before a session (the GTK folder dialog can't be driven).
         Decided after (user, 2026-12-11): Choose… stays disabled while recordings are accepted
         (New session first); WAV/FLAC/AIFF only for now (others listed as skipped).
+  - [x] `Analysis/Recursive WAV opener.praat`: left out, shinui's Open and BROWSE cover it (user,
+        2026-12-11); in NEVER_PLANNED.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

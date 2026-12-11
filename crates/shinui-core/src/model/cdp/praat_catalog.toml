@@ -11128,64 +11128,6 @@ kind = "toggle"
 default = false
 
 [[process]]
-key = "praat_analysis_recursive_wav_opener"
-bin = "Analysis/Recursive WAV opener.praat"
-title = "Recursive WAV opener"
-category = "praat"
-subcategory = "Analysis"
-short_description = "Recursively collect WAV files from a chosen folder and load either all readable files or a limited random/alphabetical subset into Praat"
-description = "Recursively collect WAV files from a chosen folder and load either all readable files or a limited random/alphabetical subset into Praat. Optionally creates a load-report Table with source paths and audio metadata."
-input = "wav"
-praat_open_in_praat = true
-output = "wav"
-stereo_native = true
-output_is_stereo = false
-param_notes = [
-  { before = 0, text = "File selection", section = true },
-  { before = 4, text = "Output", section = true },
-]
-
-[[process.params]]
-name = "Max_files"
-description = ""
-automatable = false
-kind = "number"
-min = 0.0
-max = inf
-step = 0.01
-default = 10.0
-exponential = false
-scale = "plain"
-
-[[process.params]]
-name = "Open_all"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
-
-[[process.params]]
-name = "Randomize_selection"
-description = ""
-automatable = false
-kind = "toggle"
-default = true
-
-[[process.params]]
-name = "Include_subfolders"
-description = ""
-automatable = false
-kind = "toggle"
-default = true
-
-[[process.params]]
-name = "Create_load_report"
-description = ""
-automatable = false
-kind = "toggle"
-default = true
-
-[[process]]
 key = "praat_analysis_spear_par_text_frame_format_parser_for_praat"
 bin = "Analysis/SPEAR_Par-Text-Frame_Format_Parser_for_Praat.praat"
 title = "SPEAR Par-Text-Frame Format Parser for Praat"

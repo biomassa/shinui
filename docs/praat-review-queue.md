@@ -6,9 +6,8 @@ Source: `third_party/praat-audiotools` at `5ad9315718cc205fd1d4085bac8b8ecaa7d68
 
 Each needs Praat's GUI (a pause dialog, an editor, a Demo window or a file dialog), or its hoist no longer matches the script. Until it is reviewed it is offered as "Open in Praat"; the review makes it native in shinui where it can.
 
-**18 scripts.**
+**17 scripts.**
 
-- `Analysis/Recursive WAV opener.praat` — uses `chooseDirectory$`; offered as Open in Praat
 - `Analysis/Spectral_Inharmonicity_Analyzer.praat` — uses `beginPause`; offered as Open in Praat
 - `Dynamics & Envelope/Gestural_Correspondence.praat` — uses `beginPause`, `chooseFolder$`; offered as Open in Praat
 - `Dynamics & Envelope/Gestural_Interplay.praat` — uses `beginPause`, `chooseFolder$`; offered as Open in Praat
