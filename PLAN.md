@@ -1106,6 +1106,8 @@ Sub-steps:
           Match Source or Fit to Target; the Report says when it applied.
         - If_returns_exceed_the_window without "Ask": Allow completion (default) / Truncate.
         - The plan review renders without asking; its text goes to the Report.
+        - Trust: Praat's askForTrust() crashes headless; Preview/Apply in shinui counts as
+          granting Bolero trust, in shinui's run copy only (user's Praat setting untouched).
         - Process, Temporal Organization, Offline Composition and the continuous-delay pages
           (5, 7-10) shown when they apply, as the script decides, with their Standards buttons.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
