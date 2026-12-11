@@ -1088,6 +1088,26 @@ Sub-steps:
         Sound"); Live – microphone and the two device utilities left out. Built step by step
         (15 pages, 3 the converter can't read yet, dialogs during the run); page rules and the
         mid-run dialogs asked as they come up.
+        Flow map (2026-12-11): pages 0-10 before the run, 11 (plan review), 13 (duration
+        conflict) and 14 (Fixed Duration overrun) after the Python plan and before the render;
+        12 is check-audio only. Decided (user, 2026-12-11):
+        - Compositional_preset and Playback_preset fill the rows they set (main form and pages,
+          read from the script); editing such a row switches to Manual / Custom; page 0 (the
+          review) dropped.
+        - Advanced page always available with its Standards button, Advanced_settings hidden;
+          live-only rows hidden (Sample_rate, Session_minutes, Feedback_protection,
+          Calibration_sound; also Input_device, Output_device, Live_prospective_duration_s).
+        - Save_performance / Save_folder replaced by a toggle "Open the repetitions as files":
+          each repetition opens as its own new file beside the result.
+        - Continuous delay settings the architecture doesn't support: the script's warning as a
+          note in the panel, Apply greyed until changed; nothing changed automatically.
+        - Duration conflict: a panel row "If the duration conflicts": Natural completion /
+          Fixed, allow completion / Fixed, truncate (default Natural completion), shown with
+          Match Source or Fit to Target; the Report says when it applied.
+        - If_returns_exceed_the_window without "Ask": Allow completion (default) / Truncate.
+        - The plan review renders without asking; its text goes to the Report.
+        - Process, Temporal Organization, Offline Composition and the continuous-delay pages
+          (5, 7-10) shown when they apply, as the script decides, with their Standards buttons.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
