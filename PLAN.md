@@ -1046,6 +1046,7 @@ Sub-steps:
         default no longer fails planning. Real-Praat test: String report; Bell synthesis 4–8 s.
         Checked on Xvfb: no Apply in String mode, the page + Standards + Apply in Bell Synthesis,
         Apply → new file.
+        Decided after: Play preview and A/B hidden in analysis-only modes, Space too (user).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

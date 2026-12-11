@@ -1008,6 +1008,7 @@ export default function ProcessPanel(props: {
   }
 
   async function togglePreview() {
+    if (!applyShown()) return; // analysis only: nothing of its own to play
     if (playing()) await stopPreview();
     else if (rec.taking()) return;
     else await playWet();
@@ -1247,7 +1248,8 @@ export default function ProcessPanel(props: {
                   </button>
                 )}
               </Show>
-              <div class="panel-row" style={{ display: pagesKind() ? "none" : undefined }}>
+              {/* Hidden in an analysis-only mode: it would play your own sound (decided 2026-12-11). */}
+              <div class="panel-row" style={{ display: pagesKind() || !applyShown() ? "none" : undefined }}>
                 <button class="btn grow" disabled={((status().kind !== "ready" || blocked()) && !playing()) || rec.taking()} onClick={() => void togglePreview()}>
                   {playing() ? <Square size={14} /> : <Play size={14} />}
                   {playing() ? " Stop preview" : " Play preview"}
