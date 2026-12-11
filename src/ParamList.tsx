@@ -100,8 +100,10 @@ export function shownNow(ctx: ParamListCtx, p: ParamDef): boolean {
   const w = (p as unknown as { shown_when?: [string, number] | null }).shown_when;
   if (!w) return true;
   const j = ctx.def().params.findIndex((q) => q.name === w[0]);
-  const v = j >= 0 ? (ctx.values[j] as { Choice?: number } | undefined) : undefined;
-  return v?.Choice === w[1] - 1;
+  const v = j >= 0 ? (ctx.values[j] as { Choice?: number; Toggle?: boolean } | undefined) : undefined;
+  // A choice by its 1-based option; a toggle as 1 (on) or 0 (off).
+  const n = v?.Choice !== undefined ? v.Choice + 1 : v?.Toggle !== undefined ? (v.Toggle ? 1 : 0) : undefined;
+  return n === w[1];
 }
 
 /** The parameters a list shows, in the order a node shows them: hidden ones and the fields an
@@ -116,7 +118,9 @@ export function visibleParams(ctx: ParamListCtx): number[] {
       if (!shownNow(ctx, p)) return false;
       const c = ctx.curveOf(i);
       if (c?.arc && !(c.arc === 1 && c.role === "pitch")) return false;
-      if ((p as unknown as { praat_assign?: string | null }).praat_assign) return false;
+      // Assigned rows a drawing editor sets (UPIC's arc realizations) are not panel rows; those
+      // of a process with no drawn curves are (Peephole Montage).
+      if ((p as unknown as { praat_assign?: string | null }).praat_assign && d.params.some((q) => (q as unknown as { praat_drawn_curve?: unknown }).praat_drawn_curve)) return false;
       if (drawing?.count_param === p.name) return false;
       return true;
     });
@@ -202,7 +206,10 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
         </div>
       );
     }
-    if (curveOf(i)?.arc || (k as { praat_assign?: string | null }).praat_assign) return null;
+    // Assigned rows a drawing editor sets are not rendered here; a process with no drawn curves
+    // shows them as ordinary rows (Peephole Montage).
+    const drawnCurves = def().params.some((q) => (q as unknown as { praat_drawn_curve?: unknown }).praat_drawn_curve);
+    if (curveOf(i)?.arc || ((k as { praat_assign?: string | null }).praat_assign && drawnCurves)) return null;
     if ((drawing() as { count_param?: string | null } | null)?.count_param === p.name) return null;
     // A curve drawn for a Praat Demo-window script: its thumbnail, or "off" while an optional
     // one has no points; either opens the drawing lanes.

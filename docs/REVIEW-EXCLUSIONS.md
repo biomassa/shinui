@@ -39,3 +39,4 @@ installed is listed here. Installed so far in this review: none.
 | Scala Scale Auralizer | the notes "Reuse last scale is the default…" and "Curated_scale is used only when…" | they described the removed options |
 | Chladni Resonance Lab, Audiovisual Sonification, Ikeda audiovisual | running inside shinui | they open in Praat's own window; nothing comes back into shinui |
 | Spatial Dramaturgy Composer | Praat's RealTier editor and its "Draw the dramaturgy" page; Show details | the curve is drawn in shinui; the detail pages are always in the panel |
+| Peephole Montage | its Demo window session (click marks, steppers, preview, commit) and Output_name | shinui's markers are the peepholes; the settings are panel rows |

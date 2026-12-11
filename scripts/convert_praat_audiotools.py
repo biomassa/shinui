@@ -543,6 +543,34 @@ DRAWING_HOISTS: dict[str, dict] = {
              "seed_relative": True, "shown_when": ["Dramaturgy", 1]},
         ],
     },
+    # Peephole Montage (decided 2026-12-11): the peepholes are shinui's markers (handed over as
+    # the script's starting PointProcess, `marker_input` in PAUSE_HOISTS); its Demo session is
+    # skipped and committed at once. The Demo window's settings are panel rows under the
+    # script's v0.3 names, ranges from its steppers, assigned where the loop stood.
+    "Time & Granular/Peephole_montage.praat": {
+        "title": "Peephole montage",
+        "lines_after": ["windowsDirty = 1", 'action$ = "commit"'],
+        "curves": [],
+        "assigns": [
+            {"name": "Window_length", "kind": "number", "default": 0.5, "min": 0.02, "max": 10.0, "step": 0.05, "assign": "window_length = {v}"},
+            {"name": "Asymmetric_windows", "kind": "toggle", "default": False, "assign": "asymmetric_windows = {v}"},
+            {"name": "Pre_length", "kind": "number", "default": 0.3, "min": 0.01, "max": 5.0, "step": 0.05, "assign": "pre_length = {v}", "shown_when": ["Asymmetric_windows", 1]},
+            {"name": "Post_length", "kind": "number", "default": 0.2, "min": 0.01, "max": 5.0, "step": 0.05, "assign": "post_length = {v}", "shown_when": ["Asymmetric_windows", 1]},
+            {"name": "Fade_type", "kind": "choice", "default": 2, "options": ["None", "Linear", "Raised cosine"], "assign": "fade_type = {v}"},
+            {"name": "Fade_duration", "kind": "number", "default": 0.01, "min": 0.001, "max": 0.2, "step": 0.002, "assign": "fade_duration = {v}"},
+            {"name": "Transition_mode", "kind": "choice", "default": 0, "options": ["Butt + edge fades", "Raised-cos overlap", "Gap"], "assign": "transition_mode = {v}"},
+            {"name": "Transition_amount", "kind": "number", "default": 0.02, "min": 0.001, "max": 1.0, "step": 0.005, "assign": "transition_amount = {v}"},
+            {"name": "Montage_style", "kind": "choice", "default": 0, "options": ["Pure peephole", "Adaptive context", "Unreliable narrator", "Microscope"], "assign": "montage_style = {v}"},
+            {"name": "UN_random_stereo_flip", "kind": "toggle", "default": True, "assign": "uN_random_stereo_flip = {v}", "shown_when": ["Montage_style", 3]},
+            {"name": "UN_pitch_bias_range", "kind": "number", "default": 0.5, "min": 0.0, "max": 12.0, "step": 0.25, "assign": "uN_pitch_bias_range = {v}", "shown_when": ["Montage_style", 3]},
+            {"name": "Microscope_time_factor", "kind": "number", "default": 2.0, "min": 0.1, "max": 10.0, "step": 0.05, "assign": "microscope_time_factor = {v}", "shown_when": ["Montage_style", 4]},
+            {"name": "Microscope_preserve_pitch", "kind": "toggle", "default": True, "assign": "microscope_preserve_pitch = {v}", "shown_when": ["Montage_style", 4]},
+            {"name": "Microscope_downmix_stereo", "kind": "toggle", "default": False, "assign": "microscope_downmix_stereo = {v}", "shown_when": ["Montage_style", 4]},
+            {"name": "Output_gain_handling", "kind": "choice", "default": 0, "options": ["Attenuate only", "Peak to target", "None"], "assign": "output_gain_handling = {v}"},
+            {"name": "Peak_target", "kind": "number", "default": 0.99, "min": 0.1, "max": 1.0, "step": 0.01, "assign": "peak_target = {v}", "shown_when": ["Output_gain_handling", 2]},
+            {"name": "Random_seed", "kind": "number", "default": 0.0, "min": 0.0, "max": 2147483646.0, "step": 1.0, "integer": True, "assign": "seedUsed = if {v} > 0 then {v} else seedUsed fi"},
+        ],
+    },
     "Dynamics & Envelope/Draw_Intensity_Envelope.praat": {
         "title": "Gain and pan",
         # Upstream bug: the pan's last segment is `Formula (part): <last point>, tEnd, ...`, and
@@ -988,6 +1016,16 @@ PAUSE_HOISTS: dict[str, dict] = {
                         "targets": ["Spread", "Distance", "Movement rate", "Irregularity",
                                     "Elevation", "Peripheral", "Fragmentation"]},
         "why": "behaviour and mapping pages; the Draw page is the app's drawing",
+    },
+    # Peephole Montage (decided 2026-12-11): the Demo session is the drawing hoist above; here only
+    # its output name is fixed, the markers are handed over, and the result is a new file.
+    "Time & Granular/Peephole_montage.praat": {
+        "blocks": [],
+        "no_pauses": True,
+        "lock_values": {"Output_name": "peephole_montage"},
+        "new_buffer": True,
+        "marker_input": True,
+        "why": "the Demo session; shinui's markers are the peepholes",
     },
     "Generative & Synthesis/UPIC_Draw_Synthesis.praat": {
         "lock_on": ["Edit_mass_and_GENDYN_details"],
@@ -4849,6 +4887,16 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                                              minimum=c["min"], maximum=c["max"], step=c["step"],
                                              drawn_curve=c,
                                              shown_when=tuple(c["shown_when"]) if c.get("shown_when") else None))
+                # Settings the Demo window's steppers set, as panel rows assigned where the
+                # loop stood (Peephole Montage, decided 2026-12-11).
+                for a in drawing.get("assigns", []):
+                    kind = a["kind"]
+                    proc.params.append(Param(
+                        name=a["name"], kind=kind, default=a["default"],
+                        options=list(a.get("options", [])), minimum=a.get("min", 0.0),
+                        maximum=a.get("max", 0.0), step=a.get("step", 0.0),
+                        integer=a.get("integer", False), assign=a["assign"],
+                        shown_when=tuple(a["shown_when"]) if a.get("shown_when") else None))
                 for ch in drawing.get("choices", []):
                     base = next((p for p in proc.params if p.name == ch["default_from"]), None)
                     if base is None or base.kind != "choice":
@@ -5068,6 +5116,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_report = true")
         if ph.get("apply_label"):
             out.append(f"praat_apply_label = {toml_string(ph['apply_label'])}")
+        if ph.get("marker_input"):
+            out.append("praat_marker_input = true")
         if ph.get("extra_sounds"):
             toggle, filt, label = ph["extra_sounds"]
             out.append(f"praat_extra_sounds = [{toml_string(toggle)}, {toml_string(filt)}]")

@@ -997,7 +997,7 @@ Sub-steps:
         editing → Custom mapping, the curve row and editor in Draw mode.
         Decided after: the Draw option shows as "Draw (a curve over the waveform)"
         (`option_labels`; the script still gets its own text).
-  - [ ] `Time & Granular/Peephole_montage.praat` (decided 2026-12-11): native. shinui's markers in
+  - [x] `Time & Granular/Peephole_montage.praat` (decided 2026-12-11): native. shinui's markers in
         the selection (or the file) are the peepholes, handed to the script as its starting
         PointProcess, and its Demo session is skipped (commit at once). Settings in the panel
         under the script's v0.3 names (Window_length, Asymmetric_windows, Pre_length,
@@ -1006,8 +1006,15 @@ Sub-steps:
         Microscope_preserve_pitch, Microscope_downmix_stereo, Output_gain_handling, Peak_target),
         ranges from the Demo steppers, defaults from the script; style-specific rows shown only
         when they apply; Random_seed, 0 = a new seed every run. No markers: "Needs at least one
-        marker. Add markers with M." with Preview/Apply greyed. Result: a new file. Until built
-        it is offered as Open in Praat.
+        marker. Add markers with M." with Preview/Apply greyed. Result: a new file.
+        Built: `praat_marker_input` (markers ride on AudioValue, in the input key only for a graph
+        that reads them; the run stages marks.txt; the driver builds a PointProcess and selects
+        it with the Sound), DRAWING_HOISTS `assigns` (panel rows assigned where the Demo loop
+        stood; assigned rows show in the panel when a process has no drawn curves), toggles in
+        `praat_assign` and `shown_when`, "Play after Apply" only for drawings with curves.
+        Real-Praat test: 4 marks ≈ 2 s, 2 marks ≈ 1 s, Window_length 0.25 halves it. Checked on
+        Xvfb: shortfall note, rows by style, markers → preview, Apply → new file. Open: the
+        script's note "Marks and all montage settings are made in the Demo window." (asked).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

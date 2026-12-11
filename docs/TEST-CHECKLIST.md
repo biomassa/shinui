@@ -166,6 +166,12 @@ in the gui_blocking review and planned to refine while testing.
   markers and opens <file>_phrase1, _phrase2… behind the source file, which stays active.
   **Try Fully Adaptive mode on real speech/music** (on a synthetic signal it found no pauses;
   Manual worked). **(P)**
+- Peephole Montage: with no markers in the selection (or file) → "Needs at least one marker. Add
+  markers with M.", Preview/Apply greyed. Add markers → preview; each marker becomes a window
+  (Window_length), joined in order → new file. Montage_style shows its own rows (Unreliable
+  narrator: UN_*; Microscope: Microscope_*); Asymmetric_windows shows Pre/Post_length;
+  Output_gain_handling "Peak to target" shows Peak_target. Random_seed 0 = new each run.
+  **Listen.** Moving a marker re-renders the preview. **(P)**
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Audiovisual Sonification: "Open in Praat" → its setup page in Praat; Run → animation with

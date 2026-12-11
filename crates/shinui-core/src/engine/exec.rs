@@ -113,6 +113,7 @@ impl NodeExecutor for RealExecutor {
                     channels: Arc::new(doc.channels.to_vec()),
                     sample_rate: doc.sample_rate,
                     head_tail_marks: doc.head_tail_marks.clone(),
+                    markers: Vec::new(),
                     tail_frames: 0,
                 };
                 plain(Value::Audio(audio))
@@ -448,6 +449,14 @@ impl RealExecutor {
         let mut planned = crate::model::praat::plan_praat_job_with(def, values, &c.audiotools_dir, interpreter.as_deref(), inputs.len())
             .map_err(|e| NodeError::PraatSetup(e.to_string()))?;
         planned.set_cdp_dir(&c.cdp_dir.to_string_lossy());
+        // shinui's markers in the range, in seconds from its start (Peephole Montage).
+        if def.praat_marker_input {
+            let first = audios.first();
+            let text: String = first
+                .map(|a| a.markers.iter().map(|&m| format!("{}\n", m as f64 / f64::from(a.sample_rate.max(1)))).collect())
+                .unwrap_or_default();
+            planned.staged.push(("marks.txt".to_string(), text.into_bytes()));
+        }
 
         // Each job gets its own prefs folder (holding the plugin link), so jobs never share one.
         let prefs_root = PrefsDir::new()?;

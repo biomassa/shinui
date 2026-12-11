@@ -24,6 +24,9 @@ pub struct AudioValue {
     pub sample_rate: u32,
     /// Head/tail marks inside this audio (CDP DISTMORE), relative to its start.
     pub head_tail_marks: Vec<usize>,
+    /// shinui's markers inside this audio, relative to its start (Peephole Montage's
+    /// peepholes, `praat_marker_input`).
+    pub markers: Vec<usize>,
     /// Frames at the end that are an effect's tail (Airwindows), not processed input. Delivery
     /// rings them over the audio after the selection instead of inserting them.
     pub tail_frames: usize,
@@ -31,7 +34,7 @@ pub struct AudioValue {
 
 impl AudioValue {
     pub fn new(channels: Vec<Vec<f32>>, sample_rate: u32) -> Self {
-        Self { channels: Arc::new(channels), sample_rate, head_tail_marks: Vec::new(), tail_frames: 0 }
+        Self { channels: Arc::new(channels), sample_rate, head_tail_marks: Vec::new(), markers: Vec::new(), tail_frames: 0 }
     }
 
     pub fn frames(&self) -> usize {
@@ -187,6 +190,7 @@ fn read_wav(dir: &Path, name: &str, tail_frames: usize, marks: Vec<usize>) -> io
         channels: Arc::new(doc.channels.to_vec()),
         sample_rate: doc.sample_rate,
         head_tail_marks: marks,
+        markers: Vec::new(),
         tail_frames,
     })
 }
@@ -382,6 +386,7 @@ mod tests {
             channels: Arc::new(vec![vec![0.1, -0.25, 0.3333333], vec![1.5, -2.0, 0.0]]),
             sample_rate: 96_000,
             head_tail_marks: vec![1, 2],
+            markers: Vec::new(),
             tail_frames: 1,
         };
         let cases = vec![

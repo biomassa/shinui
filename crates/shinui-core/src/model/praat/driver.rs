@@ -120,13 +120,16 @@ pub struct DriverOptions {
     /// Also save every Sound whose name contains this text, in Objects-list order, as
     /// `extra_<k>.wav` beside the output (Sonic Syntax's phrases, decided 2026-12-10).
     pub extra_sounds: Option<String>,
+    /// Build a PointProcess from `marks.txt` (one time in seconds per line, beside the driver)
+    /// over the first Sound's time span, and select it with the Sound (`praat_marker_input`).
+    pub marks_input: bool,
 }
 
 impl Default for DriverOptions {
     /// One input, no picture, no photo — what all but two of the catalogued processes want, and
     /// exactly the behaviour that existed before any of these fields did.
     fn default() -> Self {
-        Self { input_count: 1, save_picture: false, photo_input: false, save_textgrid: false, extra_sounds: None }
+        Self { input_count: 1, save_picture: false, photo_input: false, save_textgrid: false, extra_sounds: None, marks_input: false }
     }
 }
 
@@ -223,6 +226,26 @@ pub fn driver_script(
     // empty. The script called next is expected to *create* the Sound (Record, or any
     // generator), which `select all` below then finds exactly as it finds a transformed one.
     let mut objects: Vec<String> = (1..=input_count).map(|i| format!("snd{i}")).collect();
+    if options.marks_input && input_count >= 1 {
+        reads.push_str(
+            "selectObject: snd1\n\
+             marksStart = Get start time\n\
+             marksEnd = Get end time\n\
+             marksPP = Create empty PointProcess: \"marks\", marksStart, marksEnd\n\
+             marksStr = Read Strings from raw text file: \"marks.txt\"\n\
+             marksN = Get number of strings\n\
+             for marksI to marksN\n\
+             \x20   selectObject: marksStr\n\
+             \x20   marksT$ = Get string: marksI\n\
+             \x20   if marksT$ <> \"\"\n\
+             \x20       selectObject: marksPP\n\
+             \x20       Add point: number (marksT$)\n\
+             \x20   endif\n\
+             endfor\n\
+             removeObject: marksStr\n",
+        );
+        objects.push("marksPP".to_string());
+    }
     if options.photo_input {
         objects.push("photo".to_string());
     }

@@ -69,6 +69,8 @@ export default function ProcessPanel(props: {
   data: api.DataInfo[];
   /** How many head/tail marks the file has (M1′ F). */
   headTailCount: number;
+  /** Marker positions in the active file (frames), for a process that reads them. */
+  markers: number[];
   /** A built-in's Apply (an edit of the file, or a new file): the editor takes it from here. */
   onBuiltinApplied: (r: api.BuiltinApplied) => void;
 }) {
@@ -361,7 +363,16 @@ export default function ProcessPanel(props: {
     const pairs = Math.floor(n / 2);
     return pairs >= 2 ? null : `Needs 2 head/tail pairs; ${pairs} found. Add marks with H.`;
   };
-  const blocked = () => needsFormants() || marksShortfall() !== null;
+  // Peephole Montage's peepholes are the markers in the selection, or in the file without one
+  // (decided 2026-12-11).
+  const markerShortfall = () => {
+    const d = def() as unknown as { praat_marker_input?: boolean } | null;
+    if (!d?.praat_marker_input) return null;
+    const sel = props.selection;
+    const n = props.markers.filter((m) => !sel || sel.start === sel.end || (m >= sel.start && m < sel.end)).length;
+    return n >= 1 ? null : "Needs at least one marker. Add markers with M.";
+  };
+  const blocked = () => needsFormants() || marksShortfall() !== null || markerShortfall() !== null;
   const [pitchPicks, setPitchPicks] = createSignal<Record<number, number>>({});
   async function pickPitch(i: number, v: number | "detected") {
     if (v === "detected") {
@@ -576,6 +587,8 @@ export default function ProcessPanel(props: {
   const restore = (snap: (readonly [number, ParamValue])[]) => snap.forEach(([i, v]) => setValue(i, v));
 
   // ---- Spatial Trajectory Painter (decided 2026-12-10) ----
+  /** A drawing with curves to draw (UPIC, Trajectory…), not one that only skips a Demo session. */
+  const drawnCurves = () => !!drawing() && !!def()?.params.some((p) => (p as unknown as { praat_drawn_curve?: unknown }).praat_drawn_curve);
   const trajKind = () => (drawing() as { kind?: string | null } | null)?.kind === "trajectory";
   /** The representation its form fields choose. */
   const traj = () => {
@@ -925,7 +938,7 @@ export default function ProcessPanel(props: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   createEffect(
     on(
-      [() => JSON.stringify(values), detecting, pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def, formantData, () => props.headTailCount],
+      [() => JSON.stringify(values), detecting, pvoc, second, extras, photo, () => props.buffer?.generation, () => props.selection?.start, () => props.selection?.end, def, formantData, () => props.headTailCount, () => props.markers.join(",")],
       () => {
         if (!def()) return;
         clearTimeout(timer);
@@ -956,7 +969,7 @@ export default function ProcessPanel(props: {
     } else if (ev.kind === "jobFinished" && applyJobs.has(ev.job)) {
       applyJobs.delete(ev.job);
       void markUsed(props.processKey);
-      if (drawing() && playAfter()) props.playAfterApply();
+      if (drawnCurves() && playAfter()) props.playAfterApply();
     }
   });
   onCleanup(() => {
@@ -1100,7 +1113,7 @@ export default function ProcessPanel(props: {
                 }}
               />
               </Show>
-              <Show when={drawing()}>
+              <Show when={drawnCurves()}>
                 <label class="prm prm-check">
                   <input type="checkbox" checked={playAfter()} onChange={(e) => setPlayAfter(e.currentTarget.checked)} />
                   Play after Apply
@@ -1184,6 +1197,9 @@ export default function ProcessPanel(props: {
             <div class="panel-sec">
               <Show when={marksShortfall()}>
                 <div class="prm-note-line">{marksShortfall()}</div>
+              </Show>
+              <Show when={markerShortfall()}>
+                <div class="prm-note-line">{markerShortfall()}</div>
               </Show>
               <div class="preview-status" classList={{ failed: status().kind === "failed", ready: status().kind === "ready" }}>
                 {blocked()

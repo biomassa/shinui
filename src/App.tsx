@@ -2755,6 +2755,7 @@ export default function App() {
             onBuiltinApplied={(r) => void builtinApplied(r)}
             data={dataRows()}
             headTailCount={htList().length}
+            markers={markersAt()}
             focusFile={(id) => void switchTo(id)}
             holdFocus={(on) => (holdFocus = Math.max(0, holdFocus + (on ? 1 : -1)))}
             showFindings={setFindings}

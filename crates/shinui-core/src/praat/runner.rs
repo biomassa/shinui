@@ -1710,6 +1710,41 @@ mod tests {
         assert!(calm.result != wild.result, "the drawn curve changes the result");
     }
 
+    /// Peephole Montage: shinui's markers reach the script as its PointProcess and the Demo
+    /// session is skipped; the montage is about one Window_length per marker (decided
+    /// 2026-12-11).
+    #[test]
+    fn peephole_montage_uses_the_markers() {
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Time & Granular/Peephole_montage.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_time_granular_peephole_montage").expect("in catalog");
+        let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        let tone: Vec<f32> = (0..132_300).map(|i| ((i as f32 * 0.05).sin() + (i as f32 * 0.0131).sin()) * 0.3).collect();
+        let render = |values: &[crate::model::cdp::ParamValue], marks: &[f64]| {
+            let mut job = job_with("", Duration::from_secs(180));
+            job.inputs = vec![vec![tone.clone()]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, None, 1).expect("plans");
+            let text: String = marks.iter().map(|t| format!("{t}\n")).collect();
+            job.planned.staged.push(("marks.txt".into(), text.into_bytes()));
+            let out = run(&job).expect("runs");
+            out.result[0].len() as f64 / f64::from(out.sample_rate)
+        };
+        let four = render(&values, &[0.5, 1.0, 1.5, 2.0]);
+        let two = render(&values, &[0.7, 2.2]);
+        assert!((1.5..2.5).contains(&four), "four marks: {four} s");
+        assert!((0.7..1.3).contains(&two), "two marks: {two} s");
+        // A panel setting reaches the script: half the window, half the montage.
+        let w = def.params.iter().position(|p| p.name == "Window_length").unwrap();
+        values[w] = crate::model::cdp::ParamValue::Number(0.25);
+        let short = render(&values, &[0.5, 1.0, 1.5, 2.0]);
+        assert!((0.7..1.3).contains(&short), "Window_length 0.25: {short} s");
+    }
+
     #[test]
     fn a_textgrid_tier_reads_as_marks() {
         let tg = "File type = \"ooTextFile\"\nObject class = \"TextGrid\"\n\nxmin = 0\nxmax = 2\ntiers? <exists>\nsize = 2\nitem []:\n    item [1]:\n        class = \"IntervalTier\"\n        name = \"chords\"\n        xmin = 0\n        xmax = 2\n        intervals: size = 3\n        intervals [1]:\n            xmin = 0\n            xmax = 0.5\n            text = \"\"\n        intervals [2]:\n            xmin = 0.5\n            xmax = 1.5\n            text = \"C maj\"\n        intervals [3]:\n            xmin = 1.5\n            xmax = 2\n            text = \"A \"\"min\"\"\"\n    item [2]:\n        class = \"IntervalTier\"\n        intervals [1]:\n            xmin = 0\n            xmax = 2\n            text = \"C E G\"\n";

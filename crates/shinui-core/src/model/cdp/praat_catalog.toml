@@ -81833,21 +81833,17 @@ category = "praat"
 subcategory = "Time/Granular"
 short_description = "PEEPHOLE MONTAGE, played live in the Demo window"
 description = "PEEPHOLE MONTAGE, played live in the Demo window. Mark listening points on a Sound; each one opens a window (\"peephole\") around it, and the windows are reassembled in chronological order.\n\nv0.3 needed two runs (open the editor, mark with Ctrl-P, reselect the Sound + PointProcess, run again with a 20-row form). Here the whole session happens in one Demo window: marks, every setting, previews, and the final commit. The DSP is v0.3's, copied verbatim (edges, pitch shift, PSOLA microscope, adaptive context windows, the three join modes, gain handling), so a commit here equals a v0.3 run with the same marks, settings and seed."
+praat_form_locks = [["Output_name", "peephole_montage"]]
+output_new_buffer = true
 input = "wav"
-praat_open_in_praat = true
+praat_marker_input = true
+praat_drawing = { title = "Peephole montage", lines_after = ["windowsDirty = 1", "action$ = \"commit\""] }
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 0, text = "Marks and all montage settings are made in the Demo window." },
 ]
-
-[[process.params]]
-name = "Output_name"
-description = ""
-automatable = false
-kind = "text"
-default = "peephole_montage"
 
 [[process.params]]
 name = "Pitch_floor"
@@ -81886,6 +81882,200 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Window_length"
+praat_assign = "window_length = {v}"
+description = ""
+automatable = false
+kind = "number"
+min = 0.02
+max = 10.0
+step = 0.05
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Asymmetric_windows"
+praat_assign = "asymmetric_windows = {v}"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Pre_length"
+praat_assign = "pre_length = {v}"
+shown_when = ["Asymmetric_windows", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.01
+max = 5.0
+step = 0.05
+default = 0.3
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Post_length"
+praat_assign = "post_length = {v}"
+shown_when = ["Asymmetric_windows", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.01
+max = 5.0
+step = 0.05
+default = 0.2
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Fade_type"
+praat_assign = "fade_type = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["None", "Linear", "Raised cosine"]
+default = 2
+
+[[process.params]]
+name = "Fade_duration"
+praat_assign = "fade_duration = {v}"
+description = ""
+automatable = false
+kind = "number"
+min = 0.001
+max = 0.2
+step = 0.002
+default = 0.01
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Transition_mode"
+praat_assign = "transition_mode = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Butt + edge fades", "Raised-cos overlap", "Gap"]
+default = 0
+
+[[process.params]]
+name = "Transition_amount"
+praat_assign = "transition_amount = {v}"
+description = ""
+automatable = false
+kind = "number"
+min = 0.001
+max = 1.0
+step = 0.005
+default = 0.02
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Montage_style"
+praat_assign = "montage_style = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Pure peephole", "Adaptive context", "Unreliable narrator", "Microscope"]
+default = 0
+
+[[process.params]]
+name = "UN_random_stereo_flip"
+praat_assign = "uN_random_stereo_flip = {v}"
+shown_when = ["Montage_style", 3]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "UN_pitch_bias_range"
+praat_assign = "uN_pitch_bias_range = {v}"
+shown_when = ["Montage_style", 3]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 12.0
+step = 0.25
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Microscope_time_factor"
+praat_assign = "microscope_time_factor = {v}"
+shown_when = ["Montage_style", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.1
+max = 10.0
+step = 0.05
+default = 2.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Microscope_preserve_pitch"
+praat_assign = "microscope_preserve_pitch = {v}"
+shown_when = ["Montage_style", 4]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Microscope_downmix_stereo"
+praat_assign = "microscope_downmix_stereo = {v}"
+shown_when = ["Montage_style", 4]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Output_gain_handling"
+praat_assign = "output_gain_handling = {v}"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Attenuate only", "Peak to target", "None"]
+default = 0
+
+[[process.params]]
+name = "Peak_target"
+praat_assign = "peak_target = {v}"
+shown_when = ["Output_gain_handling", 2]
+description = ""
+automatable = false
+kind = "number"
+min = 0.1
+max = 1.0
+step = 0.01
+default = 0.99
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random_seed"
+praat_assign = "seedUsed = if {v} > 0 then {v} else seedUsed fi"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 2147483646.0
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
 
 [[process]]
 key = "praat_time_granular_percussive_audio_groove_creator"

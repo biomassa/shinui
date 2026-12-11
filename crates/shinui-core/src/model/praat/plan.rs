@@ -445,6 +445,7 @@ pub fn plan_praat_job_with(
             let v = match value {
                 ParamValue::Choice(c) => (c + 1).to_string(),
                 ParamValue::Number(n) => praat_number(*n),
+                ParamValue::Toggle(t) => u8::from(*t).to_string(),
                 _ => return Err(PraatPlanError::ParamTypeMismatch { param: param.name.clone() }),
             };
             drawn.push(template.replace("{v}", &v));
@@ -593,7 +594,7 @@ pub fn plan_praat_job_with(
     let driver_source = driver_script(
         &called_script,
         &args,
-        DriverOptions { input_count, save_picture, photo_input, save_textgrid: !def.praat_textgrid_tiers.is_empty(), extra_sounds: extra_sounds.clone() },
+        DriverOptions { input_count, save_picture, photo_input, save_textgrid: !def.praat_textgrid_tiers.is_empty(), extra_sounds: extra_sounds.clone(), marks_input: def.praat_marker_input },
     )
     .map_err(PraatPlanError::Driver)?;
 
@@ -793,6 +794,7 @@ mod tests {
             praat_extra_sounds: None,
             praat_apply_label_extra: None,
             praat_linked_rows: None,
+            praat_marker_input: false,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,
