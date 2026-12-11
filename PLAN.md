@@ -1084,6 +1084,10 @@ Sub-steps:
         (values incl. Transition logic Cycle), the source note. Noticed: Ctrl+K search does not
         match "kotonski" for "Kotoński" (accents not folded); decided: the process search (Ctrl+K
         and the PROCESSES filter) ignores accents (user, 2026-12-11).
+  - [ ] `py/Bolero_Delay_Machine.praat` (decided 2026-12-11): native, offline only ("Selected
+        Sound"); Live – microphone and the two device utilities left out. Built step by step
+        (15 pages, 3 the converter can't read yet, dialogs during the run); page rules and the
+        mid-run dialogs asked as they come up.
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the
