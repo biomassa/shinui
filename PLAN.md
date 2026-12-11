@@ -1065,6 +1065,24 @@ Sub-steps:
         Checked on Xvfb: the folder lists, the three notes greying Preview/Apply. Not checked:
         adding folders (the GTK folder dialog can't be driven).
         Decided after: Interplay ends on the mix after opening the voice files (user).
+  - [x] `Generative & Synthesis/Kotoński_FSM_Event_Generator.praat` v2.0.2 (decided 2026-12-11):
+        its four pages each shown only when its engine runs (Legacy: Preset 4-6 or profile
+        Legacy; Etude/Micro/AELA by Preset), Creative-extension rows only with that profile,
+        Advanced_settings hidden; the Legacy page filled from the chosen preset and updated when
+        it changes, editing a row switches Preset to Custom; runs with nothing open, Sound_source
+        "Selected Sound object" uses the active file's selection, and with no file open: "Open a
+        file to use as source."; Research_report kept, shown in the Report section.
+        Built: `shown_any` (groups of choice conditions), hoist keys `block_shown_any` /
+        `row_shown_any`, `praat_input_when` (`ProcessDef::reads_audio_with`; Apply and the
+        driver take the selection only in that mode); the Legacy page follows the script's
+        own preset menu (Internal Preset; editing a row switches to Custom), with a
+        PRESET_COVERAGE_EXEMPT note for Microstructures' conditional profile switch; the old
+        v1.x hoist entry removed. Found and fixed (all Praat processes): choosing a factory
+        preset set choice rows one option too far (the script numbers options from 1).
+        Real-Praat test: Etude with nothing open, Sparse with its page values, Selected Sound
+        object with a sound. Checked on Xvfb: Etude page by default, Legacy page with Sparse
+        (values incl. Transition logic Cycle), the source note. Noticed: Ctrl+K search does not
+        match "kotonski" for "Kotoński" (accents not folded).
   - [x] Score-related scripts are excluded for now, by decision (user, 2026-12-10: "mark score
         stuff as excluded for now by decision"): OM_Score_Transformer, Pitch_Contour_Graphic_Score
         and Formant_to_MusicXML_Chord_Converter, in NEVER_PLANNED. Their hoist entries, the

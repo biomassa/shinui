@@ -193,6 +193,14 @@ in the gui_blocking review and planned to refine while testing.
   an export folder, or turn Export_files off."; Create_voice_Sounds → Apply opens "Gestural
   Interplay" and "Gestural Interplay – voice A", "– voice B"… and ends on the mix **Not checked by hand (folder
   dialog); listen.** **(P)**
+- Kotoński FSM Event Generator: runs with nothing open (Synthetic material); one settings page at
+  a time: Etude planner (Etude), Microstructures montage, AELA planner (Aela), Legacy FSM engine
+  (Sparse / Dense / Custom, or profile Legacy); Creative extension adds rows on AELA/Etude.
+  Preset ▸ Factory ▸ Sparse fills the Legacy page; editing a row there switches to Custom.
+  Sound_source "Selected Sound object" uses the selection; with nothing open: "Open a file to use
+  as source." Research_report Full → Report section. **Listen.** **(P)**
+- Any Praat process with a factory preset that sets a choice row: the choice shown now matches
+  the preset (it was one option too far before 2026-12-11).
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
   (also with no file open). **(P)**
 - Audiovisual Sonification: "Open in Praat" → its setup page in Praat; Run → animation with

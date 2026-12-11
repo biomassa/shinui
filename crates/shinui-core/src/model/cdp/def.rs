@@ -952,6 +952,10 @@ pub struct ParamDef {
     /// Interplay's export folder (decided 2026-12-11).
     #[serde(default)]
     pub required_when: Option<(String, String)>,
+    /// Shown while any one of these groups holds; a group holds when each named choice has one
+    /// of the listed 1-based options (Kotoński's pages by engine, decided 2026-12-11).
+    #[serde(default)]
+    pub shown_any: Vec<Vec<(String, Vec<u32>)>>,
     /// Labels shown for a choice's options in place of the script's own; the script still
     /// gets `options` (Scala's A/B option, 2026-12-10).
     #[serde(default)]
@@ -1437,6 +1441,11 @@ pub struct ProcessDef {
     /// "<result> – <label> A", "B"… (Gestural Interplay's voices, decided 2026-12-11).
     #[serde(default)]
     pub praat_extra_label: Option<String>,
+    /// A process that reads no Sound except while this choice holds (param, 1-based option):
+    /// then it reads the active file's selection (Kotoński's "Selected Sound object", decided
+    /// 2026-12-11).
+    #[serde(default)]
+    pub praat_input_when: Option<(String, u32)>,
     /// True for a Praat process whose script tui-wave ships itself rather than running out of
     /// the praatAudioTools submodule — see `model::praat::builtin`, which holds the source and
     /// keys it by [`ProcessDef::key`].
@@ -1722,6 +1731,16 @@ impl ParamDef {
 }
 
 impl ProcessDef {
+    /// Whether this process reads a Sound with these values: by its input kind, or while its
+    /// `praat_input_when` choice holds.
+    pub fn reads_audio_with(&self, values: &[ParamValue]) -> bool {
+        if let Some((name, option)) = &self.praat_input_when {
+            let k = self.params.iter().position(|p| &p.name == name);
+            return matches!(k.and_then(|k| values.get(k)), Some(ParamValue::Choice(c)) if *c + 1 == *option as usize);
+        }
+        !matches!(self.input, IoKind::None | IoKind::Photo)
+    }
+
     /// Which external program runs this process. Derived from `category` rather than stored
     /// alongside it, so the two can never drift apart — the same reasoning that keeps
     /// `group::cdp_group` derived from `bin` instead of being a catalog column.
@@ -1947,6 +1966,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -1999,6 +2019,7 @@ mod tests {
             praat_apply_when: None,
             praat_page_reset: None,
             praat_extra_label: None,
+            praat_input_when: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2039,6 +2060,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2063,6 +2085,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2106,6 +2129,7 @@ mod tests {
             praat_apply_when: None,
             praat_page_reset: None,
             praat_extra_label: None,
+            praat_input_when: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2151,6 +2175,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2226,6 +2251,7 @@ mod tests {
             praat_apply_when: None,
             praat_page_reset: None,
             praat_extra_label: None,
+            praat_input_when: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2270,6 +2296,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2317,6 +2344,7 @@ mod tests {
             praat_apply_when: None,
             praat_page_reset: None,
             praat_extra_label: None,
+            praat_input_when: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2370,6 +2398,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2416,6 +2445,7 @@ mod tests {
             praat_apply_when: None,
             praat_page_reset: None,
             praat_extra_label: None,
+            praat_input_when: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
@@ -2457,6 +2487,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -2500,6 +2531,7 @@ mod tests {
             praat_apply_when: None,
             praat_page_reset: None,
             praat_extra_label: None,
+            praat_input_when: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

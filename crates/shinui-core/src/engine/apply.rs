@@ -109,7 +109,7 @@ pub fn result_name(lookup: &dyn ProcessLookup, source_stem: &str, req: &ApplyReq
         return name.clone();
     }
     let title = lookup.process(&req.key).map_or_else(|| req.key.clone(), |d| d.title.clone());
-    let reads_audio = lookup.process(&req.key).is_some_and(|d| !matches!(d.input, IoKind::None | IoKind::Photo));
+    let reads_audio = lookup.process(&req.key).is_some_and(|d| d.reads_audio_with(&req.values));
     if reads_audio && !source_stem.is_empty() { format!("{source_stem} \u{2013} {title}") } else { title }
 }
 
@@ -140,7 +140,7 @@ pub fn build_apply(
     if def.backend() == Backend::Native {
         return Err(ApplyError::NeedsGraph);
     }
-    let reads_audio = !matches!(def.input, IoKind::None | IoKind::Photo);
+    let reads_audio = def.reads_audio_with(&req.values);
     let spectral = matches!(def.input, IoKind::Ana | IoKind::DualAna);
     if def.input == IoKind::Photo && req.photo.is_none() {
         return Err(ApplyError::MissingPhoto);

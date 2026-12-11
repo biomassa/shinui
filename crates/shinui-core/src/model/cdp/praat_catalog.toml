@@ -37918,14 +37918,50 @@ category = "praat"
 subcategory = "Generative"
 short_description = "A source-informed procedural model and a contemporary compositional environment"
 description = "A source-informed procedural model and a contemporary compositional environment. It is NOT a reconstruction of Wlodzimierz Kotonski's tape works and does not reproduce any historical realization. Three historically documented principles drive three different planners that share one event plan, one renderer and one score-drawing layer:"
+praat_form_locks = [["Advanced_settings", 1]]
+output_new_buffer = true
 input = "none"
-praat_open_in_praat = true
+praat_report = true
+praat_input_when = ["Sound_source", 2]
+praat_pause_titles = ["AELA planner", "Etude planner", "Microstructures montage", "Legacy FSM engine"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+preset_param = 0
+preset_custom_option = 5
+param_notes = [
+  { before = 13, text = "Defaults are the approved interpretations; alternatives are reported as such." },
+  { before = 16, text = "Creative extension" },
+  { before = 24, text = "Creative extension" },
+]
+
+[[process.script_presets]]
+option = 0
+params = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+values = [121.0, 1.0, 11.0, 120.0, 6500.0, 0.92, 4.0, 10.0, 700.0, 4.0, 4.0, 4.0, 4.0]
+
+[[process.script_presets]]
+option = 1
+params = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+values = [260.0, 3.0, 3.0, 100.0, 9000.0, 0.55, 2.0, 8.0, 1500.0, 3.0, 2.0, 4.0, 4.0]
+
+[[process.script_presets]]
+option = 2
+params = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+values = [190.0, 4.0, 1.0, 25.0, 10000.0, 0.9, 4.0, 12.0, 500.0, 1.0, 1.0, 1.0, 1.0]
+
+[[process.script_presets]]
+option = 3
+params = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+values = [90.0, 1.0, 12.0, 700.0, 6500.0, 1.25, 3.0, 6.0, 500.0, 1.0, 1.0, 3.0, 4.0]
+
+[[process.script_presets]]
+option = 4
+params = [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+values = [320.0, 3.0, 2.0, 180.0, 8500.0, 0.46, 2.0, 6.0, 1200.0, 4.0, 2.0, 4.0, 4.0]
 
 [[process.params]]
-name = "Preset"
+name = "Internal Preset"
 description = ""
 automatable = false
 kind = "choice"
@@ -38015,13 +38051,6 @@ scale = "plain"
 integer = true
 
 [[process.params]]
-name = "Advanced_settings"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
-
-[[process.params]]
 name = "Research_report"
 description = ""
 automatable = false
@@ -38049,6 +38078,452 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Ic stop rule"
+praat_pause_block = 0
+shown_any = [[["Internal Preset", [3]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Restatement: first point after Ib ends", "Literal: sum from C exceeds Ib span from B"]
+default = 0
+
+[[process.params]]
+name = "Ia twelve-value mapping"
+praat_pause_block = 0
+shown_any = [[["Internal Preset", [3]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Two dice + one coin", "Binomial(11, 1/2)"]
+default = 0
+
+[[process.params]]
+name = "Pool exhaustion"
+praat_pause_block = 0
+shown_any = [[["Internal Preset", [3]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Last block takes the remainder (partial)", "Block that does not fit is not formed"]
+default = 0
+
+[[process.params]]
+name = "Chain max links"
+praat_pause_block = 0
+shown_any = [[["Internal Preset", [3]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Chain sweeps"
+praat_pause_block = 0
+shown_any = [[["Internal Preset", [3]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Voice ceiling"
+praat_pause_block = 0
+shown_any = [[["Internal Preset", [3]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 70.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Pitch system"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Printed values (75 ... 3525 Hz)", "Calculated 500*(16/11)^n"]
+default = 0
+
+[[process.params]]
+name = "Band model"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Score-measured (2*(6-c) pitch steps)", "Geometric 4 oct to 1/3 oct"]
+default = 0
+
+[[process.params]]
+name = "Art mode"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Geometric 15 ... 100 %", "Linear 15 ... 100 %"]
+default = 0
+
+[[process.params]]
+name = "Layer passes"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 2.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Material level"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Equalize material peaks (each cell to peak 0.7)", "Preserve material energy (one gain for the family)"]
+default = 0
+
+[[process.params]]
+name = "N layers"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Mat set"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["21 documented cells", "All 66 combinations"]
+default = 0
+
+[[process.params]]
+name = "Entry mode"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Staggered (after one unit cycle)", "Simultaneous"]
+default = 0
+
+[[process.params]]
+name = "Grade variation"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Rest factor"
+praat_pause_block = 1
+shown_any = [[["Internal Preset", [1]], ["Generation_profile", [2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "N frag"
+praat_pause_block = 2
+shown_any = [[["Internal Preset", [2]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 16.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Micro sections"
+praat_pause_block = 2
+shown_any = [[["Internal Preset", [2]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 8.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Micro layers"
+praat_pause_block = 2
+shown_any = [[["Internal Preset", [2]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Micro logic"
+praat_pause_block = 2
+shown_any = [[["Internal Preset", [2]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Cycle", "Palindrome", "Adjacent aleatoric", "Directed aleatoric graph"]
+default = 2
+
+[[process.params]]
+name = "Micro hold"
+praat_pause_block = 2
+shown_any = [[["Internal Preset", [2]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 1.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Material level"
+praat_pause_block = 2
+shown_any = [[["Internal Preset", [2]], ["Generation_profile", [1, 2]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Equalize fragment peaks (each to peak 0.7)", "Preserve fragment energy (one gain for the corpus)"]
+default = 0
+
+[[process.params]]
+name = "Num events"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 121.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Transition logic"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Cycle", "Palindrome", "Adjacent aleatoric", "Directed aleatoric graph"]
+default = 0
+
+[[process.params]]
+name = "State hold events"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 11.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Frequency minimum (Hz)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 120.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Frequency maximum (Hz)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 6500.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "IOI density multiplier"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.92
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Attack (ms)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 4.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Release (ms)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 10.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Nominal noise bandwidth (Hz)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 700.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "State 1 material (1 tone, 2 noise, 3 metallic, 4 mixed)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "State 2 material (1 tone, 2 noise, 3 metallic, 4 mixed)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "State 3 material (1 tone, 2 noise, 3 metallic, 4 mixed)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "State 4 material (1 tone, 2 noise, 3 metallic, 4 mixed)"
+praat_pause_block = 3
+shown_any = [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
 
 [[process]]
 key = "praat_generative_synthesis_layered_markov_texture"

@@ -693,6 +693,10 @@ pub fn is_picture_toggle_name(name: &str) -> bool {
 /// meaning ("this process needs a second buffer, and the UI must offer a picker for it") is the
 /// same on both backends even though the mechanism differs entirely.
 pub fn praat_input_count(def: &ProcessDef, picked: usize) -> usize {
+    // Reads the selection only in one mode (Kotoński): what the run was given.
+    if def.praat_input_when.is_some() {
+        return picked.min(1);
+    }
     match def.input {
         IoKind::DualWav => 2,
         IoKind::VariadicWav | IoKind::GroupedWav => picked.max(1),
@@ -745,6 +749,7 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            shown_any: Vec::new(),
             option_labels: None,
             praat_auto_seed: None,
             key_value_group: None,
@@ -803,6 +808,7 @@ mod tests {
             praat_apply_when: None,
             praat_page_reset: None,
             praat_extra_label: None,
+            praat_input_when: None,
             praat_builtin: false,
             praat_python_rewrite: false, praat_argument_fixes: Vec::new(), praat_pause_button: None, praat_pause_keep: Vec::new(), praat_pause_titles: Vec::new(), praat_drawing: None,
             requires_simple_wav_input: false,

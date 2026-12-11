@@ -103,7 +103,15 @@ export default function ProcessPanel(props: {
 
   const summary = () => byKey(props.processKey);
   const spectral = () => ["ana", "dual_ana"].includes(def()?.input ?? "");
-  const readsAudio = () => !["none", "photo"].includes(def()?.input ?? "");
+  /** A process that reads the selection only in one mode (Kotoński's "Selected Sound object"). */
+  const inputWhen = () => {
+    const d = def() as unknown as { praat_input_when?: [string, number] | null; params: { name: string }[] } | null;
+    const w = d?.praat_input_when;
+    if (!d || !w) return null;
+    const j = d.params.findIndex((p) => p.name === w[0]);
+    return ((values[j] as { Choice?: number } | undefined)?.Choice ?? -1) + 1 === w[1];
+  };
+  const readsAudio = () => inputWhen() ?? !["none", "photo"].includes(def()?.input ?? "");
   const forcedNew = () => !!summary()?.newBuffer;
 
   // Load the form whenever the process or the buffer changes. By id: the App replaces the buffer's
@@ -282,7 +290,15 @@ export default function ProcessPanel(props: {
     sp?.params.forEach((param, k) => {
       const kind = d.params[param]?.kind;
       const v = sp.values[k];
-      setValues(param, reconcile(kind === "toggle" ? { Toggle: v !== 0 } : kind === "choice" ? { Choice: Math.round(v) } : { Number: v }));
+      if (kind === "choice") {
+        // The script numbers options from 1 (as `script_preset_choice` in the core does); a value
+        // that is not one of them is left alone. It was used as-is, one option too far
+        // (found 2026-12-11).
+        const n = ((d.params[param] as unknown as { options?: string[] }).options ?? []).length;
+        if (Number.isInteger(v) && v >= 1 && v <= n) setValues(param, reconcile({ Choice: v - 1 }));
+        return;
+      }
+      setValues(param, reconcile(kind === "toggle" ? { Toggle: v !== 0 } : { Number: v }));
     });
   }
 
@@ -381,6 +397,8 @@ export default function ProcessPanel(props: {
     const d = def();
     if (!d) return [] as string[];
     const out: string[] = [];
+    // Kotoński's "Selected Sound object" with nothing open (decided 2026-12-11).
+    if (inputWhen() && !props.buffer) out.push("Open a file to use as source.");
     d.params.forEach((p, i) => {
       const k = p as unknown as { kind: string; min?: number; separator?: string; note?: string; required_when?: [string, string] | null };
       const text = ((values[i] as { Text?: string; FilePath?: string } | undefined)?.Text ?? (values[i] as { FilePath?: string } | undefined)?.FilePath ?? "").trim();

@@ -45,3 +45,4 @@ installed is listed here. Installed so far in this review: none.
 | Spectral Inharmonicity Analyzer | Save_WAV on the Bell synthesis page; Bell_options_dialog (the page shows in Bell Analysis mode) | Apply makes the file; the page has its own mode |
 | Gestural Interplay | Keep caches between runs, Use analysis cache, Audio cache MB, Cache action, Validation folder (and their notes) | each shinui run starts a fresh Praat; validation is a developer check |
 | Gestural Correspondence / Interplay | the toggles that open their settings pages | the pages are always in the panel |
+| Kotoński FSM Event Generator | Advanced_settings (the pages show by engine) | the pages are always in the panel, by engine |

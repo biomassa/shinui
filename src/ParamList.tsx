@@ -97,6 +97,16 @@ export function nodeParams(ctx: ParamListCtx, limit: number): number[] {
 
 /** A param shown only while another has a given choice (`shown_when`, 1-based). */
 export function shownNow(ctx: ParamListCtx, p: ParamDef): boolean {
+  // Any one group holding is enough; a group holds when each choice has one of its options.
+  const any = (p as unknown as { shown_any?: [string, number[]][][] }).shown_any ?? [];
+  if (any.length > 0) {
+    const pick = (name: string) => {
+      const j = ctx.def().params.findIndex((q) => q.name === name);
+      const v = j >= 0 ? (ctx.values[j] as { Choice?: number } | undefined) : undefined;
+      return v?.Choice !== undefined ? v.Choice + 1 : -1;
+    };
+    if (!any.some((g) => g.every(([name, opts]) => opts.includes(pick(name))))) return false;
+  }
   const w = (p as unknown as { shown_when?: [string, number] | null }).shown_when;
   if (!w) return true;
   const j = ctx.def().params.findIndex((q) => q.name === w[0]);

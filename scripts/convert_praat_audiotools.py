@@ -1023,6 +1023,30 @@ PAUSE_HOISTS: dict[str, dict] = {
                                     "Elevation", "Peripheral", "Fragmentation"]},
         "why": "behaviour and mapping pages; the Draw page is the app's drawing",
     },
+    # Kotoński FSM Event Generator v2.0.2 (decided 2026-12-11): four pages, each shown only when
+    # its engine runs (the script's routing: presets 4-6 or the Legacy profile -> Legacy; else
+    # Etude / Micro / AELA by preset); Creative-extension rows only with that profile; reads the
+    # selection only with Sound_source = Selected Sound object; Research_report in the Report.
+    "Generative & Synthesis/Kotoński_FSM_Event_Generator.praat": {
+        "lock_on": ["Advanced_settings"],
+        "titles": {0: "AELA planner", 1: "Etude planner", 2: "Microstructures montage", 3: "Legacy FSM engine"},
+        "block_shown_any": {
+            0: [[["Internal Preset", [3]], ["Generation_profile", [1, 2]]]],
+            1: [[["Internal Preset", [1]], ["Generation_profile", [1, 2]]]],
+            2: [[["Internal Preset", [2]], ["Generation_profile", [1, 2]]]],
+            3: [[["Internal Preset", [4, 5, 6]]], [["Generation_profile", [3]]]],
+        },
+        "row_shown_any": {
+            **{(0, n): [[["Internal Preset", [3]], ["Generation_profile", [2]]]]
+               for n in ("Chain max links", "Chain sweeps", "Voice ceiling")},
+            **{(1, n): [[["Internal Preset", [1]], ["Generation_profile", [2]]]]
+               for n in ("N layers", "Mat set", "Entry mode", "Grade variation", "Rest factor")},
+        },
+        "input_when": ["Sound_source", 2],
+        "report": True,
+        "new_buffer": True,
+        "why": "four engine pages",
+    },
     # Gestural Correspondence / Interplay (decided 2026-12-11): folder lists instead of the
     # ";"-separated fields (empty = the script's own dialog, which can't run); pages always in
     # the panel. Interplay: caches and validation hidden (each run is a fresh Praat), the export
@@ -1219,10 +1243,7 @@ PAUSE_HOISTS: dict[str, dict] = {
         "lock_on": ["Edit_texture_details"],
         "why": "second settings page (Scheduler / Spatial Details)",
     },
-    "Generative & Synthesis/Koto\u0144ski_FSM_Event_Generator.praat": {
-        "lock_on": ["Edit_state_sound_details"],
-        "why": "second settings page (State / Sound Details)",
-    },
+    # Kotoński: superseded by the v2.0.2 entry above (upstream rewrote the script, 2026-12-11).
     # The second wave of the same Generative sweep, `e2cbd5f`. Upstream is working through the
     # folder alphabetically, converting each script to "form is page one, the rest is a
     # `beginPause` page" — the first wave (`a769160`) took A-K, this one G-W. Same reasoning as
@@ -2069,6 +2090,11 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
             when = hoist.get("block_shown_when", {}).get(index)
             if when:
                 copied.shown_when = tuple(when)
+            # ...or while any of several conditions holds (`block_shown_any`, per row
+            # `row_shown_any`).
+            groups = hoist.get("row_shown_any", {}).get((index, copied.name)) or hoist.get("block_shown_any", {}).get(index)
+            if groups:
+                copied.shown_any = groups
             # A row whose seed is a literal on one path and computed on another. `auto_seed` sees
             # the literal, so a preset-set row has to be named here to be left to the script.
             seed = hoist.get("auto_rows", {}).get((index, copied.name))
@@ -2455,6 +2481,9 @@ def preset_variable(label: str, source: str, code: str) -> str:
 # entry is a script where the values are real but *not* the menu's unconditional answer, so
 # publishing them would make the dialog assert something the run does not do.
 PRESET_COVERAGE_EXEMPT: dict[str, str] = {
+    "Generative & Synthesis/Kotoński_FSM_Event_Generator.praat":
+        "Microstructures switches Generation_profile to Creative only when it is Source-informed "
+        "(no source exists for it); a condition on the profile, not a value of the preset",
     "Spatial & Surround/Advanced_Stereo_Panner.praat":
         "chain sits under `if pan_mode = 1`, so its pan_position holds in one mode only",
     "Spectral/Spectral_Effects_Suite.praat":
@@ -3111,6 +3140,8 @@ class Param:
     folder_list: tuple | None = None
     # Required while a toggle is on: (toggle, note).
     required_when: tuple | None = None
+    # Shown while any group holds: [[(name, [options])...]...] (Kotoński, 2026-12-11).
+    shown_any: list | None = None
     # Labels the dialog shows for a choice's options; the script still gets `options`.
     option_labels: list[str] = field(default_factory=list)
 
@@ -5214,6 +5245,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"praat_apply_when = [{toml_string(ph['apply_when'][0])}, {ph['apply_when'][1]}]")
         if ph.get("reset_button"):
             out.append(f"praat_page_reset = [{ph['reset_button'][0]}, {toml_string(ph['reset_button'][1])}]")
+        if ph.get("input_when"):
+            out.append(f"praat_input_when = [{toml_string(ph['input_when'][0])}, {ph['input_when'][1]}]")
         if ph.get("marker_input"):
             out.append("praat_marker_input = true")
         if ph.get("extra_sounds"):
@@ -5317,6 +5350,9 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"praat_stage_as = {toml_string(param.stage_as)}")
             if param.shown_when:
                 out.append(f"shown_when = [{toml_string(param.shown_when[0])}, {param.shown_when[1]}]")
+            if param.shown_any:
+                groups = ", ".join("[" + ", ".join(f"[{toml_string(n)}, [{', '.join(str(v) for v in vs)}]]" for n, vs in g) + "]" for g in param.shown_any)
+                out.append(f"shown_any = [{groups}]")
             if param.required_when:
                 out.append(f"required_when = [{toml_string(param.required_when[0])}, {toml_string(param.required_when[1])}]")
             if param.auto_seed:

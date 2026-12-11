@@ -1838,6 +1838,48 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// Kotoński v2.0.2: the Etude default runs with nothing open, Sparse (Legacy engine) with its
+    /// preset's page values, and "Selected Sound object" reads the sound it is given (decided
+    /// 2026-12-11).
+    #[test]
+    fn kotonski_runs_its_engines() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("Generative & Synthesis/Kotoński_FSM_Event_Generator.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_generative_synthesis_koto_ski_fsm_event_generator").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let render = |values: &[ParamValue], input: Option<Vec<f32>>| {
+            let mut job = job_with("", Duration::from_secs(300));
+            let picked = usize::from(input.is_some());
+            job.inputs = input.map(|x| vec![vec![x]]).unwrap_or_default();
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, None, picked).expect("plans");
+            run(&job).expect("runs")
+        };
+        let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        let etude = render(&values, None);
+        assert!(etude.result[0].iter().any(|x| x.abs() > 0.001), "etude audible");
+        // Sparse: the page rows take the preset's values, as the panel's preset menu sets them.
+        let sparse = def.script_presets.iter().find(|p| p.option == 3).expect("Sparse preset");
+        values[idx("Internal Preset")] = ParamValue::Choice(3);
+        for (&k, &v) in sparse.params.iter().zip(&sparse.values) {
+            values[k] = match &def.params[k].kind {
+                crate::model::cdp::ParamKind::Choice { .. } => ParamValue::Choice(v as usize - 1),
+                _ => ParamValue::Number(v),
+            };
+        }
+        let legacy = render(&values, None);
+        assert!(legacy.result[0].iter().any(|x| x.abs() > 0.001), "legacy audible");
+        values[idx("Sound_source")] = ParamValue::Choice(1);
+        let tone: Vec<f32> = (0..88_200).map(|i| (i as f32 * 0.05).sin() * 0.4).collect();
+        let sourced = render(&values, Some(tone));
+        assert!(sourced.result[0].iter().any(|x| x.abs() > 0.001), "sourced audible");
+    }
+
     #[test]
     fn a_textgrid_tier_reads_as_marks() {
         let tg = "File type = \"ooTextFile\"\nObject class = \"TextGrid\"\n\nxmin = 0\nxmax = 2\ntiers? <exists>\nsize = 2\nitem []:\n    item [1]:\n        class = \"IntervalTier\"\n        name = \"chords\"\n        xmin = 0\n        xmax = 2\n        intervals: size = 3\n        intervals [1]:\n            xmin = 0\n            xmax = 0.5\n            text = \"\"\n        intervals [2]:\n            xmin = 0.5\n            xmax = 1.5\n            text = \"C maj\"\n        intervals [3]:\n            xmin = 1.5\n            xmax = 2\n            text = \"A \"\"min\"\"\"\n    item [2]:\n        class = \"IntervalTier\"\n        intervals [1]:\n            xmin = 0\n            xmax = 2\n            text = \"C E G\"\n";
