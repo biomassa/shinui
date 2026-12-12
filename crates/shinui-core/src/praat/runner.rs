@@ -132,6 +132,8 @@ pub struct PraatJobOutput {
     pub extras: Vec<(u32, Vec<Vec<f32>>)>,
     /// Each extra's Praat object name, in the same order (empty when the driver wrote none).
     pub extra_names: Vec<String>,
+    /// The name the run gave its kept file (`kept_name.txt`, `praat_kept_file`).
+    pub kept_name: Option<String>,
 }
 
 /// One tier of a TextGrid in Praat's long text format, as (start seconds, label) for each
@@ -615,7 +617,8 @@ fn run_job_body(
     let extra_names = std::fs::read_to_string(temp_dir.join("extra_names.txt"))
         .map(|t| t.lines().map(str::to_string).collect())
         .unwrap_or_default();
-    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file, extras, extra_names })
+    let kept_name = std::fs::read_to_string(temp_dir.join("kept_name.txt")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && !t.contains(['/', '\\']));
+    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file, extras, extra_names, kept_name })
 }
 
 fn run_praat(
@@ -2011,6 +2014,12 @@ mod tests {
         let out = run_mode(&values, None).expect("draws");
         let secs = out.result[0].len() as f64 / f64::from(out.sample_rate);
         assert!((1.5..3.0).contains(&secs), "about the drawn 2 s: {secs}");
+        // The contour comes back with the result, under the script's name; the run itself saves
+        // nothing in the saved-contours folder (an Apply does, in the engine).
+        assert!(out.kept_name.as_deref().is_some_and(|n| n.starts_with("draw_contour_") && n.ends_with(".txt")), "{:?}", out.kept_name);
+        assert!(String::from_utf8_lossy(out.side_file.as_deref().unwrap_or_default()).contains("format corpus_draw_contour 1"));
+        let saved = root.join("praat-prefs/corpus/draw_contours");
+        assert_eq!(std::fs::read_dir(&saved).map_or(0, |d| d.count()), 0, "nothing saved by the run");
         // Polyphonic layers, separate voices: voice 1 is the result, voice 2 the extra.
         values[idx("Mode")] = ParamValue::Choice(5);
         values[idx("Layer output")] = ParamValue::Choice(1);

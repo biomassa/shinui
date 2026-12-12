@@ -535,7 +535,16 @@ impl RealExecutor {
             } else {
                 Value::AudioSet(out.extras.into_iter().map(|(rate, ch)| AudioValue::new(ch, rate)).collect())
             },
-            side: SideOutputs { picture_png, pages: out.pages, item_names: item_names.clone(), marks: out.marks, report: out.report, sidecar: out.side_file, ..SideOutputs::default() },
+            side: SideOutputs {
+                picture_png,
+                pages: out.pages,
+                item_names: item_names.clone(),
+                marks: out.marks,
+                report: out.report,
+                sidecar: out.side_file,
+                keep_path: def.praat_kept_file.as_ref().zip(out.kept_name).map(|((_, dir), name)| c.praat_state_dir.join(dir).join(name)),
+                ..SideOutputs::default()
+            },
         })
     }
 }

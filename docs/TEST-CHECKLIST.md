@@ -198,7 +198,8 @@ in the gui_blocking review and planned to refine while testing.
   (Sparse / Dense / Custom, or profile Legacy); Creative extension adds rows on AELA/Etude.
   Preset ▸ Factory ▸ Sparse fills the Legacy page; editing a row there switches to Custom.
   Sound_source "Selected Sound object" uses the selection; with nothing open: "Open a file to use
-  as source." Research_report Full → Report section. **Listen.** **(P)**
+  as source." Research_report Full → Report section. **Listen.** **(P)** Apply with "Selected Sound
+  object" makes a file (until 2026-12-12 the app refused it: "needs 0 input(s); 1 given"). **(P)**
 - Any Praat process with a factory preset that sets a choice row: the choice shown now matches
   the preset (it was one option too far before 2026-12-11).
 - Chladni Resonance Lab: "Open in Praat" opens the lab in Praat's own window with the selection
@@ -235,7 +236,8 @@ in the gui_blocking review and planned to refine while testing.
   shows 40 / 40 / 20 / 1.5 / 10 / 0.1; edit one → the menu goes back to Custom. **Listen.** **(P)**
 - Corpus Concatenative Codec, Draw (nothing needs to be open): the Brightness contour row opens
   the curve editor with 0 s … 4 s marks along the bottom; draw → the preview follows. Draw
-  duration s 8 → the curve keeps its shape over 8 s. Draw source Contour file → "Choose a contour
+  duration s 8 → the curve keeps its shape over 8 s. Previews save no contour file; Apply saves
+  one in the saved-contours folder. Play after Apply shows only with Draw a curve. Draw source Contour file → "Choose a contour
   file."; the picker opens in the saved-contours folder; pick one → preview. **Listen.** **(P)**
 - Corpus Concatenative Codec, Gesture rhyme and Continuation tail: a preview each; Tail with a
   stereo file → "This mode takes a mono selection." and Apply greyed. **Listen.** **(P)**

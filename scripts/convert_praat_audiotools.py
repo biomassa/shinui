@@ -1305,7 +1305,7 @@ PAUSE_HOISTS: dict[str, dict] = {
             "Folder or file analysed by Build; Match auto-builds it only if no corpus exists yet":
                 "Folder analysed by Build. Match builds from it only if no corpus exists yet.",
             "Interactive: draw in the Demo window; the gesture is auto-saved as a contour file.":
-                "Draw a curve: each run saves the curve as a contour file.",
+                "Draw a curve: each Apply saves the curve as a contour file.",
             "Contour file: paste a saved corpus_draw_contour path; its own duration is reused.":
                 "Contour file: a saved contour; its own duration is used.",
         },
@@ -1320,6 +1320,10 @@ PAUSE_HOISTS: dict[str, dict] = {
             # The corpus and the saved Draw contours in shinui's own Praat folder, kept between
             # runs (each run's Praat preferences folder is temporary).
             ('corpusDir$ = preferencesDirectory$ + "/corpus/"\n', 'createDirectory: "{praat_state}/praat-prefs/"\ncorpusDir$ = "{praat_state}/praat-prefs/corpus/"\n'),
+            # The Draw contour goes to the run's folder; shinui keeps it in the saved contours
+            # only on Apply, under the script's own name (asked 2026-12-12).
+            ('usedContour$ = drawContourDir$ + "draw_contour_" + runTag$ + ".txt"\n',
+             'usedContour$ = "{run_dir}/kept_contour.txt"\nwriteFile: "{run_dir}/kept_name.txt", "draw_contour_" + runTag$ + ".txt"\n'),
             ("    # build mode ends here\n    goto END\n",
              "    Create Sound from formula: \"corpus_built\", 1, 0, 0.01, 44100, \"0\"\n    goto END\n"),
             ("    srcCopy = 0\n    if wantVoices\n        selectObject: source\n        srcCopy = Copy: sourceName$ + \"_source\"\n    endif\n",
@@ -1330,6 +1334,7 @@ PAUSE_HOISTS: dict[str, dict] = {
         "extra_sounds": ["Layer output", "_poly_voice_"],
         "extra_label": "voice",
         "extra_number_from_name": True,
+        "kept_file": ("kept_contour.txt", "praat-prefs/corpus/draw_contours"),
         "new_buffer": True,
         "why": "pages per mode; Draw curve in shinui; Build from Apply",
     },
@@ -5696,6 +5701,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_extra_split_channels = true")
         if ph.get("extra_number_from_name"):
             out.append("praat_extra_number_from_name = true")
+        if ph.get("kept_file"):
+            out.append(f"praat_kept_file = [{toml_string(ph['kept_file'][0])}, {toml_string(ph['kept_file'][1])}]")
         if ph.get("input_any"):
             out.append(f"praat_input_any = {toml_groups(ph['input_any'])}")
         if ph.get("mono_when"):

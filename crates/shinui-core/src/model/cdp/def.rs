@@ -1526,6 +1526,12 @@ pub struct ProcessDef {
     /// not by position (Corpus Concatenative Codec's voices, decided 2026-12-12).
     #[serde(default)]
     pub praat_extra_number_from_name: bool,
+    /// A file the run writes into its folder (name), kept under the app's Praat state folder
+    /// (folder) only when an Apply delivers the result, under the name the run wrote to
+    /// `kept_name.txt`. Corpus Concatenative Codec's Draw contours: previews keep nothing
+    /// (decided 2026-12-12).
+    #[serde(default)]
+    pub praat_kept_file: Option<(String, String)>,
     /// A process that reads no Sound except while this choice holds (param, 1-based option):
     /// then it reads the active file's selection (Kotoński's "Selected Sound object", decided
     /// 2026-12-11).
@@ -2148,6 +2154,7 @@ mod tests {
             praat_mono_when: None,
             praat_run_only: None,
             praat_extra_number_from_name: false,
+            praat_kept_file: None,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2275,6 +2282,7 @@ mod tests {
             praat_mono_when: None,
             praat_run_only: None,
             praat_extra_number_from_name: false,
+            praat_kept_file: None,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2410,6 +2418,7 @@ mod tests {
             praat_mono_when: None,
             praat_run_only: None,
             praat_extra_number_from_name: false,
+            praat_kept_file: None,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2516,6 +2525,7 @@ mod tests {
             praat_mono_when: None,
             praat_run_only: None,
             praat_extra_number_from_name: false,
+            praat_kept_file: None,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2630,6 +2640,7 @@ mod tests {
             praat_mono_when: None,
             praat_run_only: None,
             praat_extra_number_from_name: false,
+            praat_kept_file: None,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2729,6 +2740,7 @@ mod tests {
             praat_mono_when: None,
             praat_run_only: None,
             praat_extra_number_from_name: false,
+            praat_kept_file: None,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),

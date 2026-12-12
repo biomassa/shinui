@@ -1165,6 +1165,12 @@ Sub-steps:
       `~/.config/shinui/praat/praat-prefs/corpus` (`{praat_state}` in source edits; each run's
       Praat prefs folder is temporary). PyTorch (CPU), encodec and DAC installed in the venv.
       Real-Praat test with the mock codec (build, match, draw, layers).
+      Follow-ups (asked 2026-12-12): the Draw contour is saved only when an Apply delivers the
+      result (`praat_kept_file`: the run writes it to its own folder and names it in
+      `kept_name.txt`; the engine writes the result's sidecar to `SideOutputs::keep_path` on
+      delivery, also when the Apply reuses the cached preview); "Play after Apply" only while the
+      curve row is shown. The mode-dependent input fix also makes Kotoński's "Selected Sound
+      object" applicable (the engine refused it before); engine test for both.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

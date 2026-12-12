@@ -344,6 +344,7 @@ pub(crate) fn native_def(key: &str, bin: &str, title: &str, short: &str, descrip
         praat_mono_when: None,
         praat_run_only: None,
         praat_extra_number_from_name: false,
+        praat_kept_file: None,
         praat_input_when: None,
         praat_source_edits: Vec::new(),
         praat_preset_menus: Vec::new(),

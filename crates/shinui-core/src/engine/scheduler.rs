@@ -964,6 +964,14 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
     let bits = render.snapshots.values().find(|s| s.data.is_none()).map_or(32, |s| s.bits_per_sample);
     let name = render.result_name.clone();
     let item_names = render.values[&edge.from.node].side.item_names.clone();
+    // A file kept only when an Apply delivers the result (Corpus Concatenative Codec's Draw
+    // contour); best-effort, like the other side files.
+    if let (Some(path), Some(bytes)) = (&render.values[&edge.from.node].side.keep_path, &render.values[&edge.from.node].side.sidecar) {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, bytes);
+    }
     let delivery = match (dest, value) {
         (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name)] },
         (OutputDest::NewBuffer, Value::AudioSet(items)) => Delivery::NewBuffers {

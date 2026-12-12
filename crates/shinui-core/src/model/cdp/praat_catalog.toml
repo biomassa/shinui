@@ -90652,10 +90652,11 @@ praat_python_rewrite = true
 praat_form_locks = [["Import_textgrid", 0]]
 output_new_buffer = true
 input = "wav"
-praat_source_edits = [["corpusDir$ = preferencesDirectory$ + \"/corpus/\"\n", "createDirectory: \"{praat_state}/praat-prefs/\"\ncorpusDir$ = \"{praat_state}/praat-prefs/corpus/\"\n"], ["    # build mode ends here\n    goto END\n", "    Create Sound from formula: \"corpus_built\", 1, 0, 0.01, 44100, \"0\"\n    goto END\n"], ["    srcCopy = 0\n    if wantVoices\n        selectObject: source\n        srcCopy = Copy: sourceName$ + \"_source\"\n    endif\n", "    srcCopy = 0\n"], ["    if mix\n        selectObject: mix\n        if wantVoices\n            plusObject: srcCopy\n        endif\n    else\n        selectObject: srcCopy\n    endif\n", "    if mix\n        selectObject: mix\n    else\n        selectObject: voice1\n        Rename: sourceName$ + \"_poly_layers\"\n    endif\n"]]
+praat_source_edits = [["corpusDir$ = preferencesDirectory$ + \"/corpus/\"\n", "createDirectory: \"{praat_state}/praat-prefs/\"\ncorpusDir$ = \"{praat_state}/praat-prefs/corpus/\"\n"], ["usedContour$ = drawContourDir$ + \"draw_contour_\" + runTag$ + \".txt\"\n", "usedContour$ = \"{run_dir}/kept_contour.txt\"\nwriteFile: \"{run_dir}/kept_name.txt\", \"draw_contour_\" + runTag$ + \".txt\"\n"], ["    # build mode ends here\n    goto END\n", "    Create Sound from formula: \"corpus_built\", 1, 0, 0.01, 44100, \"0\"\n    goto END\n"], ["    srcCopy = 0\n    if wantVoices\n        selectObject: source\n        srcCopy = Copy: sourceName$ + \"_source\"\n    endif\n", "    srcCopy = 0\n"], ["    if mix\n        selectObject: mix\n        if wantVoices\n            plusObject: srcCopy\n        endif\n    else\n        selectObject: srcCopy\n    endif\n", "    if mix\n        selectObject: mix\n    else\n        selectObject: voice1\n        Rename: sourceName$ + \"_poly_layers\"\n    endif\n"]]
 praat_extra_sounds = ["Layer output", "_poly_voice_"]
 praat_extra_label = "voice"
 praat_extra_number_from_name = true
+praat_kept_file = ["kept_contour.txt", "praat-prefs/corpus/draw_contours"]
 praat_input_any = [[["Mode", [1, 4, 5, 6]]]]
 praat_mono_when = [[[["Mode", [5, 6]]]], "This mode takes a mono selection."]
 praat_run_only = { when = [[["Mode", [2]]]], running = "Building corpus…", done = "● Corpus built" }
@@ -90675,7 +90676,7 @@ param_notes = [
   { before = 11, text = "Only used if no corpus has been built yet and Match auto-builds it (the" },
   { before = 11, text = "corpus has no rhythm of its own, so it needs its own grain/hop size)", section = true },
   { before = 13, text = "Corpus grains (the corpus has no rhythm of its own)", section = true },
-  { before = 17, text = "Draw a curve: each run saves the curve as a contour file." },
+  { before = 17, text = "Draw a curve: each Apply saves the curve as a contour file." },
   { before = 17, text = "Contour file: a saved contour; its own duration is used." },
   { before = 20, text = "Stretch = legacy behaviour: the drawn min..max is expanded to the full 0..1 range." },
   { before = 22, text = "Re-voice an abstract gesture by token-transition / bigram rhyming", section = true },

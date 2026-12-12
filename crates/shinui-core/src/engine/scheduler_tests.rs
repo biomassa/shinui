@@ -29,6 +29,10 @@ fn catalog() -> Arc<CdpCatalog> {
 struct Fake {
     runs: AtomicUsize,
     gate: Mutex<Option<Receiver<()>>>,
+    /// A file every result carries, to be kept on Apply (`SideOutputs::keep_path`).
+    keep: Mutex<Option<PathBuf>>,
+    /// How many inputs each run got.
+    inputs_seen: Mutex<Vec<usize>>,
 }
 
 impl NodeExecutor for Fake {
@@ -55,7 +59,8 @@ impl NodeExecutor for Fake {
             Some(ParamValue::Number(n)) => Some(*n),
             _ => None,
         };
-        if def.input == IoKind::None {
+        self.inputs_seen.lock().unwrap().push(task.inputs.len());
+        if def.input == IoKind::None || task.inputs.is_empty() {
             return Ok(NodeOutput { value: Value::Audio(AudioValue::new(vec![vec![0.5; 100]], 22_050)), side: SideOutputs::default() });
         }
         let a = task.inputs[0].audio().unwrap();
@@ -68,7 +73,9 @@ impl NodeExecutor for Fake {
             out.sample_rate = rate as u32;
         }
         let value = if def.output == IoKind::WavGlob { Value::AudioSet(vec![out.clone(), out.clone(), out]) } else { Value::Audio(out) };
-        Ok(NodeOutput { value, side: SideOutputs::default() })
+        let keep_path = self.keep.lock().unwrap().clone();
+        let sidecar = keep_path.as_ref().map(|_| b"contour".to_vec());
+        Ok(NodeOutput { value, side: SideOutputs { keep_path, sidecar, ..SideOutputs::default() } })
     }
 }
 
@@ -125,6 +132,63 @@ fn until_done(engine: &Engine, job: JobId) -> Vec<EngineEvent> {
 
 fn delivered(events: &[EngineEvent]) -> Vec<Delivery> {
     events.iter().find_map(|e| if let EngineEvent::JobFinished { delivered, .. } = e { Some(delivered.clone()) } else { None }).unwrap_or_default()
+}
+
+/// A process that reads the selection only in some modes takes the selection in those and
+/// nothing in the others: Kotoński's Selected Sound object (it was refused, "needs 0 inputs")
+/// and Corpus Concatenative Codec's Build mode with no file open (2026-12-12).
+#[test]
+fn a_mode_decides_whether_a_process_reads_the_selection() {
+    use crate::model::cdp::ParamKind;
+    let fake = Arc::new(Fake::default());
+    let engine = engine_with(Arc::clone(&fake), None);
+    let cat = catalog();
+    let values = |key: &str, set: &[(&str, usize)]| -> Vec<ParamValue> {
+        let def = cat.find(key).unwrap();
+        def.params
+            .iter()
+            .map(|p| match set.iter().find(|(n, _)| *n == p.name) {
+                Some((_, c)) if matches!(p.kind, ParamKind::Choice { .. }) => ParamValue::Choice(*c),
+                _ => p.kind.default_value(),
+            })
+            .collect()
+    };
+    let kot = "praat_generative_synthesis_koto_ski_fsm_event_generator";
+    let b = open(&engine, vec![0.1; 64]);
+    let mut req = apply(Some(b), kot, values(kot, &[("Sound_source", 1)]), true);
+    req.dest = ApplyDest::NewBuffer;
+    let job = engine.apply_process(req).expect("Selected Sound object takes the selection");
+    assert!(matches!(until_done(&engine, job).last(), Some(EngineEvent::JobFinished { .. })));
+    let mut req = apply(None, kot, values(kot, &[]), true);
+    req.dest = ApplyDest::NewBuffer;
+    let job = engine.apply_process(req).expect("the default reads nothing");
+    until_done(&engine, job);
+    let codec = "praat_py_corpus_concatenative_codec";
+    let mut req = apply(None, codec, values(codec, &[("Mode", 1)]), true);
+    req.dest = ApplyDest::NewBuffer;
+    let job = engine.apply_process(req).expect("Build runs with nothing open");
+    until_done(&engine, job);
+    assert_eq!(*fake.inputs_seen.lock().unwrap(), vec![1, 0, 0]);
+}
+
+/// A result's kept file is written when an Apply delivers it, not by a preview, also when the
+/// Apply reuses the preview's cached result (Corpus Concatenative Codec's Draw contour).
+#[test]
+fn a_kept_file_is_written_on_apply_only() {
+    let dir = std::env::temp_dir().join(format!("shinui-keep-{}", std::process::id()));
+    let path = dir.join("draw_contours/draw_contour_1.txt");
+    let fake = Arc::new(Fake::default());
+    *fake.keep.lock().unwrap() = Some(path.clone());
+    let engine = engine_with(Arc::clone(&fake), None);
+    let b = open(&engine, vec![0.1, 0.2, 0.3, 0.4]);
+    let job = engine.apply_process(apply(Some(b), WAV, vec![ParamValue::Number(2.0)], true)).unwrap();
+    until_done(&engine, job);
+    assert!(!path.exists(), "a preview keeps nothing");
+    let job = engine.apply_process(apply(Some(b), WAV, vec![ParamValue::Number(2.0)], false)).unwrap();
+    until_done(&engine, job);
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 1, "the Apply reused the preview");
+    assert_eq!(std::fs::read(&path).unwrap(), b"contour");
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

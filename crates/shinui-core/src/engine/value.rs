@@ -153,6 +153,8 @@ pub struct SideOutputs {
     /// (Gestural Interplay's mix and voices). Kept in the disk cache too.
     pub item_names: Vec<String>,
     pub notices: Vec<Notice>,
+    /// Where `sidecar` is written when an Apply delivers this result (`praat_kept_file`).
+    pub keep_path: Option<std::path::PathBuf>,
 }
 
 /// Everything one node run produced.
@@ -267,6 +269,9 @@ pub fn save(out: &NodeOutput, dir: &Path) -> io::Result<()> {
         let text: String = out.side.marks.iter().map(|(t, n)| format!("{t:?}\t{}\n", n.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n"))).collect();
         fs::write(dir.join("marks.txt"), text)?;
     }
+    if let Some(p) = &out.side.keep_path {
+        fs::write(dir.join("keep_path.txt"), p.to_string_lossy().as_bytes())?;
+    }
     if !out.side.item_names.is_empty() {
         fs::write(dir.join("item_names.txt"), out.side.item_names.join("\n"))?;
     }
@@ -373,6 +378,7 @@ pub fn load(dir: &Path) -> io::Result<NodeOutput> {
     pages.sort();
     side.pages = pages.iter().map(fs::read).collect::<io::Result<_>>()?;
     side.sidecar = fs::read(dir.join("sidecar.bin")).ok();
+    side.keep_path = fs::read_to_string(dir.join("keep_path.txt")).ok().map(std::path::PathBuf::from);
     Ok(NodeOutput { value, side })
 }
 
@@ -407,6 +413,7 @@ mod tests {
                     sidecar: Some(b"matrix".to_vec()),
                     notices: vec![Notice::ClipHeadroom { db: -3.5 }, Notice::LanePadded { frames: 12 }],
                     item_names: vec!["{name}".into(), "{name} – voice A".into()],
+                    keep_path: Some("/x/draw_contours/draw_contour_1.txt".into()),
                 },
             },
             NodeOutput {
