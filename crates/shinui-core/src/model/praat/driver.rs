@@ -287,6 +287,7 @@ pub fn driver_script(
              \x20   if index(selected$(\"Sound\"), {f}) > 0\n\
              \x20       kx += 1\n\
              \x20       Save as 32-bit WAV file: outDir$ + \"extra_\" + string$(kx) + \".wav\"\n\
+             \x20       appendFile: outDir$ + \"extra_names.txt\", selected$(\"Sound\") + newline$\n\
              \x20   endif\n\
              endfor\n",
             f = praat_string_literal(filter)

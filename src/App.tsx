@@ -2677,17 +2677,21 @@ export default function App() {
           {(a) => <ArcsEditor spec={a().spec} width={area().w} height={area().h} onDone={(r) => a().done(r)} onCancel={() => a().done(null)} />}
         </Show>
         <Show when={lanesEdit()}>
-          {(l) => (
-            <LanesEditor
-              spec={l().spec}
-              x0={GUTTER + xOfFrame(processRange()[0])}
-              x1={GUTTER + xOfFrame(processRange()[1])}
-              width={area().w}
-              height={area().h}
-              onDone={(r) => l().done(r)}
-              onCancel={() => l().done(null)}
-            />
-          )}
+          {(l) => {
+            // Read once: `l()` throws once the editor has closed, and x0/x1 are read reactively.
+            const own = !!l().spec.ownAxis;
+            return (
+              <LanesEditor
+                spec={l().spec}
+                x0={own ? GUTTER : GUTTER + xOfFrame(processRange()[0])}
+                x1={own ? area().w - 24 : GUTTER + xOfFrame(processRange()[1])}
+                width={area().w}
+                height={area().h}
+                onDone={(r) => l().done(r)}
+                onCancel={() => l().done(null)}
+              />
+            );
+          }}
         </Show>
         <Show when={picture()}>
           {(pic) => <PictureViewer url={pic().url} title={pic().title} pages={pic().pages} onClose={() => setPicture(null)} />}

@@ -1150,6 +1150,21 @@ Sub-steps:
       The converter now reads presets compared by label (`preset$ = "Balanced"`): 12 more
       processes' Preset menus fill rows (user: all 13). librosa installed in the venv.
       Real-Praat test with a corpus of tones.
+- [x] `py/Corpus_Concatenative_Codec.praat` (decided 2026-12-12): native. Each mode's pages show
+      in that mode; Match preset fills page 2 (editing switches to Custom; `preset_menus` from an
+      `if match_preset = N` chain). Build and Draw read no file (`praat_input_any`; the engine's
+      arity and the graph's inlet follow the mode). Build runs from Apply with no preview and
+      shows the Report, status "Building corpus…" / "● Corpus built" (`praat_run_only`; the
+      script makes a placeholder Sound). Draw's Demo window is a curve on its own time axis
+      (`own_time`, editor with second marks; Draw duration s scales it); Contour file is a file
+      picker opening in the saved-contours folder (`pick_dir`). Required rows by condition
+      (`required_if`, only while shown): corpus folder in Build, stems folder while exporting,
+      contour file. Tail and Layers grey Apply on more than one channel (`praat_mono_when`).
+      Voices open beside the mix, numbered by their Praat name ("voice 2"; with Separate voices
+      voice 1 is the result); no source copy. The corpus lives in
+      `~/.config/shinui/praat/praat-prefs/corpus` (`{praat_state}` in source edits; each run's
+      Praat prefs folder is temporary). PyTorch (CPU), encodec and DAC installed in the venv.
+      Real-Praat test with the mock codec (build, match, draw, layers).
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

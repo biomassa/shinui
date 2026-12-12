@@ -952,6 +952,16 @@ pub struct ParamDef {
     /// Interplay's export folder (decided 2026-12-11).
     #[serde(default)]
     pub required_when: Option<(String, String)>,
+    /// With `required_when` = ("", note): required only while one of these groups holds (a
+    /// group holds when each named choice has one of the 1-based options; a toggle counts as 1
+    /// on, 0 off), and only while the row is shown. Corpus Concatenative Codec's corpus folder
+    /// in Build mode (decided 2026-12-12).
+    #[serde(default)]
+    pub required_if: Vec<Vec<(String, Vec<u32>)>>,
+    /// A file or folder picker's starting folder, under the app's Praat state folder
+    /// (Corpus Concatenative Codec's saved Draw contours, decided 2026-12-12).
+    #[serde(default)]
+    pub pick_dir: Option<String>,
     /// Shown while any one of these groups holds; a group holds when each named choice has one
     /// of the listed 1-based options (Kotoński's pages by engine, decided 2026-12-11).
     #[serde(default)]
@@ -1161,6 +1171,15 @@ pub struct PraatPauseKeep {
 /// window can't be used, so the run copy replaces the loop with the points drawn in this app
 /// (each [`PraatDrawnCurve`] param), then `lines_after` (what the loop would have set on Enter,
 /// e.g. `action$ = "apply"`). The Demo drawing calls and a bare `Play` are dropped from the copy.
+/// `ProcessDef::praat_run_only`: when it applies (same form as `shown_any`) and the panel's
+/// status line while it runs and once it is done.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunOnly {
+    pub when: Vec<Vec<(String, Vec<u32>)>>,
+    pub running: String,
+    pub done: String,
+}
+
 /// `ProcessDef::praat_conflicts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Conflicts {
@@ -1267,6 +1286,10 @@ pub struct PraatDrawnCurve {
     /// The seed's times are fractions of the selection's length (0..1), not seconds.
     #[serde(default)]
     pub seed_relative: bool,
+    /// On the drawing's own time axis (its `duration` field), not the selection's: a new
+    /// selection does not stretch it (Corpus Concatenative Codec's Draw curve, 2026-12-12).
+    #[serde(default)]
+    pub own_time: bool,
     #[serde(default)]
     pub arc: Option<usize>,
     #[serde(default)]
@@ -1486,6 +1509,23 @@ pub struct ProcessDef {
     /// repetitions, R1 = channel 1; decided 2026-12-12).
     #[serde(default)]
     pub praat_extra_split_channels: bool,
+    /// Reads the selection while any of these groups holds (same form as `shown_any`), like
+    /// `praat_input_when` for several options (Corpus Concatenative Codec: every mode but
+    /// Build and Draw, decided 2026-12-12).
+    #[serde(default)]
+    pub praat_input_any: Vec<Vec<(String, Vec<u32>)>>,
+    /// While any of these groups holds, a selection of more than one channel greys
+    /// Preview/Apply with this note (Corpus Concatenative Codec's tail and layers modes).
+    #[serde(default)]
+    pub praat_mono_when: Option<(Vec<Vec<(String, Vec<u32>)>>, String)>,
+    /// While its groups hold, the panel does not preview: Apply runs the script and shows its
+    /// report, and no file opens (Corpus Concatenative Codec's Build mode).
+    #[serde(default)]
+    pub praat_run_only: Option<RunOnly>,
+    /// Extras are numbered by the number their Praat object's name ends with ("voice 2"),
+    /// not by position (Corpus Concatenative Codec's voices, decided 2026-12-12).
+    #[serde(default)]
+    pub praat_extra_number_from_name: bool,
     /// A process that reads no Sound except while this choice holds (param, 1-based option):
     /// then it reads the active file's selection (Kotoński's "Selected Sound object", decided
     /// 2026-12-11).
@@ -1793,9 +1833,26 @@ impl ParamDef {
 }
 
 impl ProcessDef {
+    /// Whether any group holds: each named choice has one of its 1-based options (a toggle
+    /// counts as 1 on, 0 off).
+    pub fn any_group_holds(&self, groups: &[Vec<(String, Vec<u32>)>], values: &[ParamValue]) -> bool {
+        let pick = |name: &str| -> Option<u32> {
+            let k = self.params.iter().position(|p| p.name == name)?;
+            match values.get(k)? {
+                ParamValue::Choice(c) => Some(*c as u32 + 1),
+                ParamValue::Toggle(t) => Some(u32::from(*t)),
+                _ => None,
+            }
+        };
+        groups.iter().any(|g| g.iter().all(|(name, opts)| pick(name).is_some_and(|v| opts.contains(&v))))
+    }
+
     /// Whether this process reads a Sound with these values: by its input kind, or while its
     /// `praat_input_when` choice holds.
     pub fn reads_audio_with(&self, values: &[ParamValue]) -> bool {
+        if !self.praat_input_any.is_empty() {
+            return self.any_group_holds(&self.praat_input_any, values);
+        }
         if let Some((name, option)) = &self.praat_input_when {
             let k = self.params.iter().position(|p| &p.name == name);
             return matches!(k.and_then(|k| values.get(k)), Some(ParamValue::Choice(c)) if *c + 1 == *option as usize);
@@ -2028,6 +2085,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2085,6 +2144,10 @@ mod tests {
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_extra_split_channels: false,
+            praat_input_any: Vec::new(),
+            praat_mono_when: None,
+            praat_run_only: None,
+            praat_extra_number_from_name: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2129,6 +2192,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2156,6 +2221,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2204,6 +2271,10 @@ mod tests {
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_extra_split_channels: false,
+            praat_input_any: Vec::new(),
+            praat_mono_when: None,
+            praat_run_only: None,
+            praat_extra_number_from_name: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2253,6 +2324,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2333,6 +2406,10 @@ mod tests {
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_extra_split_channels: false,
+            praat_input_any: Vec::new(),
+            praat_mono_when: None,
+            praat_run_only: None,
+            praat_extra_number_from_name: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2381,6 +2458,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2433,6 +2512,10 @@ mod tests {
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_extra_split_channels: false,
+            praat_input_any: Vec::new(),
+            praat_mono_when: None,
+            praat_run_only: None,
+            praat_extra_number_from_name: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2490,6 +2573,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2541,6 +2626,10 @@ mod tests {
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_extra_split_channels: false,
+            praat_input_any: Vec::new(),
+            praat_mono_when: None,
+            praat_run_only: None,
+            praat_extra_number_from_name: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),
@@ -2586,6 +2675,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2634,6 +2725,10 @@ mod tests {
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_extra_split_channels: false,
+            praat_input_any: Vec::new(),
+            praat_mono_when: None,
+            praat_run_only: None,
+            praat_extra_number_from_name: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),

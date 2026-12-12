@@ -90649,8 +90649,18 @@ subcategory = "py"
 short_description = "Corpus-Based Concatenative Synthesis using a neural audio codec (EnCodec or DAC) as the matching token space"
 description = "Corpus-Based Concatenative Synthesis using a neural audio codec (EnCodec or DAC) as the matching token space.\n\nSelect a Sound. The script exports it to a temp WAV and calls a Python backend (corpus_concat_codec.py) which: detects onsets in the source, subdivides each onset-bounded segment into a fine grid of analysis sub-windows (so a decaying/evolving span of audio isn't forced to match one static corpus grain for its whole duration), encodes each sub-window into codec tokens, compares them against a pre-encoded corpus of grains (timbre AND loudness), selects the nearest-matching corpus grain for each sub-window, and places it so the output's rhythm/timing tracks the source's, built from the TARGET corpus material (crossfaded) - only each segment's first sub-window (the one carrying the actual attack) is peak-aligned to the source onset; later sub-windows tile forward continuously. The output WAV is read back as a new Sound, with an optional TextGrid marking which corpus grain each sub-window came from.\n\nYou build/replace the analysed corpus once (Mode = Build / replace corpus) before matching.\n\nGESTURE RHYME mode (Mode = Gesture rhyme) re-voices an ABSTRACT kinetic gesture - accelerating clicks, a bouncing ball, an explosive attack decaying into hiss, a microtonal dive, tremolo flutter - using corpus grains whose codec-token TRANSITION structure (hashed bigrams) rhymes with the source, NOT whose timbre matches. It weights the bigram section high and the histogram/energy sections low, so a click-train can be voiced by speech syllables or field recordings that simply move the same way frame-to-frame. It requires an existing index and never builds one."
 praat_python_rewrite = true
+praat_form_locks = [["Import_textgrid", 0]]
+output_new_buffer = true
 input = "wav"
-praat_open_in_praat = true
+praat_source_edits = [["corpusDir$ = preferencesDirectory$ + \"/corpus/\"\n", "createDirectory: \"{praat_state}/praat-prefs/\"\ncorpusDir$ = \"{praat_state}/praat-prefs/corpus/\"\n"], ["    # build mode ends here\n    goto END\n", "    Create Sound from formula: \"corpus_built\", 1, 0, 0.01, 44100, \"0\"\n    goto END\n"], ["    srcCopy = 0\n    if wantVoices\n        selectObject: source\n        srcCopy = Copy: sourceName$ + \"_source\"\n    endif\n", "    srcCopy = 0\n"], ["    if mix\n        selectObject: mix\n        if wantVoices\n            plusObject: srcCopy\n        endif\n    else\n        selectObject: srcCopy\n    endif\n", "    if mix\n        selectObject: mix\n    else\n        selectObject: voice1\n        Rename: sourceName$ + \"_poly_layers\"\n    endif\n"]]
+praat_extra_sounds = ["Layer output", "_poly_voice_"]
+praat_extra_label = "voice"
+praat_extra_number_from_name = true
+praat_input_any = [[["Mode", [1, 4, 5, 6]]]]
+praat_mono_when = [[[["Mode", [5, 6]]]], "This mode takes a mono selection."]
+praat_run_only = { when = [[["Mode", [2]]]], running = "Building corpus…", done = "● Corpus built" }
+praat_drawing = { title = "Brightness contour", lines_after = ["        @ddLoadCorpusBrightness: corpusIndexPath$ + \".json\"", "        ddDur = draw_duration_s", "        ddStretch = stretch_drawn_range", "        ddN = nP[1]", "        for ddI to ddN", "            ddT[ddI] = max(0, min(ddDur, pT[1, ddI]))", "            ddV[ddI] = max(0, min(1, pV[1, ddI]))", "        endfor", "        @ddWriteContour: tempDrawn$"], fields = { duration = "Draw duration s" }, anchors = ["@ddLoadCorpusBrightness: corpusIndexPath$ + \".json\"", "@ddWriteContour: tempDrawn$"] }
+praat_pause_titles = ["Match mode (1/3): preset", "Match mode (2/3): matching parameters", "Match mode (3/3): auto-build grains", "Build / replace corpus: grain settings", "Draw mode: gesture source + synthesis", "Gesture rhyme (1/2): bigram kinetics", "Gesture rhyme (2/2): shared matching params", "Continuation tail (1/2): length + behaviour", "Continuation tail (2/2): envelope + join + output", "Polyphonic layers (1/3): behaviour", "Polyphonic layers (2/3): space + level", "Polyphonic layers (3/3): output"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -90658,8 +90668,41 @@ param_notes = [
   { before = 0, text = "Mode", section = true },
   { before = 1, text = "Codec (only used when BUILDING the index; match reuses the corpus codec)", section = true },
   { before = 2, text = "Corpus audio source", section = true },
-  { before = 2, text = "Folder or file analysed by Build; Match auto-builds it only if no corpus exists yet", section = true },
+  { before = 2, text = "Folder analysed by Build. Match builds from it only if no corpus exists yet.", section = true },
+  { before = 4, text = "Matching preset (overrides the matching values on the next screen, unless Custom)", section = true },
+  { before = 5, text = "Sub-window matching (lets a decaying/evolving segment match new corpus" },
+  { before = 5, text = "material as it changes, instead of one grain for the whole segment)", section = true },
+  { before = 11, text = "Only used if no corpus has been built yet and Match auto-builds it (the" },
+  { before = 11, text = "corpus has no rhythm of its own, so it needs its own grain/hop size)", section = true },
+  { before = 13, text = "Corpus grains (the corpus has no rhythm of its own)", section = true },
+  { before = 17, text = "Draw a curve: each run saves the curve as a contour file." },
+  { before = 17, text = "Contour file: a saved contour; its own duration is used." },
+  { before = 20, text = "Stretch = legacy behaviour: the drawn min..max is expanded to the full 0..1 range." },
+  { before = 22, text = "Re-voice an abstract gesture by token-transition / bigram rhyming", section = true },
+  { before = 25, text = "Sequence_context is context SMOOTHING (unordered mean over preceding" },
+  { before = 25, text = "sub-windows), not an order-aware sequence model", section = true },
+  { before = 26, text = "Random baseline (ablation): ignore all distance matching and pick a" },
+  { before = 26, text = "uniformly random corpus grain for every sub-window", section = true },
+  { before = 28, text = "Sub-window grid + crossfade/repeat penalty (shared with Match mode)", section = true },
+  { before = 38, text = "Strength 0-100: attachment to the source ending (100 = strongest)." },
+  { before = 43, text = "Trim cuts only CLEARLY silent material after the last sound." },
 ]
+
+[[process.praat_preset_menus]]
+param = "Match preset"
+custom = 1
+[[process.praat_preset_menus.options]]
+option = 2
+values = [["Analysis grain ms", "40.0"], ["Analysis hop ms", "20.0"], ["Crossfade ms", "10.0"], ["Energy weight", "1.5"], ["Onset min interval ms", "40.0"], ["Repeat penalty", "0.1"]]
+[[process.praat_preset_menus.options]]
+option = 3
+values = [["Analysis grain ms", "120.0"], ["Analysis hop ms", "60.0"], ["Crossfade ms", "60.0"], ["Energy weight", "0.5"], ["Onset min interval ms", "120.0"], ["Repeat penalty", "0.02"]]
+[[process.praat_preset_menus.options]]
+option = 4
+values = [["Analysis grain ms", "50.0"], ["Analysis hop ms", "25.0"], ["Crossfade ms", "20.0"], ["Energy weight", "1.0"], ["Onset min interval ms", "60.0"], ["Repeat penalty", "0.15"]]
+[[process.praat_preset_menus.options]]
+option = 5
+values = [["Analysis grain ms", "100.0"], ["Analysis hop ms", "80.0"], ["Crossfade ms", "15.0"], ["Energy weight", "1.0"], ["Onset min interval ms", "80.0"], ["Repeat penalty", "0.3"]]
 
 [[process.params]]
 name = "Mode"
@@ -90679,17 +90722,11 @@ default = 0
 
 [[process.params]]
 name = "Corpus_audio"
+required_when = ["", "Choose a corpus folder."]
+required_if = [[["Mode", [2]]]]
 description = ""
 automatable = false
-kind = "text"
-default = "C:/Users/user/Praat_Corpus_Audio"
-
-[[process.params]]
-name = "Import_textgrid"
-description = ""
-automatable = false
-kind = "toggle"
-default = true
+kind = "folder_path"
 
 [[process.params]]
 name = "Play_result"
@@ -90697,6 +90734,771 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Match preset"
+praat_pause_block = 0
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Custom", "Rhythmic (follow transients)", "Textural (smeared / washed)", "Faithful (track source closely)", "Sparse (distinct granular stutter)"]
+default = 0
+
+[[process.params]]
+name = "Onset min interval ms"
+praat_pause_block = 1
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 60.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Analysis grain ms"
+praat_pause_block = 1
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 150.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Analysis hop ms"
+praat_pause_block = 1
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 45.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Energy weight"
+praat_pause_block = 1
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Crossfade ms"
+praat_pause_block = 1
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 20.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Repeat penalty"
+praat_pause_block = 1
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Grain ms"
+praat_pause_block = 2
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 150.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Hop ms"
+praat_pause_block = 2
+shown_when = ["Mode", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 75.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Grain ms"
+praat_pause_block = 3
+shown_when = ["Mode", 2]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 150.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Hop ms"
+praat_pause_block = 3
+shown_when = ["Mode", 2]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 75.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Draw source"
+praat_pause_block = 4
+shown_when = ["Mode", 3]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Draw a curve", "Contour file"]
+default = 0
+
+[[process.params]]
+name = "Contour file"
+praat_pause_block = 4
+shown_when = ["Mode", 3]
+required_when = ["", "Choose a contour file."]
+required_if = [[["Mode", [3]], ["Draw source", [2]]]]
+pick_dir = "praat-prefs/corpus/draw_contours"
+description = ""
+automatable = false
+kind = "file_path"
+extension = "txt"
+
+[[process.params]]
+name = "Draw duration s"
+praat_pause_block = 4
+shown_when = ["Mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 4.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Grain rate ms"
+praat_pause_block = 4
+shown_when = ["Mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 80.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Stretch drawn range"
+praat_pause_block = 4
+shown_when = ["Mode", 3]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Crossfade ms"
+praat_pause_block = 4
+shown_when = ["Mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 20.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Repeat penalty"
+praat_pause_block = 4
+shown_when = ["Mode", 3]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Bigram weight"
+praat_pause_block = 5
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 4.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Hist weight"
+praat_pause_block = 5
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Gesture energy weight"
+praat_pause_block = 5
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.2
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Sequence context"
+praat_pause_block = 5
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 2.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Random baseline"
+praat_pause_block = 5
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Random seed"
+praat_pause_block = 5
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 1234.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Onset min interval ms"
+praat_pause_block = 6
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 60.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Analysis grain ms"
+praat_pause_block = 6
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 150.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Analysis hop ms"
+praat_pause_block = 6
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 45.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Crossfade ms"
+praat_pause_block = 6
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 20.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Repeat penalty"
+praat_pause_block = 6
+shown_when = ["Mode", 4]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Tail duration mode"
+praat_pause_block = 7
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Percentage of source duration", "Fixed duration in seconds"]
+default = 0
+
+[[process.params]]
+name = "Tail percent"
+praat_pause_block = 7
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 50.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Tail seconds"
+praat_pause_block = 7
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 4.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Continuation mode"
+praat_pause_block = 7
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Tight (follow the corpus, keep identity)", "Textural (statistical, drifting)"]
+default = 0
+
+[[process.params]]
+name = "Continuation strength"
+praat_pause_block = 7
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 75.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random seed"
+praat_pause_block = 7
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 1234.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Dynamic envelope"
+praat_pause_block = 8
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Natural exponential decay", "Sustain and drop", "Tremolo decay", "Swell and fade"]
+default = 0
+
+[[process.params]]
+name = "Tail level"
+praat_pause_block = 8
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Phrase level (rises from the join)", "Ending level (stays at the faded end)"]
+default = 0
+
+[[process.params]]
+name = "Join crossfade ms"
+praat_pause_block = 8
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 50.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Trim trailing silence"
+praat_pause_block = 8
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Output mode"
+praat_pause_block = 8
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Original + tail", "Tail only"]
+default = 0
+
+[[process.params]]
+name = "Normalize"
+praat_pause_block = 8
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Off (source untouched)", "Peak, source and tail separately", "Loudness match tail to source, then peak"]
+default = 2
+
+[[process.params]]
+name = "Keep metadata"
+praat_pause_block = 8
+shown_when = ["Mode", 5]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Number of new voices"
+praat_pause_block = 9
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 2.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Polyphonic relationship"
+praat_pause_block = 9
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Parallel (follow the phrase's behaviour)", "Complementary (answer and contrast)", "Independent (own trajectories)"]
+default = 0
+
+[[process.params]]
+name = "Relationship strength"
+praat_pause_block = 9
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 75.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Inter voice diversity"
+praat_pause_block = 9
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 50.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random seed"
+praat_pause_block = 9
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 1234.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Refine voices jointly"
+praat_pause_block = 9
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Stereo panning"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Automatic stereo spread", "Manual pan positions"]
+default = 0
+
+[[process.params]]
+name = "Voice 1 pan"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -60.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Voice 2 pan"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 60.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Voice 3 pan"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Voice level mode"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Match source active RMS", "Keep corpus level"]
+default = 0
+
+[[process.params]]
+name = "Generated voice level dB"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -6.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Normalize stereo mix"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Mix peak target dB"
+praat_pause_block = 10
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = -1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Layer output"
+praat_pause_block = 11
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Stereo mix", "Separate voices", "Both"]
+default = 2
+
+[[process.params]]
+name = "Export aligned WAV stems"
+praat_pause_block = 11
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Export folder"
+praat_pause_block = 11
+shown_when = ["Mode", 6]
+required_when = ["", "Choose an export folder, or turn Export aligned WAV stems off."]
+required_if = [[["Mode", [6]], ["Export aligned WAV stems", [1]]]]
+description = ""
+automatable = false
+kind = "folder_path"
+
+[[process.params]]
+name = "Keep layer metadata"
+praat_pause_block = 11
+shown_when = ["Mode", 6]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Brightness contour"
+praat_drawn_curve = { count = "nP[1]", times = "pT[1, {i}]", values = "pV[1, {i}]", base = 0, lane = "Brightness (0 dark … 1 bright)", seed = [[0.0, 0.0], [4.0, 1.0]], own_time = true }
+shown_any = [[["Mode", [3]], ["Draw source", [1]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
 
 [[process]]
 key = "praat_py_dereverberation"

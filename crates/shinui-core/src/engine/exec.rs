@@ -477,6 +477,7 @@ impl RealExecutor {
             praat_bin: crate::praat::praat_bin_for(&c.praat_bin),
             prefs_dir: crate::praat::runner::prepare_prefs_dir(&prefs_root.0, &c.audiotools_dir),
             python_venv_bin: crate::praat::runner::python_venv_bin(&c.praat_state_dir),
+            state_dir: Some(c.praat_state_dir.clone()),
             timeout,
             // Past the limit the job reports "overdue" and keeps running; the user decides.
             ask_on_timeout: true,
@@ -495,7 +496,19 @@ impl RealExecutor {
         if def.praat_extra_split_channels {
             out.extras = out.extras.into_iter().flat_map(|(rate, chans)| chans.into_iter().map(move |c| (rate, vec![c]))).collect();
         }
+        // The number each extra's object name ends with ("…_poly_voice_2" → "voice 2").
+        let trailing = |n: &str| -> Option<String> {
+            let digits: String = n.chars().rev().take_while(char::is_ascii_digit).collect();
+            (!digits.is_empty()).then(|| digits.chars().rev().collect())
+        };
         let item_names: Vec<String> = match &def.praat_extra_label {
+            Some(label) if !out.extras.is_empty() && def.praat_extra_number_from_name && out.extra_names.len() == out.extras.len() =>
+                std::iter::once("{name}".to_string())
+                    .chain(out.extra_names.iter().enumerate().map(|(k, n)| {
+                        let num = trailing(n).unwrap_or_else(|| (k + 1).to_string());
+                        format!("{{name}} – {label} {num}")
+                    }))
+                    .collect(),
             Some(label) if !out.extras.is_empty() && def.praat_extra_split_channels => std::iter::once("{name}".to_string())
                 .chain((1..=out.extras.len()).map(|k| format!("{{name}} – {label} {k}")))
                 .collect(),

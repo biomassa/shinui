@@ -227,6 +227,22 @@ in the gui_blocking review and planned to refine while testing.
   folder of WAVs → Apply makes "b – CorpusMosaic". Preset menu ▸ Factory ▸ Granular Scatter →
   the "Preset parameters" page shows 35 / 75 / 0.15 … −38. Stereo_comparison on → a second file
   "b – CorpusMosaic – comparison" (stereo). **Listen.** Needs the venv with librosa. **(P)**
+- Corpus Concatenative Codec, Build: with nothing open, Mode Build → "Choose a corpus folder."
+  and Apply greyed, no Play preview. Choose a folder of WAVs → Apply → "Building corpus…", then
+  "● Corpus built" and a Report; no file opens. Try dac, encodec and mock (dac/encodec download
+  their model the first time). **(P)**
+- Corpus Concatenative Codec, Match: open a file → a preview; Match preset Rhythmic → page 2
+  shows 40 / 40 / 20 / 1.5 / 10 / 0.1; edit one → the menu goes back to Custom. **Listen.** **(P)**
+- Corpus Concatenative Codec, Draw (nothing needs to be open): the Brightness contour row opens
+  the curve editor with 0 s … 4 s marks along the bottom; draw → the preview follows. Draw
+  duration s 8 → the curve keeps its shape over 8 s. Draw source Contour file → "Choose a contour
+  file."; the picker opens in the saved-contours folder; pick one → preview. **Listen.** **(P)**
+- Corpus Concatenative Codec, Gesture rhyme and Continuation tail: a preview each; Tail with a
+  stereo file → "This mode takes a mono selection." and Apply greyed. **Listen.** **(P)**
+- Corpus Concatenative Codec, Polyphonic layers (mono file): Layer output Both → Apply makes the
+  stereo mix and "… – voice 1", "… – voice 2"; Separate voices → voice 1 is the result and
+  "… – voice 2" beside it. Export aligned WAV stems on → "Choose an export folder, or turn Export
+  aligned WAV stems off." until a folder is picked; the stems land there. **Listen.** **(P)**
 - Preset menus that now fill rows (were inert): OM Rhythm Tree Slicer, Classic FIR / IIR Filter
   Bank, Entropy Smart De-esser, Frequency Shifter, Hilbert Transform for Drums, MFCC Transformer,
   Wave Terrain Synthesis, Metamodulator, Self-Similarity Spectral Resynthesis, Phase Magnet,
@@ -236,7 +252,7 @@ in the gui_blocking review and planned to refine while testing.
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## Praat scripts offered as Open in Praat (not reviewed yet)
-- The 20 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
+- The 10 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
   button; each opens in Praat's own window with the selection. **(P)**
 - A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
   display has no venv). Expect Praat's trust window before the script writes a file or runs a command: answer it

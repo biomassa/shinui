@@ -181,6 +181,8 @@ export interface DirEntry {
 }
 export interface DirListing { path: string; parent: string | null; entries: DirEntry[] }
 export const listDir = (path: string | null) => invoke<DirListing>("list_dir", { path });
+/** A folder under the app's Praat state folder, made if missing (a picker row's `pick_dir`). */
+export const praatPickDir = (rel: string) => invoke<string>("praat_pick_dir", { rel });
 export const renamePath = (path: string, name: string) => invoke<string>("rename_path", { path, name });
 export const renameBuffer = (buffer: BufferId, name: string) => invoke<BufferInfo>("rename_buffer", { buffer, name });
 export const trashPath = (path: string) => invoke<void>("trash_path", { path });

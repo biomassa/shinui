@@ -4,6 +4,7 @@
 import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { ParamDef, ParamValue, ProcessDef } from "./api";
+import * as api from "./api";
 import { CurveThumb, type AutomationSpec } from "./AutomationEditor";
 import type { AutomationResult } from "./ProcessPanel";
 import ListEditor from "./ListEditor";
@@ -15,7 +16,7 @@ import ChoiceField from "./ChoiceField";
 import { ArcsThumb, type Arc } from "./ArcsEditor";
 import ScalaPicker from "./ScalaPicker";
 
-export type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][] };
+export type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][]; own_time?: boolean };
 
 export interface ParamEditors {
   editAutomation: (spec: AutomationSpec) => Promise<AutomationResult>;
@@ -271,7 +272,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
             }
           >
             <CurveThumb
-              spec={{ name: p.name, min: laneRange(i)[0], max: laneRange(i)[1], exponential: false, integer: false, points: pts(), duration: Math.max(0.001, ctx.duration()) }}
+              spec={{ name: p.name, min: laneRange(i)[0], max: laneRange(i)[1], exponential: false, integer: false, points: pts(), duration: Math.max(0.001, curveOf(i)?.own_time ? ctx.fieldNumber("duration", ctx.duration()) : ctx.duration()) }}
               onClick={() => ed()?.openLanes()}
             />
           </Show>
@@ -694,7 +695,10 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
           <button
             class="prm-pick"
             onClick={async () => {
-              const picked = await openDialog({ directory: k.kind === "folder_path", multiple: false });
+              // A row with a starting folder opens there (the saved Draw contours).
+              const rel = (p as unknown as { pick_dir?: string | null }).pick_dir;
+              const defaultPath = cur() || (rel ? await api.praatPickDir(rel).catch(() => undefined) : undefined);
+              const picked = await openDialog({ directory: k.kind === "folder_path", multiple: false, defaultPath });
               if (typeof picked === "string") setValue(i, k.kind === "folder_path" ? { Text: picked } : { FilePath: picked });
             }}
           >

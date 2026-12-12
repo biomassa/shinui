@@ -19,7 +19,7 @@ import { newRow, type TableColumn, type TableSpec } from "./TableEditor";
 import type { LanesSpec } from "./LanesEditor";
 import { type Arc, type ArcsSpec } from "./ArcsEditor";
 import type { PicturePages } from "./PictureViewer";
-import ParamList, { type Curve } from "./ParamList";
+import ParamList, { shownNow, type Curve, type ParamListCtx } from "./ParamList";
 import StochasticPanel from "./StochasticPanel";
 import ChoiceField from "./ChoiceField";
 
@@ -104,8 +104,27 @@ export default function ProcessPanel(props: {
   const summary = () => byKey(props.processKey);
   const spectral = () => ["ana", "dual_ana"].includes(def()?.input ?? "");
   /** A process that reads the selection only in one mode (Kotoński's "Selected Sound object"). */
+  /** Whether any condition group holds: each named choice has one of its 1-based options (a
+   * toggle counts as 1 on, 0 off). */
+  const groupsHold = (groups: [string, number[]][][]) => {
+    const d = def();
+    if (!d) return false;
+    const pick = (name: string) => {
+      const j = d.params.findIndex((q) => q.name === name);
+      const v = j >= 0 ? (values[j] as { Choice?: number; Toggle?: boolean } | undefined) : undefined;
+      return v?.Choice !== undefined ? v.Choice + 1 : v?.Toggle !== undefined ? (v.Toggle ? 1 : 0) : -1;
+    };
+    return groups.some((g) => g.every(([n, opts]) => opts.includes(pick(n))));
+  };
+  /** Apply runs the script and shows its report; no preview, no file (Corpus Concatenative
+   * Codec's Build mode, decided 2026-12-12). */
+  const runOnly = () => {
+    const r = (def() as unknown as { praat_run_only?: { when: [string, number[]][][]; running: string; done: string } | null } | null)?.praat_run_only;
+    return r && groupsHold(r.when) ? r : null;
+  };
   const inputWhen = () => {
-    const d = def() as unknown as { praat_input_when?: [string, number] | null; params: { name: string }[] } | null;
+    const d = def() as unknown as { praat_input_when?: [string, number] | null; praat_input_any?: [string, number[]][][]; params: { name: string }[] } | null;
+    if (d?.praat_input_any?.length) return groupsHold(d.praat_input_any);
     const w = d?.praat_input_when;
     if (!d || !w) return null;
     const j = d.params.findIndex((p) => p.name === w[0]);
@@ -486,11 +505,17 @@ export default function ProcessPanel(props: {
         if (n < (k.min ?? 0) && k.note) out.push(k.note);
       }
       if (k.required_when && text === "") {
-        // An empty toggle name: always required (CorpusMosaic's corpus folder).
+        // An empty toggle name: always required (CorpusMosaic's corpus folder), or while a
+        // condition group holds and the row is shown (Corpus Concatenative Codec).
         const t = d.params.findIndex((q) => q.name === k.required_when![0]);
-        if (k.required_when[0] === "" || (values[t] as { Toggle?: boolean } | undefined)?.Toggle) out.push(k.required_when[1]);
+        const cond = (p as unknown as { required_if?: [string, number[]][][] }).required_if ?? [];
+        const on = k.required_when[0] === "" ? cond.length === 0 || (groupsHold(cond) && shownNow({ def: () => d, values } as unknown as ParamListCtx, p)) : (values[t] as { Toggle?: boolean } | undefined)?.Toggle;
+        if (on) out.push(k.required_when[1]);
       }
     });
+    // A mono-only mode with a selection of more channels (Corpus Concatenative Codec).
+    const mono = (d as unknown as { praat_mono_when?: [[string, number[]][][], string] | null }).praat_mono_when;
+    if (mono && groupsHold(mono[0]) && (props.buffer?.channels ?? 1) > 1) out.push(mono[1]);
     return out;
   };
   const blocked = () => needsFormants() || marksShortfall() !== null || markerShortfall() !== null || fieldNotes().length > 0;
@@ -636,7 +661,7 @@ export default function ProcessPanel(props: {
   /** Where the analysed range starts in the file, in frames. */
   const rangeStart = () => props.selection?.start ?? 0;
   async function loadFindings(key: string) {
-    if (!findingsKind()) return;
+    if (!findingsKind() && !runOnly()) return;
     try {
       const f = await api.resultFindings(key);
       setReport(f.report);
@@ -783,7 +808,9 @@ export default function ProcessPanel(props: {
     const r = await props.editLanes({
       render: rendering(put),
       title: dr.title,
-      duration: Math.max(0.001, props.duration),
+      // A drawing with its own duration field draws over that, on its own axis.
+      duration: Math.max(0.001, fieldIndex("duration") >= 0 ? fieldNumber("duration", props.duration) : props.duration),
+      ownAxis: fieldIndex("duration") >= 0,
       lanes: idx.map((i) => {
         const c = curveOf(i)!;
         const [min, max] = laneRange(i);
@@ -977,6 +1004,26 @@ export default function ProcessPanel(props: {
     ),
   );
 
+  // A lanes drawing with its own duration field: its curves keep their shape when the duration
+  // changes (Corpus Concatenative Codec's Draw duration s, 2026-12-12).
+  let lastOwnDuration = 0;
+  createEffect(
+    on(
+      () => (!arcsKind() && fieldIndex("duration") >= 0 ? fieldNumber("duration", 0) : null),
+      (dur) => {
+        if (dur === null) return;
+        const k = lastOwnDuration > 0 && dur > 0 ? dur / lastOwnDuration : 1;
+        lastOwnDuration = dur;
+        if (k === 1) return;
+        def()?.params.forEach((_, i) => {
+          if (!curveOf(i)) return;
+          const pts = (values[i] as { Breakpoints?: [number, number][] })?.Breakpoints ?? [];
+          if (pts.length) setValues(i, reconcile({ Breakpoints: pts.map(([t, v]) => [t * k, v] as [number, number]) }));
+        });
+      },
+    ),
+  );
+
   /** A process this panel can't run yet (formant data comes with the node window). */
   const builtin = () => summary()?.backend === "builtin";
   const wholeFile = () => WHOLE_FILE.has(props.processKey);
@@ -1075,6 +1122,14 @@ export default function ProcessPanel(props: {
       () => {
         if (!def()) return;
         clearTimeout(timer);
+        // Run-only (Build mode): nothing runs until Apply; a result from another mode goes.
+        if (runOnly()) {
+          if (previewJob !== null) void api.cancelJob(previewJob);
+          previewJob = null;
+          setStatus({ kind: "idle" });
+          setReport(null);
+          return;
+        }
         timer = setTimeout(() => void run(true), PREVIEW_DELAY_MS);
       },
     ),
@@ -1259,7 +1314,8 @@ export default function ProcessPanel(props: {
                 }}
               />
               </Show>
-              <Show when={drawnCurves()}>
+              {/* Only while a curve row is shown (Corpus Concatenative Codec's Draw mode). */}
+              <Show when={drawnCurves() && d().params.some((p, i) => curveOf(i) && shownNow({ def: () => d(), values } as unknown as ParamListCtx, p))}>
                 <label class="prm prm-check">
                   <input type="checkbox" checked={playAfter()} onChange={(e) => setPlayAfter(e.currentTarget.checked)} />
                   Play after Apply
@@ -1354,9 +1410,9 @@ export default function ProcessPanel(props: {
                   : detecting() > 0
                   ? "Detecting pitch…"
                   : status().kind === "rendering"
-                  ? "Rendering…"
+                  ? runOnly()?.running ?? "Rendering…"
                   : status().kind === "ready"
-                    ? "● Preview ready"
+                    ? runOnly()?.done ?? "● Preview ready"
                     : status().kind === "failed"
                       ? (status() as { reason: string }).reason
                       : readsAudio() && !props.buffer
@@ -1378,7 +1434,7 @@ export default function ProcessPanel(props: {
                 )}
               </Show>
               {/* Hidden in an analysis-only mode: it would play your own sound (decided 2026-12-11). */}
-              <div class="panel-row" style={{ display: pagesKind() || !applyShown() ? "none" : undefined }}>
+              <div class="panel-row" style={{ display: pagesKind() || !applyShown() || runOnly() ? "none" : undefined }}>
                 <button class="btn grow" disabled={((status().kind !== "ready" || blocked()) && !playing()) || rec.taking()} onClick={() => void togglePreview()}>
                   {playing() ? <Square size={14} /> : <Play size={14} />}
                   {playing() ? " Stop preview" : " Play preview"}
@@ -1412,7 +1468,7 @@ export default function ProcessPanel(props: {
             </Show>
             {/* A score changes no audio: no Apply (decided 2026-12-10). */}
             <div class="panel-sec panel-apply" style={{ display: pagesKind() || openKind() || !applyShown() ? "none" : undefined }}>
-              <Show when={!(builtin() && wholeFile()) && !applyLabel()}>
+              <Show when={!(builtin() && wholeFile()) && !applyLabel() && !runOnly()}>
               <div class="prm-label">
                 <span>Apply to</span>
               </div>
@@ -1427,8 +1483,8 @@ export default function ProcessPanel(props: {
               </Show>
               <button
                 class="btn primary"
-                disabled={(readsAudio() && !props.buffer) || blocked() || (!!applyLabel() && status().kind !== "ready")}
-                onClick={() => void (applyLabel() ? addMarksAndOpen() : run(false))}
+                disabled={(readsAudio() && !props.buffer) || blocked() || (!!applyLabel() && status().kind !== "ready") || (!!runOnly() && status().kind === "rendering")}
+                onClick={() => void (applyLabel() ? addMarksAndOpen() : runOnly() ? run(true) : run(false))}
               >
                 {applyLabel() ?? "Apply"}
               </button>
@@ -1443,8 +1499,10 @@ export default function ProcessPanel(props: {
 /** `value` with its positions in the sound scaled by `k`, or null if it has none. */
 function stretched(p: Record<string, unknown>, value: ParamValue, k: number): ParamValue | null {
   const v = value as Record<string, unknown>;
-  // An arcs drawing (UPIC) keeps its own time axis (Duration_s), not the selection's.
-  if ((p.praat_drawn_curve as { arc?: number } | null)?.arc) return null;
+  // An arcs drawing (UPIC) keeps its own time axis (Duration_s), not the selection's; so does
+  // a curve on its drawing's own duration (Corpus Concatenative Codec's Draw curve).
+  if ((p.praat_drawn_curve as { arc?: number; own_time?: boolean } | null)?.arc) return null;
+  if ((p.praat_drawn_curve as { own_time?: boolean } | null)?.own_time) return null;
   if (Array.isArray(v.Breakpoints) && p.curve_axis !== "own") {
     return { Breakpoints: (v.Breakpoints as [number, number][]).map(([t, x]) => [t * k, x] as [number, number]) };
   }

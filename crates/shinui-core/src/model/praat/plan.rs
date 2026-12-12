@@ -617,7 +617,7 @@ pub fn plan_praat_job_with(
         picture_name: save_picture.then(|| PICTURE_PNG.to_string()),
         collect_pages: def.praat_pages,
         textgrid_tiers: def.praat_textgrid_tiers.clone(),
-        keep_report: def.praat_report,
+        keep_report: def.praat_report || def.praat_run_only.is_some(),
         side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()),
         staged,
         extra_sounds,
@@ -703,7 +703,7 @@ pub fn is_picture_toggle_name(name: &str) -> bool {
 /// same on both backends even though the mechanism differs entirely.
 pub fn praat_input_count(def: &ProcessDef, picked: usize) -> usize {
     // Reads the selection only in one mode (Kotoński): what the run was given.
-    if def.praat_input_when.is_some() {
+    if def.praat_input_when.is_some() || !def.praat_input_any.is_empty() {
         return picked.min(1);
     }
     match def.input {
@@ -758,6 +758,8 @@ mod tests {
             praat_stage_as: None,
             shown_when: None,
             required_when: None,
+            required_if: Vec::new(),
+            pick_dir: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -821,6 +823,10 @@ mod tests {
             praat_page_resets: Vec::new(),
             praat_extra_label: None,
             praat_extra_split_channels: false,
+            praat_input_any: Vec::new(),
+            praat_mono_when: None,
+            praat_run_only: None,
+            praat_extra_number_from_name: false,
             praat_input_when: None,
             praat_source_edits: Vec::new(),
             praat_preset_menus: Vec::new(),

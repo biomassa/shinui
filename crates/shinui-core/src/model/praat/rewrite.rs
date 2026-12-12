@@ -1786,7 +1786,9 @@ pub fn rewrite_input_loop_at(source: &str, lines: &[String], anchors: Option<&(S
             in_demo = true;
             continue;
         }
-        if t.trim_end() == "Play" {
+        // A bare `Play`, and `demoShow()` in a procedure the drawing no longer calls (Corpus
+        // Concatenative Codec's Demo window, 2026-12-12).
+        if t.trim_end() == "Play" || t.trim_end() == "demoShow()" {
             continue;
         }
         out.push_str(line);

@@ -6,9 +6,8 @@ Source: `third_party/praat-audiotools` at `5ad9315718cc205fd1d4085bac8b8ecaa7d68
 
 Each needs Praat's GUI (a pause dialog, an editor, a Demo window or a file dialog), or its hoist no longer matches the script. Until it is reviewed it is offered as "Open in Praat"; the review makes it native in shinui where it can.
 
-**11 scripts.**
+**10 scripts.**
 
-- `py/Corpus_Concatenative_Codec.praat` — uses `beginPause`, `chooseFolder$`, `demo`, `demoShow`, `demoWaitForInput`; offered as Open in Praat
 - `py/Envelope_Editor.praat` — uses `beginPause`; offered as Open in Praat
 - `py/FluidEventFields.praat` — uses `beginPause`; offered as Open in Praat
 - `py/GranularNavigationEngine.praat` — uses `chooseFolder$`; offered as Open in Praat

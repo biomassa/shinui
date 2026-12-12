@@ -323,7 +323,11 @@ pub fn process_ports(node: NodeId, p: &ProcessNode, def: &ProcessDef) -> Result<
         return Ok(Ports::new(vec![Audio; n], Some(Audio)));
     }
 
+    // A process that reads the selection only in some modes has an audio inlet only then
+    // (Kotoński's Selected Sound object; Corpus Concatenative Codec's Build and Draw modes).
+    let mode_input = def.praat_input_when.is_some() || !def.praat_input_any.is_empty();
     let mut inlets = match def.input {
+        _ if mode_input => if def.reads_audio_with(&p.values) { vec![Audio] } else { vec![] },
         IoKind::None | IoKind::Photo => vec![],
         IoKind::Wav | IoKind::WavGlob => vec![Audio],
         IoKind::Ana => vec![Spectral],

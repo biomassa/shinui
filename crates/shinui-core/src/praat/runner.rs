@@ -100,6 +100,9 @@ pub struct PraatJob {
     /// The app-owned Python venv's `bin`, prepended to the child's `PATH` — see
     /// [`python_venv_bin`]. `None` inherits `PATH` unchanged.
     pub python_venv_bin: Option<PathBuf>,
+    /// The app's Praat state folder, for `{praat_state}` in source edits (Corpus Concatenative
+    /// Codec's corpus, kept between runs). `None`: the run's own folder, so nothing outlives it.
+    pub state_dir: Option<PathBuf>,
 }
 
 /// The audio a finished Praat job produced.
@@ -127,6 +130,8 @@ pub struct PraatJobOutput {
     pub side_file: Option<Vec<u8>>,
     /// Extra Sounds (`extra_sounds`), in Objects-list order: (rate, channels).
     pub extras: Vec<(u32, Vec<Vec<f32>>)>,
+    /// Each extra's Praat object name, in the same order (empty when the driver wrote none).
+    pub extra_names: Vec<String>,
 }
 
 /// One tier of a TextGrid in Praat's long text format, as (start seconds, label) for each
@@ -414,7 +419,10 @@ fn run_job_body(
                 )));
             }
             // `{run_dir}`: this run's own folder (Bolero's repetitions are saved there).
-            source = source.replacen(old.as_str(), &new.replace("{run_dir}", &temp_dir.to_string_lossy()), 1);
+            // `{praat_state}`: the app's Praat state folder (Corpus Concatenative Codec's corpus).
+            let state = job.state_dir.as_deref().unwrap_or(temp_dir);
+            let new = new.replace("{run_dir}", &temp_dir.to_string_lossy()).replace("{praat_state}", &state.to_string_lossy());
+            source = source.replacen(old.as_str(), &new, 1);
         }
 
         // A `py`-group script picks its own interpreter, and on macOS picks an absolute path that
@@ -604,7 +612,10 @@ fn run_job_body(
             extras.push((w.sample_rate, w.channels.into_inner()));
         }
     }
-    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file, extras })
+    let extra_names = std::fs::read_to_string(temp_dir.join("extra_names.txt"))
+        .map(|t| t.lines().map(str::to_string).collect())
+        .unwrap_or_default();
+    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file, extras, extra_names })
 }
 
 fn run_praat(
@@ -1020,6 +1031,7 @@ mod tests {
             ask_on_timeout: false,
             prefs_dir: None,
             python_venv_bin: None,
+            state_dir: None,
         }
     }
 
@@ -1935,6 +1947,85 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// Corpus Concatenative Codec with the mock codec: Build (no input; a placeholder result and
+    /// the report), Match, Draw from a drawn curve (no input), and Polyphonic layers with
+    /// separate voices (voice 1 the result, voice 2 the extra, named by its number) and with
+    /// both (the stereo mix the result, the voices the extras) (2026-12-12).
+    #[test]
+    fn corpus_codec_builds_matches_draws_and_layers() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/Corpus_Concatenative_Codec.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("shinui-codec-{}", std::process::id()));
+        let corpus = root.join("corpus");
+        std::fs::create_dir_all(&corpus).unwrap();
+        for (k, f0) in [110.0f32, 220.0, 440.0, 880.0].into_iter().enumerate() {
+            let x: Vec<f32> = (0..44_100).map(|i| (std::f32::consts::TAU * f0 * i as f32 / 44_100.0).sin() * 0.4 * (1.0 - (i % 11_025) as f32 / 11_025.0)).collect();
+            let doc = Document { channels: vec![x].into(), sample_rate: 44_100, ..Default::default() };
+            crate::model::io::save_wav(&doc, corpus.join(format!("c{k}.wav"))).unwrap();
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_corpus_concatenative_codec").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Codec")] = ParamValue::Choice(2);
+        values[idx("Corpus_audio")] = ParamValue::Text(corpus.to_string_lossy().into_owned());
+        let target = || -> Vec<f32> { (0..66_150).map(|i| (std::f32::consts::TAU * 300.0 * i as f32 / 44_100.0).sin() * 0.3 * ((i / 5_512) % 2) as f32).collect() };
+        let run_mode = |values: &[ParamValue], input: Option<Vec<f32>>| {
+            let mut job = job_with("", Duration::from_secs(600));
+            // A new prefs folder per run, as the app makes.
+            static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let k = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            job.prefs_dir = prepare_prefs_dir(&root.join(format!("prefs{k}")), &checkout);
+            job.state_dir = Some(root.clone());
+            let n = usize::from(input.is_some());
+            job.inputs = input.map(|x| vec![vec![x]]).unwrap_or_default();
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), n).expect("plans");
+            run(&job)
+        };
+        // Build: nothing read, a placeholder result and the script's report.
+        values[idx("Mode")] = ParamValue::Choice(1);
+        assert!(!def.reads_audio_with(&values));
+        let out = run_mode(&values, None).expect("builds");
+        let report = out.report.clone().unwrap_or_default();
+        assert!(report.contains("built/replaced successfully"), "{report}");
+        // Kept in the state folder, where the next run (another prefs folder) finds it.
+        assert!(root.join("praat-prefs/corpus/current_corpus.json").is_file());
+        // Match.
+        values[idx("Mode")] = ParamValue::Choice(0);
+        assert!(def.reads_audio_with(&values));
+        let out = run_mode(&values, Some(target())).expect("matches");
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "{:?}", out.report);
+        // Draw from the curve: a 2 s bright-to-dark line.
+        values[idx("Mode")] = ParamValue::Choice(2);
+        values[idx("Draw duration s")] = ParamValue::Number(2.0);
+        values[idx("Brightness contour")] = ParamValue::Breakpoints(vec![(0.0, 1.0), (2.0, 0.0)]);
+        let out = run_mode(&values, None).expect("draws");
+        let secs = out.result[0].len() as f64 / f64::from(out.sample_rate);
+        assert!((1.5..3.0).contains(&secs), "about the drawn 2 s: {secs}");
+        // Polyphonic layers, separate voices: voice 1 is the result, voice 2 the extra.
+        values[idx("Mode")] = ParamValue::Choice(5);
+        values[idx("Layer output")] = ParamValue::Choice(1);
+        let out = run_mode(&values, Some(target())).expect("layers");
+        assert_eq!(out.result.len(), 1, "voice 1, mono");
+        assert_eq!(out.extras.len(), 1, "voice 2");
+        assert!(out.extra_names[0].ends_with("_2"), "{:?}", out.extra_names);
+        // Both: the stereo mix is the result, both voices extras.
+        values[idx("Layer output")] = ParamValue::Choice(2);
+        let out = run_mode(&values, Some(target())).expect("layers with the mix");
+        assert_eq!(out.result.len(), 2, "the stereo mix");
+        assert_eq!(out.extras.len(), 2, "both voices");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// Bolero Delay Machine offline: trust and review edited in the run copy, pages answered from
     /// the panel; a short sound renders to a longer one (repetitions follow it) (2026-12-11).
     #[test]
@@ -2597,6 +2688,7 @@ mod tests {
                     // uses — otherwise every Python-backed process fails on missing imports here
                     // while working perfectly in the app.
                     python_venv_bin: python_venv_bin(&state_dir()),
+                    state_dir: None,
                 };
                 ran += 1;
                 let outcome = run(&job);
@@ -2629,6 +2721,7 @@ mod tests {
                                 ask_on_timeout: false,
                                 prefs_dir: prefs.clone(),
                                 python_venv_bin: python_venv_bin(&state_dir()),
+                                state_dir: None,
                             };
                             run(&job).ok().map(|o| o.result)
                         };
@@ -2990,6 +3083,7 @@ mod tests {
                 ask_on_timeout: false,
                 prefs_dir: prefs.clone(),
                 python_venv_bin: None,
+                state_dir: None,
             };
             match run(&job) {
                 Ok(out) => assert!(!out.result[0].is_empty(), "{label}: empty output"),
@@ -3083,6 +3177,7 @@ mod tests {
                 ask_on_timeout: false,
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
+                state_dir: None,
             };
             match run(&job) {
                 Ok(out) => {
@@ -3198,6 +3293,7 @@ mod tests {
                 ask_on_timeout: false,
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
+                state_dir: None,
             };
             let out = run(&job).unwrap_or_else(|e| panic!("{label}: {e}"));
             let first = out.result.first().cloned().unwrap_or_default();
@@ -3282,6 +3378,7 @@ mod tests {
                 ask_on_timeout: false,
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
+                state_dir: None,
             };
             let out = run(&job).unwrap_or_else(|e| panic!("base delay {delay:?}: {e}"));
             let first = out.result.first().cloned().unwrap_or_default();
@@ -3387,6 +3484,7 @@ mod tests {
                     ask_on_timeout: false,
                     prefs_dir: prefs.clone(),
                     python_venv_bin: python_venv_bin(&state_dir()),
+                    state_dir: None,
                 };
                 let out = run(&job).unwrap_or_else(|e| panic!("{key} edit={edit}: {e}"));
                 let first = out.result.first().cloned().unwrap_or_default();
@@ -3449,6 +3547,7 @@ mod tests {
                 ask_on_timeout: false,
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
+                state_dir: None,
             };
             run(&job).unwrap_or_else(|e| panic!("{}: {e}", def.key)).result.first().cloned().unwrap_or_default()
         };
@@ -3592,6 +3691,7 @@ mod tests {
                 // uses — otherwise every Python-backed process fails on missing imports here
                 // while working perfectly in the app.
                 python_venv_bin: python_venv_bin(&state_dir()),
+                state_dir: None,
             };
             // Printed before the run, not after: this is the line that tells you which entry
             // the sweep is *currently* on when it stops moving.

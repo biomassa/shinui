@@ -273,6 +273,11 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
         "native_panel": "stochastic_composer",
         "why": "interactive Demo-window session; shinui's own Stochastic Composer panel",
     },
+    # Its stems folder dialog is reached only with Export folder blank, which is required
+    # while exporting (its PAUSE_HOISTS entry, decided 2026-12-12).
+    "py/Corpus_Concatenative_Codec.praat": {
+        "why": "chooseFolder$ is a fallback for a blank Export folder, which is required while exporting",
+    },
     "Analysis/Chladni_Resonance_Lab.praat": {
         "open_in_praat": True,
         "why": "interactive Demo-window lab; opened in Praat's own window",
@@ -549,6 +554,31 @@ DRAWING_HOISTS: dict[str, dict] = {
              "seed_relative": True, "shown_when": ["Dramaturgy", 1]},
         ],
     },
+    # Corpus Concatenative Codec (decided 2026-12-12): Draw mode's Demo-window gesture is a curve
+    # in shinui (time x brightness 0-1, as long as Draw duration s); the corpus brightness view
+    # and the window's shape buttons are left out. Starts as the script's dark-to-bright ramp.
+    "py/Corpus_Concatenative_Codec.praat": {
+        "title": "Brightness contour",
+        "fields": {"duration": "Draw duration s"},
+        "anchors": ['@ddLoadCorpusBrightness: corpusIndexPath$ + ".json"', "@ddWriteContour: tempDrawn$"],
+        "lines_after": [
+            '        @ddLoadCorpusBrightness: corpusIndexPath$ + ".json"',
+            "        ddDur = draw_duration_s",
+            "        ddStretch = stretch_drawn_range",
+            "        ddN = nP[1]",
+            "        for ddI to ddN",
+            "            ddT[ddI] = max(0, min(ddDur, pT[1, ddI]))",
+            "            ddV[ddI] = max(0, min(1, pV[1, ddI]))",
+            "        endfor",
+            "        @ddWriteContour: tempDrawn$",
+        ],
+        "curves": [
+            {"name": "Brightness contour", "count": "nP[1]", "times": "pT[1, {i}]", "values": "pV[1, {i}]",
+             "base": 0, "lane": "Brightness (0 dark … 1 bright)", "min": 0.0, "max": 1.0, "step": 0.01,
+             "default": 0.5, "seed": [(0.0, 0.0), (4.0, 1.0)], "own_time": True,
+             "shown_any": [[["Mode", [3]], ["Draw source", [1]]]]},
+        ],
+    },
     # Peephole Montage (decided 2026-12-11): the peepholes are shinui's markers (handed over as
     # the script's starting PointProcess, `marker_input` in PAUSE_HOISTS); its Demo session is
     # skipped and committed at once. The Demo window's settings are panel rows under the
@@ -602,6 +632,11 @@ DRAWING_HOISTS: dict[str, dict] = {
         ],
     },
 }
+
+
+def toml_groups(gs) -> str:
+    """Condition groups `[[(name, [options])...]...]` as TOML."""
+    return "[" + ", ".join("[" + ", ".join(f"[{toml_string(n)}, [{', '.join(str(v) for v in vs)}]]" for n, vs in g) + "]" for g in gs) + "]"
 
 
 def without_pause_blocks(source: str) -> str:
@@ -690,6 +725,38 @@ def bolero_preset_menus(source: str, params: list) -> list | str:
                 q.default = base[v]
     return [{"param": "Compositional_preset", "custom": 1, "tables": comp_tables},
             {"param": "Playback_preset", "custom": 6, "tables": play_tables}]
+
+
+def if_chain_preset_menu(source: str, params: list, menu: str, var: str, custom: int) -> list | str:
+    """A preset menu the script applies as an `if <var> = N ... elsif <var> = M` chain of
+    `row = number` lines (Corpus Concatenative Codec's Match preset, decided 2026-12-12): for each
+    option, the values of the rows it sets. Rows are found by their variable; the first row
+    with that variable is the one filled."""
+    var_of = {}
+    for q in params:
+        # A pause field's label has spaces where the variable has underscores.
+        var_of.setdefault(praat_variable(q.name).replace(" ", "_"), q.name)
+    if menu not in {q.name for q in params}:
+        return f"preset menu {menu!r} is not a row (upstream renamed it?)"
+    tables: dict[int, dict] = {}
+    cur = None
+    for line in source.splitlines():
+        m = re.match(rf"^\s*(?:if|elsif) {re.escape(var)} = (\d+)\s*$", line)
+        if m:
+            cur = int(m.group(1))
+            tables[cur] = {}
+            continue
+        if cur is None:
+            continue
+        if re.match(r"^\s*(?:else|endif)\b", line) or re.match(r"^\s*elsif\b", line):
+            cur = None
+            continue
+        m = re.match(r"^\s*(\w+)\s*=\s*(-?[0-9.]+)\s*$", line)
+        if m and m.group(1) in var_of:
+            tables[cur][var_of[m.group(1)]] = float(m.group(2))
+    if not tables or any(not t for t in tables.values()):
+        return f"preset chain on {var!r} not found or empty (upstream changed it?)"
+    return [{"param": menu, "custom": custom, "tables": dict(sorted(tables.items()))}]
 
 
 def linked_rows_for(hoist: dict, source: str, params: list) -> dict | None:
@@ -799,7 +866,7 @@ def drawing_leftovers(source: str, anchors=None) -> str:
         if t == "demo" or t.startswith("demo ") or t.startswith("demo\t"):
             in_demo = True
             continue
-        if t.rstrip() == "Play":
+        if t.rstrip() in ("Play", "demoShow()"):
             continue
         out.append(line)
     return "\n".join(out)
@@ -1210,6 +1277,61 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "report": True,
         "why": "its settings pages; offline only",
+    },
+    # Corpus Concatenative Codec (decided 2026-12-12): each mode's pages shown in that mode; the
+    # Match preset fills its rows (editing switches to Custom); the corpus folder required in
+    # Build, the stems folder while exporting, the contour file in Contour file mode; Build
+    # runs from Apply and shows the report; the poly voices open beside the result ("voice 2"),
+    # voice 1 is the result without a mix; no source copy; the grain TextGrid left out.
+    "py/Corpus_Concatenative_Codec.praat": {
+        # The script's own titles; the ones with a "+" would otherwise be dropped as code.
+        "titles": {4: "Draw mode: gesture source + synthesis",
+                   7: "Continuation tail (1/2): length + behaviour",
+                   8: "Continuation tail (2/2): envelope + join + output",
+                   10: "Polyphonic layers (2/3): space + level"},
+        "block_shown_when": {0: ["Mode", 1], 1: ["Mode", 1], 2: ["Mode", 1], 3: ["Mode", 2],
+                             4: ["Mode", 3], 5: ["Mode", 4], 6: ["Mode", 4], 7: ["Mode", 5],
+                             8: ["Mode", 5], 9: ["Mode", 6], 10: ["Mode", 6], 11: ["Mode", 6]},
+        "lock_values": {"Import_textgrid": False},
+        "folder_rows": {0: ["Corpus_audio"], 11: ["Export folder"]},
+        "file_rows": {"Contour file": ("praat-prefs/corpus/draw_contours", "txt")},
+        "required_if": {
+            "Corpus_audio": ([[["Mode", [2]]]], "Choose a corpus folder."),
+            "Export folder": ([[["Mode", [6]], ["Export aligned WAV stems", [1]]]],
+                              "Choose an export folder, or turn Export aligned WAV stems off."),
+            "Contour file": ([[["Mode", [3]], ["Draw source", [2]]]], "Choose a contour file."),
+        },
+        "replace_notes": {
+            "Folder or file analysed by Build; Match auto-builds it only if no corpus exists yet":
+                "Folder analysed by Build. Match builds from it only if no corpus exists yet.",
+            "Interactive: draw in the Demo window; the gesture is auto-saved as a contour file.":
+                "Draw a curve: each run saves the curve as a contour file.",
+            "Contour file: paste a saved corpus_draw_contour path; its own duration is reused.":
+                "Contour file: a saved contour; its own duration is used.",
+        },
+        "drop_notes": ["Leave the folder empty to choose it in a dialog."],
+        # The Draw curve is drawn in shinui (asked 2026-12-12).
+        "relabel_options": {"Draw source": ["Draw a curve", "Contour file"]},
+        "preset_menus": ("Match preset", "match_preset", 1),
+        "input_any": [[["Mode", [1, 4, 5, 6]]]],
+        "mono_when": ([[["Mode", [5, 6]]]], "This mode takes a mono selection."),
+        "run_only_when": ([[["Mode", [2]]]], "Building corpus…", "● Corpus built"),
+        "source_edits": [
+            # The corpus and the saved Draw contours in shinui's own Praat folder, kept between
+            # runs (each run's Praat preferences folder is temporary).
+            ('corpusDir$ = preferencesDirectory$ + "/corpus/"\n', 'createDirectory: "{praat_state}/praat-prefs/"\ncorpusDir$ = "{praat_state}/praat-prefs/corpus/"\n'),
+            ("    # build mode ends here\n    goto END\n",
+             "    Create Sound from formula: \"corpus_built\", 1, 0, 0.01, 44100, \"0\"\n    goto END\n"),
+            ("    srcCopy = 0\n    if wantVoices\n        selectObject: source\n        srcCopy = Copy: sourceName$ + \"_source\"\n    endif\n",
+             "    srcCopy = 0\n"),
+            ("    if mix\n        selectObject: mix\n        if wantVoices\n            plusObject: srcCopy\n        endif\n    else\n        selectObject: srcCopy\n    endif\n",
+             "    if mix\n        selectObject: mix\n    else\n        selectObject: voice1\n        Rename: sourceName$ + \"_poly_layers\"\n    endif\n"),
+        ],
+        "extra_sounds": ["Layer output", "_poly_voice_"],
+        "extra_label": "voice",
+        "extra_number_from_name": True,
+        "new_buffer": True,
+        "why": "pages per mode; Draw curve in shinui; Build from Apply",
     },
     # CorpusMosaic (decided 2026-12-12): the detail page always in the panel, filled by Preset
     # (editing a row switches to Custom); the corpus folder required (no folder dialog during the
@@ -2407,9 +2529,33 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
             if name not in names or (toggle and toggle not in names):
                 return f"required_when: no {name!r} or {toggle!r} (upstream renamed it?)"
             names[name].required_when = (toggle, note)
+        # Required while a condition group holds (Corpus Concatenative Codec, 2026-12-12).
+        for name, (groups, note) in hoist.get("required_if", {}).items():
+            missing = [n for g in groups for n, _ in g if n not in names]
+            if name not in names or missing:
+                return f"required_if: no {name!r} or {missing} (upstream renamed it?)"
+            names[name].required_when = ("", note)
+            names[name].required_if = groups
+        for name, (folder, extension) in hoist.get("file_rows", {}).items():
+            if name not in names:
+                return f"no row {name!r} to make a file picker (upstream renamed it?)"
+            names[name].kind = "file_path"
+            names[name].text_default = extension
+            names[name].pick_dir = folder
+        for name in hoist.get("drop_notes", []):
+            hits = [(q, attr, k) for q in params for attr in ("notes", "notes_after")
+                    for k, n in enumerate(getattr(q, attr)) if n.text == name]
+            if len(hits) != 1:
+                return f"note {name!r} found {len(hits)} times, expected once (upstream changed it?)"
+            q, attr, k = hits[0]
+            del getattr(q, attr)[k]
         preset_menus = None
         if hoist.get("preset_menus") == "bolero":
             preset_menus = bolero_preset_menus(source, params)
+            if isinstance(preset_menus, str):
+                return preset_menus
+        elif isinstance(hoist.get("preset_menus"), tuple):
+            preset_menus = if_chain_preset_menu(source, params, *hoist["preset_menus"])
             if isinstance(preset_menus, str):
                 return preset_menus
         return [Process(key=key_for(top, stem), bin=str(rel).replace("\\", "/"),
@@ -3393,6 +3539,11 @@ class Param:
     required_when: tuple | None = None
     # Shown while any group holds: [[(name, [options])...]...] (Kotoński, 2026-12-11).
     shown_any: list | None = None
+    # With required_when ("", note): required only while one of these groups holds
+    # (Corpus Concatenative Codec, 2026-12-12).
+    required_if: list | None = None
+    # A picker's starting folder under the app's Praat state folder.
+    pick_dir: str = ""
     # The name shown in the panel (`label`) and, for a choice offering fewer options than the
     # script, the script's 1-based number for each (`option_values`). Bolero, 2026-12-11.
     label: str = ""
@@ -5083,6 +5234,10 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
             checked = without_pause_blocks(source) if hoist else source
             anchors = drawing.get("anchors")
             left = gui.search(code_only(drawing_leftovers(checked, anchors)))
+            # A dialog an override shows unreachable (Corpus Concatenative Codec's stems folder,
+            # required while exporting) does not count.
+            if left and override and left.group(0).strip().rstrip("(").strip() in override["why"]:
+                left = None
             found = anchored_region(checked, anchors) is not None if anchors else "# >>> INPUT LOOP" in source
             if not found or left:
                 why = f"left after the drawing hoist: {left.group(0)!r}" if left else "no INPUT LOOP markers / anchors"
@@ -5277,7 +5432,8 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                     proc.params.append(Param(name=c["name"], kind="number", default=c["default"],
                                              minimum=c["min"], maximum=c["max"], step=c["step"],
                                              drawn_curve=c,
-                                             shown_when=tuple(c["shown_when"]) if c.get("shown_when") else None))
+                                             shown_when=tuple(c["shown_when"]) if c.get("shown_when") else None,
+                                             shown_any=c.get("shown_any")))
                 # Settings the Demo window's steppers set, as panel rows assigned where the
                 # loop stood (Peephole Montage, decided 2026-12-11).
                 for a in drawing.get("assigns", []):
@@ -5538,6 +5694,15 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"praat_extra_label = {toml_string(ph['extra_label'])}")
         if ph.get("extra_split_channels"):
             out.append("praat_extra_split_channels = true")
+        if ph.get("extra_number_from_name"):
+            out.append("praat_extra_number_from_name = true")
+        if ph.get("input_any"):
+            out.append(f"praat_input_any = {toml_groups(ph['input_any'])}")
+        if ph.get("mono_when"):
+            out.append(f"praat_mono_when = [{toml_groups(ph['mono_when'][0])}, {toml_string(ph['mono_when'][1])}]")
+        if ph.get("run_only_when"):
+            when, running, done = ph["run_only_when"]
+            out.append(f"praat_run_only = {{ when = {toml_groups(when)}, running = {toml_string(running)}, done = {toml_string(done)} }}")
         if proc.linked_rows:
             lr = proc.linked_rows
             rules = ", ".join(
@@ -5634,6 +5799,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                     fields.append("seed_relative = true")
                 if c.get("arc"):
                     fields.append(f"arc = {c['arc']}")
+                if c.get("own_time"):
+                    fields.append("own_time = true")
                 if c.get("role"):
                     fields.append(f"role = {toml_string(c['role'])}")
                 out.append(f"praat_drawn_curve = {{ {', '.join(fields)} }}")
@@ -5654,6 +5821,10 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"praat_option_values = [{', '.join(str(v) for v in param.option_values)}]")
             if param.required_when:
                 out.append(f"required_when = [{toml_string(param.required_when[0])}, {toml_string(param.required_when[1])}]")
+            if param.required_if:
+                out.append(f"required_if = {toml_groups(param.required_if)}")
+            if param.pick_dir:
+                out.append(f"pick_dir = {toml_string(param.pick_dir)}")
             if param.auto_seed:
                 out.append(f"praat_auto_seed = {toml_string(param.auto_seed)}")
             if param.key_value_group:

@@ -264,6 +264,20 @@ fn backend_name(b: Backend) -> &'static str {
     }
 }
 
+/// A folder under the app's Praat state folder, made if missing: where a picker row with a
+/// `pick_dir` starts (Corpus Concatenative Codec's saved Draw contours, 2026-12-12). Only a
+/// relative path without `..` is accepted.
+#[tauri::command]
+fn praat_pick_dir(rel: String) -> Result<String, String> {
+    let rel = std::path::Path::new(&rel);
+    if rel.is_absolute() || rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err("not a folder under the Praat state folder".to_string());
+    }
+    let dir = shinui_core::praat::runner::state_dir().join(rel);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.display().to_string())
+}
+
 #[tauri::command]
 fn list_processes(state: tauri::State<'_, AppState>) -> Vec<ProcessSummary> {
     state
@@ -2223,6 +2237,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            praat_pick_dir,
             open_file,
             detect_pitch,
             result_picture,

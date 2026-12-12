@@ -69,6 +69,9 @@ export interface LanesSpec {
   lanes: Lane[];
   /** Length of the selection, in seconds. */
   duration: number;
+  /** On the drawing's own time axis (0..duration), not over the waveform: the editor spans
+   * the area and marks the seconds along the bottom (Corpus Concatenative Codec's Draw curve). */
+  ownAxis?: boolean;
   /** Render: applies every lane and renders the preview, keeping the editor open. */
   render?: (lanes: [number, number][][]) => void;
   map?: LanesMap;
@@ -88,7 +91,14 @@ export default function LanesEditor(props: {
   const [sel, setSel] = createSignal<[number, number] | null>(null); // [lane, point]
   const top = 34;
   const GAP = 14;
-  const laneH = () => (props.height - top - GAP * (s.lanes.length + 1)) / s.lanes.length;
+  /** Room for the second marks of an own time axis. */
+  const AXIS = s.ownAxis ? 18 : 0;
+  const laneH = () => (props.height - top - AXIS - GAP * (s.lanes.length + 1)) / s.lanes.length;
+  /** Second marks: every 1, 2, 5, 10… s, at most about ten. */
+  const ticks = () => {
+    const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((st) => s.duration / st <= 10) ?? 1000;
+    return Array.from({ length: Math.floor(s.duration / step + 1e-9) + 1 }, (_, i) => i * step);
+  };
   const laneTop = (k: number) => top + GAP + k * (laneH() + GAP);
   const tx = (t: number) => props.x0 + (t / Math.max(1e-9, s.duration)) * (props.x1 - props.x0);
   const xt = (x: number) => Math.min(s.duration, Math.max(0, ((x - props.x0) / Math.max(1, props.x1 - props.x0)) * s.duration));
@@ -267,6 +277,16 @@ export default function LanesEditor(props: {
             );
           }}
         </Index>
+        <Show when={s.ownAxis}>
+          <For each={ticks()}>
+            {(t) => (
+              <g>
+                <line x1={tx(t)} x2={tx(t)} y1={props.height - AXIS - GAP / 2} y2={props.height - AXIS} class="lane-zero" />
+                <text x={tx(t)} y={props.height - 5} class="auto-scale" text-anchor={t === 0 ? "start" : "middle"}>{`${t} s`}</text>
+              </g>
+            )}
+          </For>
+        </Show>
         <Show when={s.map}>
           {(m) => {
             const R = 44;
