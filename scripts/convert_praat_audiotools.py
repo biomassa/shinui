@@ -1343,6 +1343,26 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "why": "folder row required; spatial preset fills its rows",
     },
+    # MatterGestureBridge (decided 2026-12-13): the Matter file a required file row at the top
+    # (its dialog answered from it); its Preset is the panel's preset menu, as the converter
+    # makes it for every such script; the More options page shows while More options is ticked, as in the script; the Matter STFT
+    # cache (Reuse cache) kept in shinui's Praat folder (the engine writes it beside the log);
+    # the other temp files in the run's folder; the Info summary is the Report.
+    "py/MatterGestureBridge.praat": {
+        "file_choosers": {"matter_sound_file$": ("Matter sound file", "wav,flac,aif,aiff,ogg",
+                                                 "Choose a Matter sound file.")},
+        "block_shown_when": {0: ["More_options", 1]},
+        "source_edits": [
+            ('logFile$      = temporaryDirectory$ + "/mgb_log.txt"',
+             'createDirectory: "{praat_state}/praat-prefs/"\ncreateDirectory: "{praat_state}/praat-prefs/matter_gesture_bridge/"\n'
+             'logFile$      = "{praat_state}/praat-prefs/matter_gesture_bridge/mgb_log.txt"'),
+            *[(f'temporaryDirectory$ + "/mgb_{n}"', f'"{{run_dir}}/mgb_{n}"')
+              for n in ("gesture.wav", "result.wav", "config.json", "done.txt", "stats.txt",
+                        "intensity.txt", "pitch.txt", "formants.txt", "trace.txt", "matter.txt")],
+        ],
+        "report": True,
+        "why": "Matter file from a file row; More options page shown as in the script",
+    },
     # LatentSTFTDecoder (decided 2026-12-13): the Details page shows while Edit details is ticked
     # or either character menu is Custom, as in the script; each menu fills its rows on the page
     # (editing one switches that menu to Custom); the Info summary is the Report; its temp files
@@ -2658,6 +2678,13 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"required_if: no {name!r} or {missing} (upstream renamed it?)"
             names[name].required_when = ("", note)
             names[name].required_if = groups
+        # A read-file dialog the script opens before its form, answered from a file row of the
+        # app's own at the top (MatterGestureBridge's Matter, decided 2026-12-13).
+        for variable, (label, extensions, note) in reversed(list(hoist.get("file_choosers", {}).items())):
+            if not re.search(rf"^\s*{re.escape(variable)}\s*=\s*chooseReadFile\$", code_only(source), re.M):
+                return f"{variable} is not assigned by a chooseReadFile$ call (upstream changed it?)"
+            params.insert(0, Param(name=label, kind="file_path", default=0.0, text_default=extensions,
+                                   directory_var=variable, required_when=("", note)))
         for name, (folder, extension) in hoist.get("file_rows", {}).items():
             if name not in names:
                 return f"no row {name!r} to make a file picker (upstream renamed it?)"

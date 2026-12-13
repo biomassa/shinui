@@ -1194,6 +1194,15 @@ Sub-steps:
       page (`preset_menus` takes a list); the Info summary is the Report; temp files in the
       run's folder. A hidden page no longer leaves its section headings in the panel.
       Real-Praat test: a hidden page is not read, a shown one is.
+- [x] `py/MatterGestureBridge.praat` (decided 2026-12-13): native. The Matter file is a
+      required file row at the top ("Choose a Matter sound file."; new hoist key
+      `file_choosers` answers the script's chooseReadFile$); file rows now filter by their
+      declared types (Matter: wav/flac/aif/aiff/ogg; Corpus's Contour file: txt), with "All
+      files" as the second choice. Preset is the panel's preset menu (Factory). The More options
+      page shows while More options is ticked. Reuse cache keeps the Matter library in
+      praat-prefs/matter_gesture_bridge (the engine writes it beside its log, which moved there
+      too); other temp files in the run's folder; the Info summary is the Report. Real-Praat
+      test: a render from a Matter file, a row change, the cache file.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

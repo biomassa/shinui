@@ -493,7 +493,9 @@ pub fn plan_praat_job_with(
             continue;
         }
         if let Some(variable) = &param.praat_directory_var {
-            let ParamValue::Text(path) = value else {
+            // A folder row gives Text; a file row answering a read-file dialog gives FilePath
+            // (MatterGestureBridge's Matter, 2026-12-13).
+            let (ParamValue::Text(path) | ParamValue::FilePath(path)) = value else {
                 return Err(PraatPlanError::ParamTypeMismatch { param: param.name.clone() });
             };
             directories.push((variable.clone(), path.clone()));

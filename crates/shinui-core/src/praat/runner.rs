@@ -2029,6 +2029,71 @@ mod tests {
         assert_ne!(custom.result, sheared.result, "the Field page reaches the script");
     }
 
+    /// MatterGestureBridge: the Matter file row answers the script's read-file dialog; the
+    /// selection is the Gesture; a row change reaches the engine; the Info summary is kept as
+    /// the report (2026-12-13).
+    #[test]
+    fn matter_gesture_bridge_renders_from_a_matter_file_row() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/MatterGestureBridge.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("shinui-mgb-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // A 20 s Matter: a gliding tone over a little noise, so frames differ in brightness.
+        let mut seed = 1u32;
+        let matter: Vec<f32> = (0..44_100 * 20)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let t = i as f32 / 44_100.0;
+                (std::f32::consts::TAU * (200.0 + 40.0 * t) * t).sin() * 0.3 + ((seed >> 9) as f32 / 8_388_608.0 - 1.0) * 0.05
+            })
+            .collect();
+        let matter_path = root.join("matter.wav");
+        let doc = Document { channels: vec![matter].into(), sample_rate: 44_100, ..Default::default() };
+        crate::model::io::save_wav(&doc, &matter_path).unwrap();
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_mattergesturebridge").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Matter sound file")] = ParamValue::FilePath(matter_path.to_string_lossy().into_owned());
+        // A 2 s Gesture: a 150 Hz sawtooth in bursts.
+        let gesture = || -> Vec<f32> {
+            (0..88_200).map(|i| ((150.0 * i as f32 / 44_100.0).fract() * 2.0 - 1.0) * 0.4 * ((i / 8_820) % 2) as f32).collect()
+        };
+        let state = root.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let render = |values: &[ParamValue]| {
+            let mut job = job_with("", Duration::from_secs(300));
+            job.inputs = vec![vec![gesture()]];
+            job.state_dir = Some(state.clone());
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let out = render(&values);
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        let report = out.report.clone().unwrap_or_default();
+        assert!(report.contains("=== Matter Gesture Bridge complete ==="), "{report}");
+        values[idx("Random_seed")] = ParamValue::Number(99.0);
+        let other = render(&values);
+        assert_ne!(out.result, other.result, "a row reaches the engine");
+        // Reuse cache (on the More options page) keeps the Matter library in the state folder.
+        values[idx("More_options")] = ParamValue::Toggle(true);
+        values[idx("Reuse cache")] = ParamValue::Toggle(true);
+        render(&values);
+        let cache = state.join("praat-prefs/matter_gesture_bridge");
+        let kept = std::fs::read_dir(&cache).map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("mgb_lib_"))).unwrap_or(false);
+        assert!(kept, "no cache in {}", cache.display());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// LatentSTFTDecoder: with the Details page hidden the character menus decide and the page's
     /// rows are not read; with Edit details on the page reaches the script; the Info summary is
     /// kept as the report (2026-12-13).

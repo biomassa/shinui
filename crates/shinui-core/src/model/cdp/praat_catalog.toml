@@ -97178,54 +97178,70 @@ short_description = "Matter Gesture Bridge — Stochastic Spectral Mosaicing"
 description = "Matter Gesture Bridge — Stochastic Spectral Mosaicing\n\nStructural cross-synthesis. The user selects one Sound object (the Gesture) and chooses one long external audio file (the Matter). The Python engine reorders the Matter's STFT frames along the Gesture's motion -- relative intensity, time-varying brightness, voiced pitch, and formant-like resonance trajectories -- with run continuity, spectral granulation, pitch-motion spectral fracture, and Griffin-Lim phase reconstruction.\n\nResult: a new Praat Sound object."
 praat_python_rewrite = true
 input = "wav"
-praat_open_in_praat = true
+praat_report = true
+praat_source_edits = [["logFile$      = temporaryDirectory$ + \"/mgb_log.txt\"", "createDirectory: \"{praat_state}/praat-prefs/\"\ncreateDirectory: \"{praat_state}/praat-prefs/matter_gesture_bridge/\"\nlogFile$      = \"{praat_state}/praat-prefs/matter_gesture_bridge/mgb_log.txt\""], ["temporaryDirectory$ + \"/mgb_gesture.wav\"", "\"{run_dir}/mgb_gesture.wav\""], ["temporaryDirectory$ + \"/mgb_result.wav\"", "\"{run_dir}/mgb_result.wav\""], ["temporaryDirectory$ + \"/mgb_config.json\"", "\"{run_dir}/mgb_config.json\""], ["temporaryDirectory$ + \"/mgb_done.txt\"", "\"{run_dir}/mgb_done.txt\""], ["temporaryDirectory$ + \"/mgb_stats.txt\"", "\"{run_dir}/mgb_stats.txt\""], ["temporaryDirectory$ + \"/mgb_intensity.txt\"", "\"{run_dir}/mgb_intensity.txt\""], ["temporaryDirectory$ + \"/mgb_pitch.txt\"", "\"{run_dir}/mgb_pitch.txt\""], ["temporaryDirectory$ + \"/mgb_formants.txt\"", "\"{run_dir}/mgb_formants.txt\""], ["temporaryDirectory$ + \"/mgb_trace.txt\"", "\"{run_dir}/mgb_trace.txt\""], ["temporaryDirectory$ + \"/mgb_matter.txt\"", "\"{run_dir}/mgb_matter.txt\""]]
+praat_pause_titles = ["Matter Gesture Bridge - analysis ranges"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
-preset_param = 0
+preset_param = 1
 preset_custom_option = 0
 param_notes = [
-  { before = 1, text = "Rendering", section = true },
-  { before = 3, text = "Matter continuity: persistence scale (measured mean run reported in the figure)" },
-  { before = 5, text = "Synthesis Controls", section = true },
-  { before = 5, text = "Freeze time: 0.0=crystallized  0.55=liminal cloud  0.95=ghost matter" },
-  { before = 6, text = "Gesture conditioning amount (0.0-1.0)" },
-  { before = 7, text = "Spectral granulation: high=unstable/noisy, low=crystallized" },
-  { before = 8, text = "Pitch-motion spectral fracture (0.0-1.0)" },
-  { before = 9, text = "Formant-like resonance injection (0.0-1.0)" },
-  { before = 10, text = "Chaos / crystallization balance (0.0=crystallize, 1.0=chaos)" },
-  { before = 11, text = "Options", section = true },
+  { before = 2, text = "Rendering", section = true },
+  { before = 4, text = "Matter continuity: persistence scale (measured mean run reported in the figure)" },
+  { before = 6, text = "Synthesis Controls", section = true },
+  { before = 6, text = "Freeze time: 0.0=crystallized  0.55=liminal cloud  0.95=ghost matter" },
+  { before = 7, text = "Gesture conditioning amount (0.0-1.0)" },
+  { before = 8, text = "Spectral granulation: high=unstable/noisy, low=crystallized" },
+  { before = 9, text = "Pitch-motion spectral fracture (0.0-1.0)" },
+  { before = 10, text = "Formant-like resonance injection (0.0-1.0)" },
+  { before = 11, text = "Chaos / crystallization balance (0.0=crystallize, 1.0=chaos)" },
+  { before = 12, text = "Options", section = true },
+  { before = 16, text = "Gesture analysis ranges (the defaults are vocal)" },
+  { before = 19, text = "Engine" },
+  { before = 20, text = "(off = v1.4 sound. On, the run length matches its label" },
+  { before = 20, text = "in seconds, at some cost in gesture tracking.)" },
+  { before = 21, text = "(keeps a Matter STFT library on disk; large file)", after = true },
 ]
 
 [[process.script_presets]]
 option = 1
-params = [4, 5, 6, 7, 8, 9, 10]
+params = [5, 6, 7, 8, 9, 10, 11]
 values = [80.0, 0.1, 0.8, 0.3, 0.25, 0.6, 0.15]
 
 [[process.script_presets]]
 option = 2
-params = [4, 5, 6, 7, 8, 9, 10]
+params = [5, 6, 7, 8, 9, 10, 11]
 values = [64.0, 0.55, 0.65, 0.65, 0.5, 0.45, 0.5]
 
 [[process.script_presets]]
 option = 3
-params = [4, 5, 6, 7, 8, 9, 10]
+params = [5, 6, 7, 8, 9, 10, 11]
 values = [48.0, 0.9, 0.4, 0.85, 0.7, 0.2, 0.85]
 
 [[process.script_presets]]
 option = 4
-params = [4, 5, 6, 7, 8, 9, 10]
+params = [5, 6, 7, 8, 9, 10, 11]
 values = [64.0, 0.35, 0.95, 0.9, 0.8, 0.35, 0.75]
 
 [[process.script_presets]]
 option = 5
-params = [4, 5, 6, 7, 8, 9, 10]
+params = [5, 6, 7, 8, 9, 10, 11]
 values = [96.0, 0.05, 0.5, 0.15, 0.1, 0.8, 0.05]
 
 [[process.script_presets]]
 option = 6
-params = [4, 5, 6, 7, 8, 9, 10]
+params = [5, 6, 7, 8, 9, 10, 11]
 values = [64.0, 0.6, 0.7, 0.5, 0.6, 0.55, 0.4]
+
+[[process.params]]
+name = "Matter sound file"
+praat_directory_var = "matter_sound_file$"
+required_when = ["", "Choose a Matter sound file."]
+description = ""
+automatable = false
+kind = "file_path"
+extension = "wav,flac,aif,aiff,ogg"
 
 [[process.params]]
 name = "Internal Preset"
@@ -97387,6 +97403,66 @@ default = false
 
 [[process.params]]
 name = "Play_result"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Pitch floor Hz"
+praat_pause_block = 0
+shown_when = ["More_options", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 60.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pitch ceiling Hz"
+praat_pause_block = 0
+shown_when = ["More_options", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 600.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Formant ceiling Hz"
+praat_pause_block = 0
+shown_when = ["More_options", 1]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 5500.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Calibrated continuity"
+praat_pause_block = 0
+shown_when = ["More_options", 1]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Reuse cache"
+praat_pause_block = 0
+shown_when = ["More_options", 1]
 description = ""
 automatable = false
 kind = "toggle"

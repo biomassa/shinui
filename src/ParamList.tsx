@@ -699,7 +699,10 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
               // A row with a starting folder opens there (the saved Draw contours).
               const rel = (p as unknown as { pick_dir?: string | null }).pick_dir;
               const defaultPath = cur() || (rel ? await api.praatPickDir(rel).catch(() => undefined) : undefined);
-              const picked = await openDialog({ directory: k.kind === "folder_path", multiple: false, defaultPath });
+              // A file row offers its declared types first, then all files (decided 2026-12-13).
+              const exts = k.kind === "file_path" ? String((k as { extension?: string }).extension ?? "").split(",").map((e) => e.trim()).filter(Boolean) : [];
+              const filters = exts.length ? [{ name: exts.join(", "), extensions: exts }, { name: "All files", extensions: ["*"] }] : undefined;
+              const picked = await openDialog({ directory: k.kind === "folder_path", multiple: false, defaultPath, filters });
               if (typeof picked === "string") setValue(i, k.kind === "folder_path" ? { Text: picked } : { FilePath: picked });
             }}
           >
