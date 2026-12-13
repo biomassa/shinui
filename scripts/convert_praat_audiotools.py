@@ -559,6 +559,8 @@ DRAWING_HOISTS: dict[str, dict] = {
     # Filter lane on a log scale. On Apply the points are written as the script's JSON.
     "py/Envelope_Editor.praat": {
         "title": "Envelopes",
+        "reword_description": ("Opens a Python GUI with four independent breakpoint envelope lanes, then applies all processing natively in Praat:",
+                               "Four breakpoint envelope lanes (pan, pitch, intensity, filter), applied in Praat."),
         "anchors": ['nocheck runSubprocess: pythonCmd$, pythonScript$, "gui", fixed$(duration, 6), bpFile$, waveFile$', 'action$ = ""'],
         "lines_after": [
             '    bpJson$ = "{"',
@@ -5529,6 +5531,14 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                         raise SystemExit(f"{rel_key}: DRAWING_HOISTS description is no longer in the script")
                     proc.description = drawing["description"]
                     proc.short_description = drawing["description"]
+                # A sentence of the description reworded for the app, the rest kept (Envelope
+                # Editor's "Opens a Python GUI…", asked 2026-12-13).
+                if drawing.get("reword_description"):
+                    before, after = drawing["reword_description"]
+                    if before not in proc.description:
+                        raise SystemExit(f"{rel_key}: DRAWING_HOISTS reword_description: text no longer in the description")
+                    proc.description = proc.description.replace(before, after, 1)
+                    proc.short_description = short_description_from(proc.description, proc.title)
 
     if preset_gaps:
         raise SystemExit(
