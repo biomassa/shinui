@@ -1422,6 +1422,25 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "why": "three workflows; generate page; Compare opens three files",
     },
+    # SelfReflectiveFeedback (decided 2026-12-13): the pause after Default_iter is a Next_action
+    # row under Default_iter, answered before the run: Continue (to Max_iter or until the
+    # metrics settle) or Stop at Default_iter ("Iterate once more" left out: without a pause it
+    # is Continue); its note reworded. Rows limited to the script's clamps. The result opens as
+    # a new file; Play_after_each_iter hidden off; the Info text is the Report; temp files in
+    # the run's folder.
+    "py/SelfReflectiveFeedback.praat": {
+        "pages_as_rows": True,
+        "row_options": {(0, "Next_action"): (["Continue automatically (no more pauses)",
+                                              "Stop \u2014 keep current result"], [1, 3])},
+        "move_rows": {"Next_action": "Default_iter"},
+        "replace_notes": {"Parameters updated. Choose next action": "After Default_iter iterations"},
+        "row_limits": {"Max_iter": (1, 20), "Default_iter": (1, 20), "Tolerance": (0.005, 0.2)},
+        "lock_values": {"Play_after_each_iter": False},
+        "source_edits": [('tempDirRaw$ = temporaryDirectory$ + "/"\n', 'tempDirRaw$ = "{run_dir}/"\n')],
+        "report": True,
+        "new_buffer": True,
+        "why": "Next_action row answers the pause",
+    },
     # MatterGestureBridge (decided 2026-12-13): the Matter file a required file row at the top
     # (its dialog answered from it); its Preset is the panel's preset menu, as the converter
     # makes it for every such script; the More options page shows while More options is
@@ -2764,6 +2783,19 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"{variable} is not assigned by a chooseReadFile$ call (upstream changed it?)"
             params.insert(0, Param(name=label, kind="file_path", default=0.0, text_default=extensions,
                                    directory_var=variable, required_when=("", note)))
+        # Number rows limited to the range the script clamps them to (SelfReflectiveFeedback).
+        for name, (lo, hi) in hoist.get("row_limits", {}).items():
+            if name not in names or names[name].kind != "number":
+                return f"row_limits: no number row {name!r} (upstream renamed it?)"
+            names[name].minimum, names[name].maximum = lo, hi
+        # A page row shown among the form rows, after the named one (SelfReflectiveFeedback's
+        # Next_action under Default_iter). The panel order only: the form's arguments keep theirs.
+        for name, after in hoist.get("move_rows", {}).items():
+            if name not in names or after not in names:
+                return f"move_rows: no {name!r} or {after!r} (upstream renamed it?)"
+            row = names[name]
+            params.remove(row)
+            params.insert(params.index(names[after]) + 1, row)
         # Form rows shown only while a condition group holds (Rhythmic Imprinting's workflows).
         for name, groups in hoist.get("form_shown_any", {}).items():
             missing = [n for g in groups for n, _ in g if n not in names]

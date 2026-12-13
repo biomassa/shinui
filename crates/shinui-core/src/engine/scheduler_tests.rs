@@ -117,7 +117,12 @@ fn apply(buffer: Option<BufferId>, key: &str, values: Vec<ParamValue>, preview: 
 
 /// Events until `job` ends (finished, failed or cancelled); returns them all.
 fn until_done(engine: &Engine, job: JobId) -> Vec<EngineEvent> {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    until_done_within(engine, job, Duration::from_secs(10))
+}
+
+/// The same with a wait of its own, for a real-backend run that is slow under a full suite.
+fn until_done_within(engine: &Engine, job: JobId, wait: Duration) -> Vec<EngineEvent> {
+    let deadline = Instant::now() + wait;
     let mut seen = Vec::new();
     loop {
         let ev = engine.events().recv_timeout(deadline.saturating_duration_since(Instant::now())).expect("job ended in time");
@@ -515,7 +520,8 @@ fn smoke_rhythmic_imprinting_compare_opens_three_named_files() {
     ));
     let mut req = apply(Some(a), key, values.clone(), false);
     req.extra_inputs = vec![InputSource::WholeBuffer(b)];
-    let ev = until_done(&engine, engine.apply_process(req).unwrap());
+    // About 5 s alone; much longer beside the rest of the suite.
+    let ev = until_done_within(&engine, engine.apply_process(req).unwrap(), Duration::from_secs(180));
     let Delivery::NewBuffers { buffers, .. } = &delivered(&ev)[0] else { panic!("{ev:?}") };
     let names: Vec<String> = buffers.iter().map(|&x| engine.buffers().get(x).unwrap().display_name()).collect();
     assert_eq!(names.len(), 3, "{names:?}");

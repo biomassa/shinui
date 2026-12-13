@@ -2086,7 +2086,18 @@ mod tests {
             job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
             job
         };
-        let out = run(&job_for(1, &values)).expect("runs");
+        // The player stops with "ASIO output underflow" when the machine is busy (a full test
+        // suite), even at Latency high: that is the script's own check. Such a run is tried again.
+        let run_playing = |job: &PraatJob| {
+            for _ in 0..2 {
+                match run(job) {
+                    Err(PraatError::NonZeroExit { output, .. }) if output.contains("output underflow") => continue,
+                    other => return other,
+                }
+            }
+            run(job)
+        };
+        let out = run_playing(&job_for(1, &values)).expect("runs");
         let report = out.report.unwrap_or_default();
         assert!(report.contains("Device:   system default") && report.contains("=== DONE ==="), "{report}");
         assert!(out.result[0].len() < 1_000, "a short placeholder, not a copy of the input");
@@ -2111,7 +2122,7 @@ mod tests {
         assert!(listed && !rows.is_empty(), "no devices listed");
         let (key, label) = rows.iter().find(|(_, l)| l.contains("pipewire")).unwrap_or(&rows[0]).clone();
         values[idx("Device")] = ParamValue::Text(key);
-        let out = run(&job_for(1, &values)).expect("runs");
+        let out = run_playing(&job_for(1, &values)).expect("runs");
         let report = out.report.unwrap_or_default();
         assert!(report.contains(&format!("Device:   {label}")), "{report}");
         values[idx("Device")] = ParamValue::Text("no-such-device".into());
@@ -2323,6 +2334,58 @@ mod tests {
         let cached = std::fs::read_dir(state.join("praat-prefs/ri_cache")).map(|d| d.flatten().count()).unwrap_or(0);
         assert!(cached > 0, "no engine cache");
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// SelfReflectiveFeedback (2026-12-13): the Next_action row answers the pause after
+    /// Default_iter: Stop ends there, Continue runs on; 4-Channel Canon returns four channels.
+    #[test]
+    fn self_reflective_feedback_next_action_row_answers_its_pause() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/SelfReflectiveFeedback.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_selfreflectivefeedback").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap_or_else(|| panic!("no row {n}"));
+        // A gliding tone, switched on and off.
+        let voice: Vec<f32> = (0..44_100 * 3)
+            .map(|i| {
+                let t = i as f32 / 44_100.0;
+                let on = (std::f32::consts::TAU * 2.0 * t).sin() > 0.0;
+                if on { 0.4 * (std::f32::consts::TAU * (200.0 + 50.0 * (std::f32::consts::TAU * 1.5 * t).sin()) * t).sin() } else { 0.0 }
+            })
+            .collect();
+        let render = |values: &[ParamValue]| {
+            let mut job = job_with("", Duration::from_secs(600));
+            // The checkout's plugin, not one installed in the user's Praat folder.
+            job.prefs_dir = prepare_prefs_dir(&std::env::temp_dir().join(format!("shinui-test-prefs-{}", std::process::id())), &checkout);
+            job.inputs = vec![vec![voice.clone()]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Stage")] = ParamValue::Choice(1); // Spectral Freeze & Glitch
+        values[idx("Max_iter")] = ParamValue::Number(3.0);
+        values[idx("Default_iter")] = ParamValue::Number(1.0);
+        values[idx("Tolerance")] = ParamValue::Number(0.005);
+        values[idx("Next_action")] = ParamValue::Choice(1); // Stop
+        let out = render(&values);
+        let report = out.report.clone().unwrap_or_default();
+        assert!(report.contains("Iterations: 1") && report.contains("Stop reason: user_stop"), "{report}");
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        values[idx("Next_action")] = ParamValue::Choice(0); // Continue
+        let report = render(&values).report.unwrap_or_default();
+        assert!(report.contains("Iteration 2/3") && !report.contains("user_stop"), "{report}");
+        values[idx("Stage")] = ParamValue::Choice(3); // 4-Channel Canon
+        values[idx("Max_iter")] = ParamValue::Number(1.0);
+        assert_eq!(render(&values).result.len(), 4, "four channels");
     }
 
     /// LatentSTFTDecoder: with the Details page hidden the character menus decide and the page's

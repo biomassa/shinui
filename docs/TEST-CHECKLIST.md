@@ -258,6 +258,11 @@ in the gui_blocking review and planned to refine while testing.
 - A process whose script has a default internal preset opens with that preset's values in the
   rows: Rhythmic Imprinting → Segmentation_sensitivity 0.7, Minimum 0.045, Maximum 0.7, Matching
   Acoustic (Pulse Lock). Pick another Factory preset, then "Preset: Default" → those values again.
+- SelfReflectiveFeedback: rows Stage, Max_iter (1–20), Default_iter (1–20), heading "After
+  Default_iter iterations" with Next_action (Continue automatically / Stop — keep current
+  result), Tolerance (0.005–0.20), Debug. Stop → the Report ends "Iterations: <Default_iter>",
+  "Stop reason: user_stop"; Continue → more iterations. Apply opens a new file; Stage 4-Channel
+  Canon gives four channels. Debug on → the Python command lines in the Report. **Listen.** **(P)**
 - Corpus Concatenative Codec's Contour file picker lists .txt files ("All files" as the second
   choice).
 - LatentSTFTDecoder: no Details page at first. Edit details on → "Details - Latent STFT
@@ -300,7 +305,7 @@ in the gui_blocking review and planned to refine while testing.
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## Praat scripts offered as Open in Praat (not reviewed yet)
-- The 3 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
+- The 2 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
   button; each opens in Praat's own window with the selection. **(P)**
 - A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
   display has no venv). Expect Praat's trust window before the script writes a file or runs a command: answer it

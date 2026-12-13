@@ -100198,16 +100198,22 @@ subcategory = "py"
 short_description = "Single-stage self-reflective feedback loop"
 description = "Single-stage self-reflective feedback loop. Praat runs a chosen transformation, exports a preview, Python analyzes it and returns updated parameters, and the process repeats until metrics stabilise or max_iter is reached.\n\nSupported stages: 1. MDS Space Navigator 2. Spectral Freeze & Glitch 3. Crystalline Cascade 4. 4-Channel Canon\n\nPython parameters file format (params_out.txt): MDS    (lines 1-4): stop_flag, silence_threshold, min_sounding_interval, silence_between_words Freeze (lines 1-4): stop_flag, freeze_points, freeze_repeat_divisor, artifact_amplitude Cascade(lines 1-4): stop_flag, modulation_depth, convolution_mix, wet_dry_percent Canon  (lines 1-8): stop_flag, four pitch shifts, delays 2-4"
 praat_python_rewrite = true
+praat_form_locks = [["Play_after_each_iter", 0]]
+output_new_buffer = true
 input = "wav"
-praat_open_in_praat = true
+praat_report = true
+praat_source_edits = [["tempDirRaw$ = temporaryDirectory$ + \"/\"\n", "tempDirRaw$ = \"{run_dir}/\"\n"]]
+praat_pages_as_rows = true
+praat_pause_titles = [""]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 0, text = "Stage", section = true },
   { before = 1, text = "Iteration control", section = true },
-  { before = 3, text = "Convergence tolerance (relative change, 0.01–0.10)", section = true },
-  { before = 4, text = "Options", section = true },
+  { before = 3, text = "After Default_iter iterations", section = true },
+  { before = 4, text = "Convergence tolerance (relative change, 0.01–0.10)", section = true },
+  { before = 5, text = "Options", section = true },
 ]
 
 [[process.params]]
@@ -100223,8 +100229,8 @@ name = "Max_iter"
 description = ""
 automatable = false
 kind = "number"
-min = -inf
-max = inf
+min = 1.0
+max = 20.0
 step = 1.0
 default = 3.0
 exponential = false
@@ -100236,8 +100242,8 @@ name = "Default_iter"
 description = ""
 automatable = false
 kind = "number"
-min = -inf
-max = inf
+min = 1.0
+max = 20.0
 step = 1.0
 default = 1.0
 exponential = false
@@ -100245,23 +100251,26 @@ scale = "plain"
 integer = true
 
 [[process.params]]
+name = "Next_action"
+praat_pause_block = 0
+praat_option_values = [1, 3]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Continue automatically (no more pauses)", "Stop — keep current result"]
+default = 0
+
+[[process.params]]
 name = "Tolerance"
 description = ""
 automatable = false
 kind = "number"
-min = -inf
-max = inf
+min = 0.005
+max = 0.2
 step = 0.01
 default = 0.03
 exponential = false
 scale = "plain"
-
-[[process.params]]
-name = "Play_after_each_iter"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
 
 [[process.params]]
 name = "Debug"

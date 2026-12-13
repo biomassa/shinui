@@ -1238,6 +1238,15 @@ Sub-steps:
       ("Preset: Default" returns to them). 20 scripts opened with plain defaults that their
       default preset overrode at run time (Rhythmic Imprinting's Pulse Lock,
       Ray_Tracing_Room_Acoustics, Delay_Array, Reich_Generator, Tanh …). Test over the catalog.
+- [x] `py/SelfReflectiveFeedback.praat` (decided 2026-12-13): native. The pause after
+      Default_iter is a Next_action row under Default_iter, answered before the run: "Continue
+      automatically (no more pauses)" or "Stop — keep current result" ("Iterate once more" left
+      out: without a pause it is Continue); its heading reworded "After Default_iter
+      iterations". New hoist keys `move_rows` (a page row among the form rows) and
+      `row_limits` (Max_iter 1–20, Default_iter 1–20, Tolerance 0.005–0.20, the script's
+      clamps). Result opens as a new file; Play_after_each_iter hidden off; Debug kept; the
+      Info text is the Report; temp files in the run's folder. Real-Praat test: Stop ends at
+      Default_iter, Continue runs on, Canon returns four channels.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 
