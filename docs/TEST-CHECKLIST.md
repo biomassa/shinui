@@ -228,6 +228,10 @@ in the gui_blocking review and planned to refine while testing.
   folder of WAVs → Apply makes "b – CorpusMosaic". Preset menu ▸ Factory ▸ Granular Scatter →
   the "Preset parameters" page shows 35 / 75 / 0.15 … −38. Stereo_comparison on → a second file
   "b – CorpusMosaic – comparison" (stereo). **Listen.** Needs the venv with librosa. **(P)**
+- FluidEventFields: a named preset → preview and a Report ("Events detected …"); no pages.
+  Preset Custom → the four pages "Custom 1 of 4: Analysis" … "Custom 4 of 4: Output"; changing
+  Field type changes the preview. Draw_visualization on → a picture under the preview.
+  **Listen.** **(P)**
 - Envelope Editor: open a mono file → four rows (Pan, Pitch (st), Intensity (dB), Filter (Hz)),
   a preview. A row opens the editor: four lanes over the waveform with the script's labels; the
   Filter lane's 80 … 16k marks are evenly spaced per octave. Draw a pitch rise → Render plays it.
@@ -258,7 +262,7 @@ in the gui_blocking review and planned to refine while testing.
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## Praat scripts offered as Open in Praat (not reviewed yet)
-- The 9 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
+- The 8 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
   button; each opens in Praat's own window with the selection. **(P)**
 - A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
   display has no venv). Expect Praat's trust window before the script writes a file or runs a command: answer it

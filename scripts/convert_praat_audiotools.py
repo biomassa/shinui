@@ -1317,6 +1317,15 @@ PAUSE_HOISTS: dict[str, dict] = {
         "report": True,
         "why": "its settings pages; offline only",
     },
+    # FluidEventFields (decided 2026-12-13): the four Custom pages show only with Preset Custom,
+    # as in the script; the Info summary is the Report; its temp files go to the run's folder
+    # (fixed names in /tmp would be shared by two runs at once).
+    "py/FluidEventFields.praat": {
+        "block_shown_when": {0: ["Preset", 6], 1: ["Preset", 6], 2: ["Preset", 6], 3: ["Preset", 6]},
+        "source_edits": [('tempDir$ = temporaryDirectory$ + "/"\n', 'tempDir$ = "{run_dir}/"\n')],
+        "report": True,
+        "why": "Custom pages shown with Preset Custom",
+    },
     # Envelope Editor (decided 2026-12-13): the four lanes are drawn in shinui (DRAWING_HOISTS);
     # its Play again / Tweak again / Keep loop is the panel's preview, so one pass renders and
     # ends; its temp files go to the run's own folder (two runs at once would share /tmp names).

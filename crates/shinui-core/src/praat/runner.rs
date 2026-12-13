@@ -1950,6 +1950,46 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// FluidEventFields: a named preset renders with the Custom pages left alone; Custom with its
+    /// pages answered from the panel (Canvas policy Expand) renders too; the Info summary is
+    /// kept as the report (2026-12-13).
+    #[test]
+    fn fluid_event_fields_renders_presets_and_custom() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/FluidEventFields.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_fluideventfields").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        let tone = || -> Vec<f32> { (0..88_200).map(|i| (i as f32 * 0.05).sin() * 0.4 * ((i / 5_512) % 2) as f32).collect() };
+        let render = |values: &[ParamValue]| {
+            let mut job = job_with("", Duration::from_secs(300));
+            job.inputs = vec![vec![tone()]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let out = render(&values);
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
+        let report = out.report.clone().unwrap_or_default();
+        assert!(report.contains("Events detected"), "{report}");
+        values[idx("Preset")] = ParamValue::Choice(5);
+        let custom = render(&values);
+        values[idx("Field type")] = ParamValue::Choice(3);
+        values[idx("Flow strength (0-1)")] = ParamValue::Number(1.0);
+        let sheared = render(&values);
+        assert!(sheared.result[0].iter().any(|x| x.abs() > 0.01), "custom audible");
+        assert_ne!(custom.result, sheared.result, "the Field page reaches the script");
+    }
+
     /// Envelope Editor: the four lanes drawn in shinui go to the script as its JSON; one pass
     /// renders a stereo result (the loop and its Keep dialog are gone). Flat lanes give the input
     /// in both channels at -3 dB (equal-power centre); a pan to the right empties the left channel

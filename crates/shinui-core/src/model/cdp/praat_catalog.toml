@@ -92048,7 +92048,9 @@ short_description = "Fluid Event Fields -- a compositional companion to FluidVec
 description = "Fluid Event Fields -- a compositional companion to FluidVectorFields.praat (\"Fluid Spectral Warp\"). Where that instrument continuously deforms a sound's spectral phase through a vortex/sink/source/shear field, this instrument segments the sound into discrete time-domain EVENTS (onsets, or fixed grains), treats each event as a point in a (time, descriptor) plane, carries that point forward through the same analytic field, and re-renders the events at their new positions -- reordered, dispersed, duplicated, collided -- as a new arrangement of the original material.\n\nPraat is the user-facing controller: it validates the selection, presents the form, applies presets, writes the temporary WAV and field-plan CSV, runs the Python engine, imports and reports the result, parses the statistics, draws the visualization, and cleans up. All segmentation, field integration, and rendering happens in Python, in the paired script fluid_event_fields.py.\n\nCanvas policy is explicit. Preserve and Wrap always keep the source duration; Expand may create a longer result when events are dispersed, duplicated, or collision-resolved beyond the original boundary.\n\nFluidVectorFields.praat / fluid_vector_fields.py are left untouched by this script and remain the correct tool for continuous phase-warp processing under the \"Fluid Spectral Warp\" identity."
 praat_python_rewrite = true
 input = "wav"
-praat_open_in_praat = true
+praat_report = true
+praat_source_edits = [["tempDir$ = temporaryDirectory$ + \"/\"\n", "tempDir$ = \"{run_dir}/\"\n"]]
+praat_pause_titles = ["Custom 1 of 4: Analysis", "Custom 2 of 4: Field", "Custom 3 of 4: Timing", "Custom 4 of 4: Output"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -92106,6 +92108,416 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Segmentation mode"
+praat_pause_block = 0
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Onset detection", "Fixed grain"]
+default = 1
+
+[[process.params]]
+name = "Grain size (s)"
+praat_pause_block = 0
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.2
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Onset sensitivity (0-1)"
+praat_pause_block = 0
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.3
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Minimum event duration (s)"
+praat_pause_block = 0
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pre onset capture (s)"
+praat_pause_block = 0
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.008
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Post event tail (s)"
+praat_pause_block = 0
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.03
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Vertical axis"
+praat_pause_block = 0
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Spectral centroid", "Dominant frequency", "RMS energy"]
+default = 0
+
+[[process.params]]
+name = "Field type"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Vortex", "Sink", "Source", "Shear"]
+default = 0
+
+[[process.params]]
+name = "Descriptor centre (0-1)"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Time radius (s)"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Descriptor radius (0-1)"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.45
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Flow strength (0-1)"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.65
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Flow direction"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Positive", "Negative"]
+default = 0
+
+[[process.params]]
+name = "Viscosity (0-1)"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.6
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Integration amount"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 1.4
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Flow steps"
+praat_pause_block = 1
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = inf
+step = 1.0
+default = 10.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Canvas policy"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Preserve", "Expand", "Wrap"]
+default = 0
+
+[[process.params]]
+name = "Event duration response (0-1)"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.15
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Vertical response"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["None", "Pitch", "Gain", "Duration"]
+default = 0
+
+[[process.params]]
+name = "Vertical response amount (0-1)"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Collision policy"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Layer", "Repel", "Queue"]
+default = 0
+
+[[process.params]]
+name = "Minimum event spacing (s)"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Event overlap (0-1)"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.25
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Boundary behavior"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Clip", "Wrap", "Reflect", "Open"]
+default = 2
+
+[[process.params]]
+name = "Preserve original event order"
+praat_pause_block = 2
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Event duplication probability (0-1)"
+praat_pause_block = 3
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Event duplication count"
+praat_pause_block = 3
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Density gain compensation (0-1)"
+praat_pause_block = 3
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.4
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Dry event inclusion (0-1)"
+praat_pause_block = 3
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.001
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Original layer amount (0-2)"
+praat_pause_block = 3
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 2.0
+step = 0.001
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random seed"
+praat_pause_block = 3
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 0.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Quality"
+praat_pause_block = 3
+shown_when = ["Preset", 6]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Draft", "Standard", "High"]
+default = 1
 
 [[process]]
 key = "praat_py_formantswarmgranulator"

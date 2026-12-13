@@ -1179,6 +1179,10 @@ Sub-steps:
       loop is cut by a source edit); its temp files go to the run's folder. Apply to selection or
       new buffer as usual (the result is stereo). Real-Praat test: centre, pan right, +12 st,
       filter's high-pass end.
+- [x] `py/FluidEventFields.praat` (decided 2026-12-13): native. The four Custom pages show only
+      with Preset Custom (script's titles and Custom defaults); named presets as in the script;
+      the Info summary is the Report; temp files in the run's folder. Real-Praat test: a preset,
+      and Custom with a Field-page change.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 
