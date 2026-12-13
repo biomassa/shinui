@@ -1233,6 +1233,11 @@ Sub-steps:
       anchor Table left out. Engine cache in praat-prefs/ri_cache; temp files in the run's
       folder. Real-Praat tests: the three workflows, both Driver_A_is choices, Compare; the
       engine test checks the three file names and the missing Second input error.
+- [x] Default internal preset fills its rows on open (decided 2026-12-13): `forms::form_for`
+      puts the default preset's values into the rows it sets, so the panel shows what runs
+      ("Preset: Default" returns to them). 20 scripts opened with plain defaults that their
+      default preset overrode at run time (Rhythmic Imprinting's Pulse Lock,
+      Ray_Tracing_Room_Acoustics, Delay_Array, Reich_Generator, Tanh …). Test over the catalog.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

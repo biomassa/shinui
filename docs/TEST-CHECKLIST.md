@@ -255,6 +255,9 @@ in the gui_blocking review and planned to refine while testing.
   them. Imprint off there → the note "Rhythmic_source is 'Existing Sound A' and …" and Apply
   greyed. Matching_method Compare all three (Preset Manual) → three files "<B>_by_<A>_RI_hybrid…",
   "…acoustic…", "…cnn…". A second run on the same files is faster (engine cache). **Listen.** **(P)**
+- A process whose script has a default internal preset opens with that preset's values in the
+  rows: Rhythmic Imprinting → Segmentation_sensitivity 0.7, Minimum 0.045, Maximum 0.7, Matching
+  Acoustic (Pulse Lock). Pick another Factory preset, then "Preset: Default" → those values again.
 - Corpus Concatenative Codec's Contour file picker lists .txt files ("All files" as the second
   choice).
 - LatentSTFTDecoder: no Details page at first. Edit details on → "Details - Latent STFT

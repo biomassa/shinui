@@ -54,8 +54,31 @@ pub fn form_for(def: &ProcessDef, doc: Option<&Document>, range: Option<(usize, 
         (Some(doc), Some((start, end))) if end > start => (end - start) as f64 / f64::from(doc.sample_rate.max(1)),
         _ => 1.0,
     };
-    let values = def.params.iter().map(|p| seeded(p, duration)).collect();
+    let mut values: Vec<ParamValue> = def.params.iter().map(|p| seeded(p, duration)).collect();
+    fill_default_preset(&def, &mut values);
     (def, values)
+}
+
+/// The rows the default internal preset sets show that preset's values: the script applies it
+/// over them at run time, so the plain defaults would show what does not run (Rhythmic
+/// Imprinting's Pulse Lock and 19 others, decided 2026-12-13).
+fn fill_default_preset(def: &ProcessDef, values: &mut [ParamValue]) {
+    let Some(pp) = def.preset_param else { return };
+    let Some(ParamValue::Choice(option)) = values.get(pp) else { return };
+    let Some(preset) = def.script_presets.iter().find(|p| p.option == *option) else { return };
+    for (i, v) in preset.pairs() {
+        let (Some(param), Some(slot)) = (def.params.get(i), values.get_mut(i)) else { continue };
+        match (&param.kind, &*slot) {
+            (ParamKind::Choice { options, .. }, ParamValue::Choice(_)) => {
+                if let Some(c) = crate::model::cdp::def::script_preset_choice(v, options.len()) {
+                    *slot = ParamValue::Choice(c);
+                }
+            }
+            (ParamKind::Toggle { .. }, ParamValue::Toggle(_)) => *slot = ParamValue::Toggle(v != 0.0),
+            (ParamKind::Number { .. }, ParamValue::Number(_)) => *slot = ParamValue::Number(v),
+            _ => {}
+        }
+    }
 }
 
 /// A parameter's starting value. Data the catalog has no default for starts with something
@@ -158,6 +181,35 @@ mod tests {
         let ParamKind::Number { min: m0, max: x0, .. } = def.params[i].kind else { panic!() };
         assert!((min - (m0 * 2.0 + 0.01)).abs() < 1e-9 && (max - (x0 * 2.0 - 0.01).max(min)).abs() < 1e-9);
         assert!(matches!(values[i], ParamValue::Number(v) if v >= min && v <= max));
+    }
+
+    /// Rhythmic Imprinting's default Preset is Pulse Lock: its rows open with Pulse Lock's values
+    /// (the script applies them at run time), and a preset-free process keeps its own defaults.
+    #[test]
+    fn the_default_internal_preset_fills_its_rows() {
+        let cat = CdpCatalog::load(None).0;
+        let def = cat.find("praat_py_rhythmic_imprinting").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let (_, values) = form_for(def, None, None);
+        assert_eq!(values[idx("Segmentation_sensitivity")], ParamValue::Number(0.7));
+        assert_eq!(values[idx("Crossfade_ms")], ParamValue::Number(6.0));
+        assert_eq!(values[idx("Matching_method")], ParamValue::Choice(0), "Acoustic");
+        assert_eq!(values[idx("Avoid_repetition")], ParamValue::Toggle(true));
+        assert_eq!(values[idx("Random_seed")], def.params[idx("Random_seed")].default_value(), "not in the preset");
+        // Every catalog process: a row the default preset names holds the preset's value.
+        for def in &cat.processes {
+            let (_, values) = form_for(def, None, None);
+            let Some(pp) = def.preset_param else { continue };
+            let ParamValue::Choice(c) = values[pp] else { continue };
+            let Some(sp) = def.script_presets.iter().find(|p| p.option == c) else { continue };
+            for (i, v) in sp.pairs() {
+                match &values[i] {
+                    ParamValue::Number(x) => assert_eq!(*x, v, "{} row {i}", def.key),
+                    ParamValue::Toggle(t) => assert_eq!(*t, v != 0.0, "{} row {i}", def.key),
+                    _ => {}
+                }
+            }
+        }
     }
 
     #[test]
