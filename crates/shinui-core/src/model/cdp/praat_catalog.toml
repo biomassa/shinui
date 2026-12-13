@@ -101936,8 +101936,11 @@ subcategory = "py"
 short_description = "Latent Void Mosaic"
 description = "Latent Void Mosaic.\n\nCombines the spatial negative-space mapping of the Void Sieve with the real audio extraction of the Corpus Mosaic. Charts deep acoustic voids inside the corpus-observed marginal ranges of a 6-D feature space (RMS, centroid, flatness, rolloff, ZCR, F0). For each void it selects a nearby real corpus grain in that full 6-D space; Source Variety can add a short-term recency penalty, so the chosen grain need not be the mathematically nearest one. The grain is then mutated along two axes -- pitch (octave-folded toward the chosen register, as far as Max Pitch Shift allows) and loudness. The four spectral axes shape selection only, not mutation; the Matter Map shows void/grain pairings in a 2-D projection, not spectral motion performed by the renderer.\n\nAnalysis and synthesis run at 22050 Hz; the engine resamples the finished signal once to 44100 Hz before writing it, so the imported Sound is a standard-rate file. The 11.025 kHz analysis ceiling is unchanged -- the resample is a delivery-format step, not added bandwidth."
 praat_python_rewrite = true
-input = "wav"
-praat_open_in_praat = true
+praat_form_locks = [["Play_result", 0]]
+output_new_buffer = true
+input = "none"
+praat_report = true
+praat_source_edits = [["tempDirRaw$ = temporaryDirectory$ + \"/\"\n", "tempDirRaw$ = \"{run_dir}/\"\n"]]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -101945,7 +101948,6 @@ preset_param = 1
 preset_custom_option = 0
 param_notes = [
   { before = 0, text = "Corpus Configuration", section = true },
-  { before = 0, text = "(Leave blank to pick a folder with a dialog)" },
   { before = 1, text = "Sieve & Engine Parameters", section = true },
   { before = 6, text = "Mutation Constraints", section = true },
   { before = 6, text = "(Maximum allowed pitch-shift in semitones before clipping)" },
@@ -101984,6 +101986,7 @@ values = [20.0, 400.0, 40.0, 30.0, 24.0, 0.35, 2.5, 1.0]
 
 [[process.params]]
 name = "Corpus_folder"
+required_when = ["", "Choose a corpus folder."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -102129,13 +102132,6 @@ scale = "plain"
 
 [[process.params]]
 name = "Draw_visualization"
-description = ""
-automatable = false
-kind = "toggle"
-default = false
-
-[[process.params]]
-name = "Play_result"
 description = ""
 automatable = false
 kind = "toggle"

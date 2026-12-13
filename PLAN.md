@@ -1247,6 +1247,13 @@ Sub-steps:
       clamps). Result opens as a new file; Play_after_each_iter hidden off; Debug kept; the
       Info text is the Report; temp files in the run's folder. Real-Praat test: Stop ends at
       Default_iter, Continue runs on, Canon returns four channels.
+- [x] `py/VoidMosaic.praat` (decided 2026-12-13): native, like GranularNavigationEngine. Runs
+      with nothing open; Corpus_folder is a required folder row ("Choose a corpus folder.", no
+      dialog during the run; the note "(Leave blank to pick a folder with a dialog)" dropped);
+      its Preset is the panel's preset menu (the rows open with Standard Mosaic's values);
+      Draw_visualization shows the picture; Play_result hidden off; the Info summary is the
+      Report; temp files in the run's folder; the result opens as a new file. Real-Praat test:
+      a folder of tones renders a 10 s stereo mosaic with its picture.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

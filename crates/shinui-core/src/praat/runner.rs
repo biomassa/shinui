@@ -2012,6 +2012,53 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// VoidMosaic (2026-12-13): runs with nothing open from a corpus folder row; the default
+    /// preset (Standard Mosaic, shown in the rows) renders a stereo mosaic of its target length,
+    /// with the picture when Draw_visualization is on and the Info summary as the report.
+    #[test]
+    fn void_mosaic_renders_a_corpus_folder() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/VoidMosaic.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("shinui-vm-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for (k, f0) in [110.0f32, 220.0, 330.0, 440.0].into_iter().enumerate() {
+            let x: Vec<f32> = (0..44_100 * 2)
+                .map(|i| (std::f32::consts::TAU * f0 * (1.0 + 0.1 * k as f32 * i as f32 / 88_200.0) * i as f32 / 44_100.0).sin() * 0.3)
+                .collect();
+            let doc = Document { channels: vec![x].into(), sample_rate: 44_100, ..Default::default() };
+            crate::model::io::save_wav(&doc, root.join(format!("t{k}.wav"))).unwrap();
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_voidmosaic").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let (_, mut values) = crate::engine::forms::form_for(def, None, None);
+        assert_eq!(values[idx("Target_Duration_s")], ParamValue::Number(10.0), "Standard Mosaic in the rows");
+        values[idx("Corpus_folder")] = ParamValue::Text(root.to_string_lossy().into_owned());
+        // Draw rows start off in shinui, as for every script.
+        values[idx("Draw_visualization")] = ParamValue::Toggle(true);
+        assert!(!def.reads_audio_with(&values));
+        let mut job = job_with("", Duration::from_secs(600));
+        job.prefs_dir = prepare_prefs_dir(&root.join("prefs"), &checkout);
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, Some(&python), 0).expect("plans");
+        let out = run(&job).expect("runs");
+        assert_eq!(out.result.len(), 2, "stereo");
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        let secs = out.result[0].len() as f64 / f64::from(out.sample_rate);
+        assert!((secs - 10.0).abs() < 1.0, "{secs} s");
+        assert!(out.picture.is_some(), "Draw_visualization");
+        assert!(out.report.unwrap_or_default().contains("=== COMPLETE ==="));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// FluidEventFields: a named preset renders with the Custom pages left alone; Custom with its
     /// pages answered from the panel (Canvas policy Expand) renders too; the Info summary is
     /// kept as the report (2026-12-13).

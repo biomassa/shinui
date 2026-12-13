@@ -278,6 +278,11 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     "py/GranularNavigationEngine.praat": {
         "why": "chooseFolder$ is a fallback for a blank Folder field, which is required",
     },
+    # Its corpus dialog is reached only with Corpus_folder blank, which is required (its
+    # PAUSE_HOISTS entry, decided 2026-12-13).
+    "py/VoidMosaic.praat": {
+        "why": "chooseFolder$ is a fallback for a blank Corpus_folder field, which is required",
+    },
     # Its stems folder dialog is reached only with Export folder blank, which is required
     # while exporting (its PAUSE_HOISTS entry, decided 2026-12-12).
     "py/Corpus_Concatenative_Codec.praat": {
@@ -1440,6 +1445,22 @@ PAUSE_HOISTS: dict[str, dict] = {
         "report": True,
         "new_buffer": True,
         "why": "Next_action row answers the pause",
+    },
+    # VoidMosaic (decided 2026-12-13): runs with nothing open (it reads a corpus folder, not the
+    # selection); the folder a required row (no dialog during the run); its Preset is the
+    # panel's preset menu; Draw_visualization shows the picture, Play_result hidden off; the
+    # Info summary is the Report; temp files in the run's folder.
+    "py/VoidMosaic.praat": {
+        "no_pauses": True,
+        "input_none": True,
+        "folder_rows": {0: ["Corpus_folder"]},
+        "required_when": {"Corpus_folder": ["", "Choose a corpus folder."]},
+        "drop_notes": ["(Leave blank to pick a folder with a dialog)"],
+        "lock_values": {"Play_result": False},
+        "source_edits": [('tempDirRaw$ = temporaryDirectory$ + "/"\n', 'tempDirRaw$ = "{run_dir}/"\n')],
+        "report": True,
+        "new_buffer": True,
+        "why": "corpus folder required; runs with nothing open",
     },
     # MatterGestureBridge (decided 2026-12-13): the Matter file a required file row at the top
     # (its dialog answered from it); its Preset is the panel's preset menu, as the converter

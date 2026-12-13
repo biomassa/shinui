@@ -57,6 +57,7 @@ models: EnCodec 89 MB to `~/.cache/torch/hub`, DAC 293 MB to `~/.cache/descript`
 | PlayMultichannel | its play_device.cfg (the panel keeps the device) | the file would be written into the plugin checkout |
 | MatterGestureBridge | its Matter file dialog (a file row answers it); Play_result | the row is required (decided) |
 | LatentSTFTDecoder | Play_result | the panel's preview plays the result |
+| VoidMosaic | its folder dialog during the run (the folder is a required row); the note "(Leave blank to pick a folder with a dialog)"; Play_result | the row is required; the preview plays the result (decided) |
 | SelfReflectiveFeedback | Play_after_each_iter; the pause between iterations and its "Iterate once more (pause again)" option (a Next_action row answers it before the run) | the preview plays the result; a run cannot pause (decided) |
 | Rhythmic Imprinting | Play_result; Export_diagnostic_data (gesture and mapping TextGrids, mapping and schedule Tables); the optional listener-anchor Table (a_time, b_time) | the preview plays the result; shinui cannot show those objects; the anchors are for evaluation only (decided) |
 | Envelope Editor | its Python (Tk) editor window, with its waveform strip, zoom and "Wave in lanes" toggle; its Audition button and the Play again / Tweak again / Keep dialog | the lanes are drawn in shinui's curve editor over the waveform; the panel's preview replaces the audition loop (decided) |
