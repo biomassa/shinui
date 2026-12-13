@@ -1950,6 +1950,75 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// Envelope Editor: the four lanes drawn in shinui go to the script as its JSON; one pass
+    /// renders a stereo result (the loop and its Keep dialog are gone). Flat lanes give the input
+    /// in both channels at -3 dB (equal-power centre); a pan to the right empties the left channel
+    /// (2026-12-13).
+    #[test]
+    fn envelope_editor_renders_drawn_lanes() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/Envelope_Editor.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_envelope_editor").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let dur = 1.0;
+        let flat = |v: f64| ParamValue::Breakpoints(vec![(0.0, v), (dur, v)]);
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Pan")] = flat(0.0);
+        values[idx("Pitch (st)")] = flat(0.0);
+        values[idx("Intensity (dB)")] = flat(0.0);
+        values[idx("Filter (Hz)")] = flat(1000.0);
+        // A 150 Hz sawtooth: harmonics for PSOLA's pitch analysis.
+        let tone = || -> Vec<f32> { (0..44_100).map(|i| ((150.0 * i as f32 / 44_100.0).fract() * 2.0 - 1.0) * 0.4).collect() };
+        let render = |values: &[ParamValue]| {
+            let mut job = job_with("", Duration::from_secs(300));
+            let prefs = std::env::temp_dir().join(format!("shinui-enved-prefs-{}", std::process::id()));
+            job.prefs_dir = prepare_prefs_dir(&prefs, &checkout);
+            job.inputs = vec![vec![tone()]];
+            job.input_sample_rate = 44_100;
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let out = render(&values);
+        assert_eq!(out.result.len(), 2, "stereo");
+        let (l, r) = (rms(&out.result[0]), rms(&out.result[1]));
+        assert!((l - r).abs() < 0.01 * l.max(1e-6) && l > 0.1, "centred: {l} {r}");
+        values[idx("Pan")] = flat(1.0);
+        let out = render(&values);
+        let (l, r) = (rms(&out.result[0]), rms(&out.result[1]));
+        assert!(l < 0.01 * r && r > 0.1, "panned right: {l} {r}");
+        // Pitch +12 st halves the period; the Filter lane at its top (the high-pass end) cuts
+        // most of a 150 Hz tone.
+        // The period by autocorrelation over the middle of the sound (lags 1..13 ms).
+        let period = |x: &[f32]| {
+            let mid = &x[11_025..33_075];
+            (44..600).max_by(|&a, &b| {
+                let c = |lag: usize| mid[..mid.len() - lag].iter().zip(&mid[lag..]).map(|(p, q)| p * q).sum::<f32>();
+                c(a).total_cmp(&c(b))
+            }).unwrap()
+        };
+        values[idx("Pan")] = flat(0.0);
+        let base = period(&render(&values).result[0]);
+        values[idx("Pitch (st)")] = flat(12.0);
+        let up = period(&render(&values).result[0]);
+        assert!((1.8..2.2).contains(&(base as f64 / up as f64)), "an octave up: period {base} -> {up}");
+        values[idx("Pitch (st)")] = flat(0.0);
+        let dry = rms(&render(&values).result[0]);
+        values[idx("Filter (Hz)")] = flat(16_000.0);
+        let hp = rms(&render(&values).result[0]);
+        assert!(hp < 0.3 * dry, "the high-pass end cuts a 150 Hz tone: {dry} -> {hp}");
+    }
+
     /// Corpus Concatenative Codec with the mock codec: Build (no input; a placeholder result and
     /// the report), Match, Draw from a drawn curve (no input), and Polyphonic layers with
     /// separate voices (voice 1 the result, voice 2 the extra, named by its number) and with

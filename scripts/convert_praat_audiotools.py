@@ -554,6 +554,43 @@ DRAWING_HOISTS: dict[str, dict] = {
              "seed_relative": True, "shown_when": ["Dramaturgy", 1]},
         ],
     },
+    # Envelope Editor (decided 2026-12-13): the Python window's four lanes are curves over the
+    # waveform, flat at neutral as the script starts them, with the script's value labels; the
+    # Filter lane on a log scale. On Apply the points are written as the script's JSON.
+    "py/Envelope_Editor.praat": {
+        "title": "Envelopes",
+        "anchors": ['nocheck runSubprocess: pythonCmd$, pythonScript$, "gui", fixed$(duration, 6), bpFile$, waveFile$', 'action$ = ""'],
+        "lines_after": [
+            '    bpJson$ = "{"',
+            "    for bpL to 4",
+            '        bpKey$ = if bpL = 1 then "pan" else if bpL = 2 then "pitch" else if bpL = 3 then "intensity" else "filter" fi fi fi',
+            '        bpJson$ = bpJson$ + """" + bpKey$ + """: ["',
+            "        for bpI to nP[bpL]",
+            '            bpJson$ = bpJson$ + (if bpI > 1 then ", " else "" fi) + "[" + fixed$(pT[bpL, bpI], 6) + ", " + fixed$(pV[bpL, bpI], 6) + "]"',
+            "        endfor",
+            '        bpJson$ = bpJson$ + "]" + (if bpL < 4 then ", " else "" fi)',
+            "    endfor",
+            '    bpJson$ = bpJson$ + "}"',
+            "    writeFile: bpFile$, bpJson$",
+            '    writeFile: appliedMarker$, "1"',
+            '    action$ = ""',
+        ],
+        "curves": [
+            {"name": "Pan", "count": "nP[1]", "times": "pT[1, {i}]", "values": "pV[1, {i}]", "base": 0,
+             "lane": "Pan", "min": -1.0, "max": 1.0, "step": 0.01, "default": 0.0,
+             "marks": [(-1.0, "L -1"), (-0.5, "-0.5"), (0.0, "C 0"), (0.5, "+0.5"), (1.0, "R +1")]},
+            {"name": "Pitch (st)", "count": "nP[2]", "times": "pT[2, {i}]", "values": "pV[2, {i}]", "base": 0,
+             "lane": "Pitch (st)", "min": -12.0, "max": 12.0, "step": 0.01, "default": 0.0,
+             "marks": [(-12.0, "-12"), (-6.0, "-6"), (0.0, "0"), (6.0, "+6"), (12.0, "+12")]},
+            {"name": "Intensity (dB)", "count": "nP[3]", "times": "pT[3, {i}]", "values": "pV[3, {i}]", "base": 0,
+             "lane": "Intensity (dB)", "min": -24.0, "max": 24.0, "step": 0.1, "default": 0.0,
+             "marks": [(-24.0, "-24"), (-12.0, "-12"), (0.0, "0"), (12.0, "+12"), (24.0, "+24")]},
+            {"name": "Filter (Hz)", "count": "nP[4]", "times": "pT[4, {i}]", "values": "pV[4, {i}]", "base": 0,
+             "lane": "Filter (Hz)", "min": 80.0, "max": 16000.0, "step": 1.0, "default": 1000.0, "log": True,
+             "marks": [(80.0, "80"), (200.0, "200"), (500.0, "500"), (1000.0, "1k"), (2000.0, "2k"),
+                       (4000.0, "4k"), (8000.0, "8k"), (16000.0, "16k")]},
+        ],
+    },
     # Corpus Concatenative Codec (decided 2026-12-12): Draw mode's Demo-window gesture is a curve
     # in shinui (time x brightness 0-1, as long as Draw duration s); the corpus brightness view
     # and the window's shape buttons are left out. Starts as the script's dark-to-bright ramp.
@@ -1277,6 +1314,30 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "report": True,
         "why": "its settings pages; offline only",
+    },
+    # Envelope Editor (decided 2026-12-13): the four lanes are drawn in shinui (DRAWING_HOISTS);
+    # its Play again / Tweak again / Keep loop is the panel's preview, so one pass renders and
+    # ends; its temp files go to the run's own folder (two runs at once would share /tmp names).
+    "py/Envelope_Editor.praat": {
+        "blocks": [],
+        # Its one pause (the Keep dialog) goes with the loop it sits in (the source edit).
+        "no_pauses": True,
+        "source_edits": [
+            ('        choosing = 1\n        while choosing\n            selectObject: result\n            Play\n            beginPause: "Envelope Editor -- Applied render (pass " + string$(iteration) + ")"\n                comment: "Result: " + soundName$ + "_enved"\n                comment: ""\n                comment: "Play again  -- replay this render"\n                comment: "Tweak again -- reopen the editor with your current curves"\n                comment: "Keep        -- finish, leaving this render in the object list"\n            clickedAud = endPause: "Play again", "Tweak again", "Keep", 3\n            if clickedAud = 1\n                # replay -- loop\n            elsif clickedAud = 2\n                choosing = 0\n                # auditioning stays 1 -> reopen the editor for another pass\n            else\n                choosing = 0\n                auditioning = 0\n            endif\n        endwhile\n', "        auditioning = 0\n"),
+            ('temporaryDirectory$ + "/temp_enved_breakpoints.json"', '"{run_dir}/temp_enved_breakpoints.json"'),
+            ('temporaryDirectory$ + "/temp_gain_intensity.wav"', '"{run_dir}/temp_gain_intensity.wav"'),
+            ('temporaryDirectory$ + "/temp_gain_panL.wav"', '"{run_dir}/temp_gain_panL.wav"'),
+            ('temporaryDirectory$ + "/temp_gain_panR.wav"', '"{run_dir}/temp_gain_panR.wav"'),
+            ('temporaryDirectory$ + "/temp_bp_pitch.txt"', '"{run_dir}/temp_bp_pitch.txt"'),
+            ('temporaryDirectory$ + "/temp_bp_filter.txt"', '"{run_dir}/temp_bp_filter.txt"'),
+            ('temporaryDirectory$ + "/temp_gain_filtLP.wav"', '"{run_dir}/temp_gain_filtLP.wav"'),
+            ('temporaryDirectory$ + "/temp_gain_filtHP.wav"', '"{run_dir}/temp_gain_filtHP.wav"'),
+            ('temporaryDirectory$ + "/temp_gain_filtDry.wav"', '"{run_dir}/temp_gain_filtDry.wav"'),
+            ('temporaryDirectory$ + "/temp_enved_probe.ok"', '"{run_dir}/temp_enved_probe.ok"'),
+            ('temporaryDirectory$ + "/temp_enved_probe.py"', '"{run_dir}/temp_enved_probe.py"'),
+            ('temporaryDirectory$ + "/temp_enved_wave.wav"', '"{run_dir}/temp_enved_wave.wav"'),
+        ],
+        "why": "lanes drawn in shinui; the audition loop is the panel's preview",
     },
     # Corpus Concatenative Codec (decided 2026-12-12): each mode's pages shown in that mode; the
     # Match preset fills its rows (editing switches to Custom); the corpus folder required in
@@ -5808,6 +5869,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                     fields.append(f"arc = {c['arc']}")
                 if c.get("own_time"):
                     fields.append("own_time = true")
+                if c.get("log"):
+                    fields.append("log = true")
                 if c.get("role"):
                     fields.append(f"role = {toml_string(c['role'])}")
                 out.append(f"praat_drawn_curve = {{ {', '.join(fields)} }}")

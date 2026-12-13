@@ -1286,6 +1286,9 @@ pub struct PraatDrawnCurve {
     /// The seed's times are fractions of the selection's length (0..1), not seconds.
     #[serde(default)]
     pub seed_relative: bool,
+    /// Drawn on a log scale (Envelope Editor's Filter lane, 2026-12-13).
+    #[serde(default)]
+    pub log: bool,
     /// On the drawing's own time axis (its `duration` field), not the selection's: a new
     /// selection does not stretch it (Corpus Concatenative Codec's Draw curve, 2026-12-12).
     #[serde(default)]

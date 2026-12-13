@@ -17,6 +17,8 @@ export interface Lane {
   /** A lane whose values go round (azimuth, a ring of speakers): between points it takes the
    * shorter way, across the edge if need be (Spatial Trajectory Painter, 2026-12-10). */
   wrap?: boolean;
+  /** Drawn on a log scale (Envelope Editor's Filter lane, 80 Hz – 16 kHz, 2026-12-13). */
+  log?: boolean;
 }
 
 /** A small top view of lane 1's path (decided 2026-12-10): azimuth in degrees (0 front, +90
@@ -102,13 +104,18 @@ export default function LanesEditor(props: {
   const laneTop = (k: number) => top + GAP + k * (laneH() + GAP);
   const tx = (t: number) => props.x0 + (t / Math.max(1e-9, s.duration)) * (props.x1 - props.x0);
   const xt = (x: number) => Math.min(s.duration, Math.max(0, ((x - props.x0) / Math.max(1, props.x1 - props.x0)) * s.duration));
-  const vy = (k: number, v: number) => {
+  /** A lane value as 0..1 of its height, and back: linear, or log for a log lane. */
+  const isLog = (k: number) => !!s.lanes[k].log && s.lanes[k].min > 0;
+  const frac = (k: number, v: number) => {
     const l = s.lanes[k];
-    return laneTop(k) + (1 - (v - l.min) / (l.max - l.min || 1)) * laneH();
+    if (isLog(k)) return Math.log(Math.max(l.min, v) / l.min) / Math.log(l.max / l.min);
+    return (v - l.min) / (l.max - l.min || 1);
   };
+  const vy = (k: number, v: number) => laneTop(k) + (1 - frac(k, v)) * laneH();
   const yv = (k: number, y: number) => {
     const l = s.lanes[k];
-    let v = l.min + (1 - Math.min(1, Math.max(0, (y - laneTop(k)) / laneH()))) * (l.max - l.min);
+    const f = 1 - Math.min(1, Math.max(0, (y - laneTop(k)) / laneH()));
+    let v = isLog(k) ? l.min * Math.pow(l.max / l.min, f) : l.min + f * (l.max - l.min);
     if (Math.abs(v) < l.snapZero) v = 0;
     return +v.toPrecision(5);
   };

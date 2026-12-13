@@ -91978,13 +91978,65 @@ category = "praat"
 subcategory = "py"
 short_description = "Opens a Python GUI with four independent breakpoint envelope lanes, then applies all processing natively in Praat:"
 description = "Opens a Python GUI with four independent breakpoint envelope lanes, then applies all processing natively in Praat:\n\n1. Pitch     — via To Manipulation + PitchTier (PSOLA resynthesis) 2. Intensity — via IntensityTier multiply 3. Pan       — via AmplitudeTier on L/R channels 4. Filter    — spectral morph: fixed LP <-> dry <-> fixed HP"
-interactive = true
 praat_python_rewrite = true
 input = "wav"
-praat_open_in_praat = true
+praat_source_edits = [["        choosing = 1\n        while choosing\n            selectObject: result\n            Play\n            beginPause: \"Envelope Editor -- Applied render (pass \" + string$(iteration) + \")\"\n                comment: \"Result: \" + soundName$ + \"_enved\"\n                comment: \"\"\n                comment: \"Play again  -- replay this render\"\n                comment: \"Tweak again -- reopen the editor with your current curves\"\n                comment: \"Keep        -- finish, leaving this render in the object list\"\n            clickedAud = endPause: \"Play again\", \"Tweak again\", \"Keep\", 3\n            if clickedAud = 1\n                # replay -- loop\n            elsif clickedAud = 2\n                choosing = 0\n                # auditioning stays 1 -> reopen the editor for another pass\n            else\n                choosing = 0\n                auditioning = 0\n            endif\n        endwhile\n", "        auditioning = 0\n"], ["temporaryDirectory$ + \"/temp_enved_breakpoints.json\"", "\"{run_dir}/temp_enved_breakpoints.json\""], ["temporaryDirectory$ + \"/temp_gain_intensity.wav\"", "\"{run_dir}/temp_gain_intensity.wav\""], ["temporaryDirectory$ + \"/temp_gain_panL.wav\"", "\"{run_dir}/temp_gain_panL.wav\""], ["temporaryDirectory$ + \"/temp_gain_panR.wav\"", "\"{run_dir}/temp_gain_panR.wav\""], ["temporaryDirectory$ + \"/temp_bp_pitch.txt\"", "\"{run_dir}/temp_bp_pitch.txt\""], ["temporaryDirectory$ + \"/temp_bp_filter.txt\"", "\"{run_dir}/temp_bp_filter.txt\""], ["temporaryDirectory$ + \"/temp_gain_filtLP.wav\"", "\"{run_dir}/temp_gain_filtLP.wav\""], ["temporaryDirectory$ + \"/temp_gain_filtHP.wav\"", "\"{run_dir}/temp_gain_filtHP.wav\""], ["temporaryDirectory$ + \"/temp_gain_filtDry.wav\"", "\"{run_dir}/temp_gain_filtDry.wav\""], ["temporaryDirectory$ + \"/temp_enved_probe.ok\"", "\"{run_dir}/temp_enved_probe.ok\""], ["temporaryDirectory$ + \"/temp_enved_probe.py\"", "\"{run_dir}/temp_enved_probe.py\""], ["temporaryDirectory$ + \"/temp_enved_wave.wav\"", "\"{run_dir}/temp_enved_wave.wav\""]]
+praat_drawing = { title = "Envelopes", lines_after = ["    bpJson$ = \"{\"", "    for bpL to 4", "        bpKey$ = if bpL = 1 then \"pan\" else if bpL = 2 then \"pitch\" else if bpL = 3 then \"intensity\" else \"filter\" fi fi fi", "        bpJson$ = bpJson$ + \"\"\"\" + bpKey$ + \"\"\": [\"", "        for bpI to nP[bpL]", "            bpJson$ = bpJson$ + (if bpI > 1 then \", \" else \"\" fi) + \"[\" + fixed$(pT[bpL, bpI], 6) + \", \" + fixed$(pV[bpL, bpI], 6) + \"]\"", "        endfor", "        bpJson$ = bpJson$ + \"]\" + (if bpL < 4 then \", \" else \"\" fi)", "    endfor", "    bpJson$ = bpJson$ + \"}\"", "    writeFile: bpFile$, bpJson$", "    writeFile: appliedMarker$, \"1\"", "    action$ = \"\""], anchors = ["nocheck runSubprocess: pythonCmd$, pythonScript$, \"gui\", fixed$(duration, 6), bpFile$, waveFile$", "action$ = \"\""] }
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+
+[[process.params]]
+name = "Pan"
+praat_drawn_curve = { count = "nP[1]", times = "pT[1, {i}]", values = "pV[1, {i}]", base = 0, lane = "Pan", marks = [[-1.0, "L -1"], [-0.5, "-0.5"], [0.0, "C 0"], [0.5, "+0.5"], [1.0, "R +1"]] }
+description = ""
+automatable = false
+kind = "number"
+min = -1.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Pitch (st)"
+praat_drawn_curve = { count = "nP[2]", times = "pT[2, {i}]", values = "pV[2, {i}]", base = 0, lane = "Pitch (st)", marks = [[-12.0, "-12"], [-6.0, "-6"], [0.0, "0"], [6.0, "+6"], [12.0, "+12"]] }
+description = ""
+automatable = false
+kind = "number"
+min = -12.0
+max = 12.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Intensity (dB)"
+praat_drawn_curve = { count = "nP[3]", times = "pT[3, {i}]", values = "pV[3, {i}]", base = 0, lane = "Intensity (dB)", marks = [[-24.0, "-24"], [-12.0, "-12"], [0.0, "0"], [12.0, "+12"], [24.0, "+24"]] }
+description = ""
+automatable = false
+kind = "number"
+min = -24.0
+max = 24.0
+step = 0.1
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Filter (Hz)"
+praat_drawn_curve = { count = "nP[4]", times = "pT[4, {i}]", values = "pV[4, {i}]", base = 0, lane = "Filter (Hz)", marks = [[80.0, "80"], [200.0, "200"], [500.0, "500"], [1000.0, "1k"], [2000.0, "2k"], [4000.0, "4k"], [8000.0, "8k"], [16000.0, "16k"]], log = true }
+description = ""
+automatable = false
+kind = "number"
+min = 80.0
+max = 16000.0
+step = 1.0
+default = 1000.0
+exponential = false
+scale = "plain"
 
 [[process]]
 key = "praat_py_fluideventfields"

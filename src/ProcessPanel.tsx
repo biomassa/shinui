@@ -822,6 +822,7 @@ export default function ProcessPanel(props: {
           optional: !!c.optional,
           snapZero: c.snap_zero ?? 0,
           marks: c.marks ?? [],
+          log: !!c.log,
         };
       }),
     });

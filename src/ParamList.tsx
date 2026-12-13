@@ -16,7 +16,7 @@ import ChoiceField from "./ChoiceField";
 import { ArcsThumb, type Arc } from "./ArcsEditor";
 import ScalaPicker from "./ScalaPicker";
 
-export type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][]; own_time?: boolean };
+export type Curve = { lane: string; arc?: number | null; role?: string | null; optional?: boolean; range_param?: string | null; snap_zero?: number; marks?: [number, string][]; own_time?: boolean; log?: boolean };
 
 export interface ParamEditors {
   editAutomation: (spec: AutomationSpec) => Promise<AutomationResult>;
@@ -272,7 +272,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
             }
           >
             <CurveThumb
-              spec={{ name: p.name, min: laneRange(i)[0], max: laneRange(i)[1], exponential: false, integer: false, points: pts(), duration: Math.max(0.001, curveOf(i)?.own_time ? ctx.fieldNumber("duration", ctx.duration()) : ctx.duration()) }}
+              spec={{ name: p.name, min: laneRange(i)[0], max: laneRange(i)[1], exponential: !!curveOf(i)?.log, integer: false, points: pts(), duration: Math.max(0.001, curveOf(i)?.own_time ? ctx.fieldNumber("duration", ctx.duration()) : ctx.duration()) }}
               onClick={() => ed()?.openLanes()}
             />
           </Show>

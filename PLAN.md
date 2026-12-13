@@ -1171,6 +1171,14 @@ Sub-steps:
       delivery, also when the Apply reuses the cached preview); "Play after Apply" only while the
       curve row is shown. The mode-dependent input fix also makes Kotoński's "Selected Sound
       object" applicable (the engine refused it before); engine test for both.
+- [x] `py/Envelope_Editor.praat` (decided 2026-12-13): native. Its Tk window's four lanes (Pan,
+      Pitch (st), Intensity (dB), Filter (Hz)) are curves in shinui's lane editor over the
+      waveform, flat at neutral, with the script's value labels as marks; the Filter lane on a
+      log scale (new `log` on a drawn curve, also in the thumbnail). The run copy writes the points
+      as the script's JSON where it launched the GUI, renders one pass and ends (the Keep dialog's
+      loop is cut by a source edit); its temp files go to the run's folder. Apply to selection or
+      new buffer as usual (the result is stereo). Real-Praat test: centre, pan right, +12 st,
+      filter's high-pass end.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 
