@@ -273,6 +273,11 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
         "native_panel": "stochastic_composer",
         "why": "interactive Demo-window session; shinui's own Stochastic Composer panel",
     },
+    # Its folder dialog is reached only with Folder blank, which is required (its PAUSE_HOISTS
+    # entry, decided 2026-12-13).
+    "py/GranularNavigationEngine.praat": {
+        "why": "chooseFolder$ is a fallback for a blank Folder field, which is required",
+    },
     # Its stems folder dialog is reached only with Export folder blank, which is required
     # while exporting (its PAUSE_HOISTS entry, decided 2026-12-12).
     "py/Corpus_Concatenative_Codec.praat": {
@@ -1316,6 +1321,27 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "report": True,
         "why": "its settings pages; offline only",
+    },
+    # GranularNavigationEngine (decided 2026-12-13): runs with nothing open (it reads a folder, not
+    # the selection); the folder a required row (no dialog during the run); Spatial_preset fills
+    # Width and Inertia (editing switches to Custom); the Info summary is the Report; temp files
+    # in the run's folder.
+    "py/GranularNavigationEngine.praat": {
+        "no_pauses": True,
+        "input_none": True,
+        "folder_rows": {0: ["Folder"]},
+        "required_when": {"Folder": ["", "Choose a folder of audio files."]},
+        "drop_notes": ["(Leave blank to pick a folder with a dialog)",
+                       "(Manual Width/Inertia are used only with Custom)"],
+        "preset_menus": ("Spatial_preset", "spatial_preset", 7),
+        "source_edits": [
+            ('temporaryDirectory$ + "/temp_gne_path.csv"', '"{run_dir}/temp_gne_path.csv"'),
+            ('temporaryDirectory$ + "/temp_gne_stats.txt"', '"{run_dir}/temp_gne_stats.txt"'),
+            ('temporaryDirectory$ + "/temp_gne_error.log"', '"{run_dir}/temp_gne_error.log"'),
+        ],
+        "report": True,
+        "new_buffer": True,
+        "why": "folder row required; spatial preset fills its rows",
     },
     # FluidEventFields (decided 2026-12-13): the four Custom pages show only with Preset Custom,
     # as in the script; the Info summary is the Report; its temp files go to the run's folder
@@ -2643,7 +2669,9 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                         # whatever kind of process it was, and omitting this is how
                         # `FM_Texture_Generator` alone stayed `wav` when the folder went
                         # zero-input.
-                        input_kind=zero_or_photo_input_kind(str(rel).replace("\\", "/")),
+                        # `input_none`: a script outside the generator folder that reads no Sound
+                        # (GranularNavigationEngine's folder corpus, decided 2026-12-13).
+                        input_kind="none" if hoist.get("input_none") else zero_or_photo_input_kind(str(rel).replace("\\", "/")),
                         form_locks=form_locks,
                         output_new_buffer=bool(hoist.get("new_buffer")),
                         linked_rows=linked_rows_for(hoist, source, params),

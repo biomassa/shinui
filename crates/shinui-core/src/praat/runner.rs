@@ -1950,6 +1950,45 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// GranularNavigationEngine: a folder of tones and nothing selected; the result is stereo with
+    /// Stereo_output, and the Info summary is the report (2026-12-13).
+    #[test]
+    fn granular_navigation_engine_renders_a_folder() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/GranularNavigationEngine.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("shinui-gne-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for (k, f0) in [110.0f32, 220.0, 330.0, 440.0, 660.0, 880.0].into_iter().enumerate() {
+            let x: Vec<f32> = (0..44_100).map(|i| (std::f32::consts::TAU * f0 * i as f32 / 44_100.0).sin() * 0.3 * (1.0 + (i as f32 * 0.0007 * (k + 1) as f32).sin()) / 2.0).collect();
+            let doc = Document { channels: vec![x].into(), sample_rate: 44_100, ..Default::default() };
+            crate::model::io::save_wav(&doc, root.join(format!("t{k}.wav"))).unwrap();
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_granularnavigationengine").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Folder")] = ParamValue::Text(root.to_string_lossy().into_owned());
+        values[idx("Path_length")] = ParamValue::Number(20.0);
+        assert!(!def.reads_audio_with(&values));
+        let mut job = job_with("", Duration::from_secs(600));
+        job.prefs_dir = prepare_prefs_dir(&root.join("prefs"), &checkout);
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, Some(&python), 0).expect("plans");
+        let out = run(&job).expect("runs");
+        assert_eq!(out.result.len(), 2, "stereo");
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
+        assert!(!out.report.unwrap_or_default().is_empty());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// FluidEventFields: a named preset renders with the Custom pages left alone; Custom with its
     /// pages answered from the panel (Canvas policy Expand) renders too; the Info summary is
     /// kept as the report (2026-12-13).

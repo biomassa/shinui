@@ -93094,20 +93094,43 @@ subcategory = "py"
 short_description = "Granular Navigation Engine"
 description = "Granular Navigation Engine\n\nSelects a folder of sounds and delegates all scanning, grain segmentation, and feature extraction to a Python engine. Python trains a latent autoencoder, scores transitions, and returns a navigation path. Praat reads the path CSV and reconstructs the result from the original audio.\n\nRole separation: Praat  — folder selection, path CSV read, reconstruction, visualization. Python — folder scan, grain slicing, ALL feature extraction, autoencoder training, path generation, stats. Zero Praat objects."
 praat_python_rewrite = true
-input = "wav"
-praat_open_in_praat = true
+output_new_buffer = true
+input = "none"
+praat_report = true
+praat_source_edits = [["temporaryDirectory$ + \"/temp_gne_path.csv\"", "\"{run_dir}/temp_gne_path.csv\""], ["temporaryDirectory$ + \"/temp_gne_stats.txt\"", "\"{run_dir}/temp_gne_stats.txt\""], ["temporaryDirectory$ + \"/temp_gne_error.log\"", "\"{run_dir}/temp_gne_error.log\""]]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 0, text = "Audio Folder", section = true },
-  { before = 0, text = "(Leave blank to pick a folder with a dialog)" },
   { before = 4, text = "Spatial rendering", section = true },
-  { before = 6, text = "(Manual Width/Inertia are used only with Custom)" },
 ]
+
+[[process.praat_preset_menus]]
+param = "Spatial_preset"
+custom = 7
+[[process.praat_preset_menus.options]]
+option = 1
+values = [["Spatial_inertia", "0.35"], ["Spatial_width", "0.85"]]
+[[process.praat_preset_menus.options]]
+option = 2
+values = [["Spatial_inertia", "0.6"], ["Spatial_width", "0.45"]]
+[[process.praat_preset_menus.options]]
+option = 3
+values = [["Spatial_inertia", "0.55"], ["Spatial_width", "1.0"]]
+[[process.praat_preset_menus.options]]
+option = 4
+values = [["Spatial_inertia", "0.2"], ["Spatial_width", "1.0"]]
+[[process.praat_preset_menus.options]]
+option = 5
+values = [["Spatial_inertia", "0.0"], ["Spatial_width", "1.0"]]
+[[process.praat_preset_menus.options]]
+option = 6
+values = [["Spatial_inertia", "0.85"], ["Spatial_width", "1.0"]]
 
 [[process.params]]
 name = "Folder"
+required_when = ["", "Choose a folder of audio files."]
 description = ""
 automatable = false
 kind = "folder_path"

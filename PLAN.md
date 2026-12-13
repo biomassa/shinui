@@ -1183,6 +1183,11 @@ Sub-steps:
       with Preset Custom (script's titles and Custom defaults); named presets as in the script;
       the Info summary is the Report; temp files in the run's folder. Real-Praat test: a preset,
       and Custom with a Field-page change.
+- [x] `py/GranularNavigationEngine.praat` (decided 2026-12-13): native, runs with nothing open
+      (new hoist key `input_none`; the result is a new file). Folder a required row ("Choose a
+      folder of audio files."; its blank-field note dropped); Spatial_preset fills Width and
+      Inertia (editing switches to Custom; its Custom-only note dropped); the Info summary is the
+      Report; temp files in the run's folder. Real-Praat test with a folder of tones.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 
