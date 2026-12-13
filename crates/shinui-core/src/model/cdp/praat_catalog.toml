@@ -102146,22 +102146,29 @@ subcategory = "py"
 short_description = "Perform a playback PATH through a folder of sounds using the Genki Wave ring (Bluetooth MIDI)"
 description = "Perform a playback PATH through a folder of sounds using the Genki Wave ring (Bluetooth MIDI). Sounds are ordered by MFCC timbral similarity (as in Timbral_Similarity_Browser). The performer then records a gesture take: Tilt -> WHICH sound (position along the ordered path) Pan  -> timbral-path scrub offset (nudge forward/back for non-linear motion) Roll -> velocity / volume After each take the gestured sequence is concatenated into one WAV, played, and a popup offers another take."
 praat_python_rewrite = true
-input = "wav"
-praat_open_in_praat = true
+output_new_buffer = true
+input = "none"
+praat_report = true
+praat_source_edits = [["    trustOk = askForTrust ()\n", "    trustOk = 1\n"], ["tmpBase$ = temporaryDirectory$\n", "tmpBase$ = \"{run_dir}\"\n"], ["    beginPause: \"Take \" + string$(take) + \" - get ready\"\n        comment: \"When you click Start, the \" + string$(countdown_seconds) +\n            ... \"s countdown begins (you'll hear ticks).\"\n        comment: \"Recording starts on the HIGH beep and lasts \" +\n            ... fixed$(record_seconds, 1) + \"s; a LOW beep ends it.\"\n        comment: \"Tilt = sound path | Pan gesture = timbral-path scrub | Roll = volume\"\n    clickedR = endPause: \"Cancel\", \"Start\", 2, 1\n", "    clickedR = 2\n"], ["    if auto_play\n        selectObject: takeID\n        Play\n    endif\n", ""], ["    beginPause: \"Take \" + string$(take) + \" complete\"\n        comment: \"Take \" + string$(take) + \" is in the Objects list as Wave_Take_\" + string$(take) + \" (\" +\n            ... fixed$(takeDur, 2) + \" s)\"\n        comment: \"Record another take?\"\n    clicked = endPause: \"Stop\", \"Take \" + string$(take + 1), 2\n", "    clicked = 1\n"]]
+praat_live_log = ["wave_log.txt", "Take 1: "]
+praat_always_picture = true
+praat_uncached = true
+praat_run_only = { when = [[]], running = "Recording take…", done = "● Take recorded", button = "Record take", opens = true, play_toggle = "Auto_play" }
 output = "wav"
 stereo_native = true
 output_is_stereo = false
 param_notes = [
   { before = 0, text = "Corpus Folder", section = true },
-  { before = 0, text = "(Leave blank to pick a folder with a dialog)" },
   { before = 1, text = "Capture", section = true },
   { before = 3, text = "Performance", section = true },
   { before = 4, text = "(time between triggers; how often a new voice fires)" },
   { before = 5, text = "(how long each triggered voice rings before fading)" },
+  { before = 9, text = "Tilt = sound path | Pan gesture = timbral-path scrub | Roll = volume", after = true },
 ]
 
 [[process.params]]
 name = "Folder"
+required_when = ["", "Choose a corpus folder."]
 description = ""
 automatable = false
 kind = "folder_path"

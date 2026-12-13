@@ -268,6 +268,17 @@ in the gui_blocking review and planned to refine while testing.
   Preset menu ▸ Factory ▸ Deep Drone Mutation → 30 s, 800 ms, 75 % …. With a folder of audio
   files: a preview, a Report ("=== COMPLETE ==="), Apply opens a new stereo file.
   Draw_visualization → the void map picture. Needs the venv with librosa. **Listen.** **(P)**
+- Wave Gesture Path Performer (nothing needs to be open; needs a Genki Wave ring or another
+  BLE-MIDI controller sending CC 1/2/3): "Choose a corpus folder." and Record take greyed until
+  a folder is picked; no preview runs while you change rows. Record take → "Recording take…"
+  with "Take 1: starting in 3...", then "Take 1: RECORDING (8.0s)", "Take 1: recording
+  finished."; the button reads Stop meanwhile, and Stop ends the take. Then "● Take
+  recorded", a figure and a Report, and the take opens as a new file "Wave Gesture Path
+  Performer"; with Auto_play on it plays. The rows (the folder too) stay as they were. Record
+  take again → another file. The note "Tilt = sound path | Pan gesture = timbral-path scrub |
+  Roll = volume" under the rows. **Listen.** **(P)**
+- A generator (e.g. Rhythmic Imprinting with Generate only, or VoidMosaic): after Apply opens
+  its file, the panel's rows keep your settings.
 - Corpus Concatenative Codec's Contour file picker lists .txt files ("All files" as the second
   choice).
 - LatentSTFTDecoder: no Details page at first. Edit details on → "Details - Latent STFT
@@ -310,7 +321,7 @@ in the gui_blocking review and planned to refine while testing.
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## Praat scripts offered as Open in Praat (not reviewed yet)
-- The 1 script in docs/praat-review-queue.md appears in PROCESSES with an "Open in Praat"
+- The 0 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
   button; each opens in Praat's own window with the selection. **(P)**
 - A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
   display has no venv). Expect Praat's trust window before the script writes a file or runs a command: answer it

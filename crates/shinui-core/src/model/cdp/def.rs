@@ -1183,6 +1183,15 @@ pub struct RunOnly {
     pub when: Vec<Vec<(String, Vec<u32>)>>,
     pub running: String,
     pub done: String,
+    /// The Apply button's text (Wave Gesture Path Performer's "Record take").
+    #[serde(default)]
+    pub button: Option<String>,
+    /// The run's result opens as a new file once it is ready (a recorded take).
+    #[serde(default)]
+    pub opens: bool,
+    /// While this toggle is on, shinui plays the opened file (the script's Auto_play).
+    #[serde(default)]
+    pub play_toggle: Option<String>,
 }
 
 /// `ProcessDef::praat_conflicts`.
@@ -1548,6 +1557,11 @@ pub struct ProcessDef {
     /// 2026-12-13).
     #[serde(default)]
     pub praat_second_input_any: Vec<Vec<(String, Vec<u32>)>>,
+    /// A log file (name, in the run's folder) a helper writes while the run waits, and the start
+    /// of the lines that count: the last such line is reported as the run's progress (Wave
+    /// Gesture Path Performer's "Take 1: …" lines, decided 2026-12-13).
+    #[serde(default)]
+    pub praat_live_log: Option<(String, String)>,
     /// Every run saves the Praat picture, with no drawing toggle: the script always draws
     /// (Rhythmic Imprinting's figure, decided 2026-12-13).
     #[serde(default)]
@@ -2200,6 +2214,7 @@ mod tests {
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
             praat_second_input_any: Vec::new(),
+            praat_live_log: None,
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
@@ -2337,6 +2352,7 @@ mod tests {
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
             praat_second_input_any: Vec::new(),
+            praat_live_log: None,
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
@@ -2481,6 +2497,7 @@ mod tests {
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
             praat_second_input_any: Vec::new(),
+            praat_live_log: None,
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
@@ -2596,6 +2613,7 @@ mod tests {
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
             praat_second_input_any: Vec::new(),
+            praat_live_log: None,
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
@@ -2719,6 +2737,7 @@ mod tests {
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
             praat_second_input_any: Vec::new(),
+            praat_live_log: None,
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
@@ -2827,6 +2846,7 @@ mod tests {
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
             praat_second_input_any: Vec::new(),
+            praat_live_log: None,
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,

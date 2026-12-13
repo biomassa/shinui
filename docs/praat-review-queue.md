@@ -6,6 +6,5 @@ Source: `third_party/praat-audiotools` at `5ad9315718cc205fd1d4085bac8b8ecaa7d68
 
 Each needs Praat's GUI (a pause dialog, an editor, a Demo window or a file dialog), or its hoist no longer matches the script. Until it is reviewed it is offered as "Open in Praat"; the review makes it native in shinui where it can.
 
-**1 scripts.**
+**0 scripts.**
 
-- `py/Wave_Gesture_Path_Performer.praat` — uses `beginPause`, `chooseFolder$`; offered as Open in Praat

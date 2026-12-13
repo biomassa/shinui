@@ -120,7 +120,14 @@ pub struct PraatJob {
     /// The app's Praat state folder, for `{praat_state}` in source edits (Corpus Concatenative
     /// Codec's corpus, kept between runs). `None`: the run's own folder, so nothing outlives it.
     pub state_dir: Option<PathBuf>,
+    /// A log file (name, in the run's folder) a helper writes while the run waits, the start of
+    /// the lines that count, and what to call with the last such line each time it changes
+    /// (`praat_live_log`).
+    pub live_log: Option<(String, String, LiveLog)>,
 }
+
+/// Called with the last line of a run's live log.
+pub type LiveLog = std::sync::Arc<dyn Fn(String) + Send + Sync>;
 
 /// The audio a finished Praat job produced.
 #[derive(Debug)]
@@ -727,7 +734,22 @@ fn run_praat(
     // Polled for exit, cancellation and timeout with the CDP runner's backoff: frequent enough
     // that Esc feels instant, cheap enough to ignore.
     let mut poll = crate::cdp::runner::PollBackoff::default();
+    let mut last_line = String::new();
+    let mut last_read = Instant::now();
     let status = loop {
+        // The helper's log, its last line reported each time it changes (a few times a second).
+        if let Some((name, prefix, report)) = &job.live_log {
+            if last_read.elapsed() >= Duration::from_millis(200) {
+                last_read = Instant::now();
+                let text = std::fs::read_to_string(temp_dir.join(name)).unwrap_or_default();
+                if let Some(line) = text.lines().rev().map(str::trim).find(|l| !l.is_empty() && l.starts_with(prefix.as_str())) {
+                    if line != last_line {
+                        last_line = line.to_string();
+                        report(last_line.clone());
+                    }
+                }
+            }
+        }
         if cancel.load(Ordering::Relaxed) {
             kill_group(&mut child);
             return Err(PraatError::Cancelled);
@@ -1058,6 +1080,7 @@ mod tests {
             prefs_dir: None,
             python_venv_bin: None,
             state_dir: None,
+            live_log: None,
         }
     }
 
@@ -2056,6 +2079,80 @@ mod tests {
         assert!((secs - 10.0).abs() < 1.0, "{secs} s");
         assert!(out.picture.is_some(), "Draw_visualization");
         assert!(out.report.unwrap_or_default().contains("=== COMPLETE ==="));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Wave Gesture Path Performer (2026-12-13): one take from a stand-in for the ring (a virtual
+    /// MIDI port named "Wave test" sending CC 1/2/3), with no prompt: the take comes back with
+    /// its figure and report, and the helper's log lines arrive while it records.
+    #[test]
+    fn wave_gesture_path_performer_records_one_take() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/Wave_Gesture_Path_Performer.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let has_mido = std::process::Command::new(&python).args(["-c", "import mido, rtmidi"]).status().is_ok_and(|s| s.success());
+        if !has_mido {
+            eprintln!("skipping: no mido / python-rtmidi in the venv");
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("shinui-wave-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for (k, f0) in [110.0f32, 220.0, 330.0, 440.0].into_iter().enumerate() {
+            let x: Vec<f32> = (0..44_100).map(|i| (std::f32::consts::TAU * f0 * (1.0 + 0.2 * k as f32) * i as f32 / 44_100.0).sin() * 0.3).collect();
+            let doc = Document { channels: vec![x].into(), sample_rate: 44_100, ..Default::default() };
+            crate::model::io::save_wav(&doc, root.join(format!("t{k}.wav"))).unwrap();
+        }
+        // The stand-in ring, sending for long enough to cover the countdown and the take.
+        let ring = root.join("ring.py");
+        std::fs::write(
+            &ring,
+            "import math, time, mido\n\
+             with mido.open_output('Wave test', virtual=True) as out:\n\
+             \x20   t0 = time.time()\n\
+             \x20   while time.time() - t0 < 12:\n\
+             \x20       t = time.time() - t0\n\
+             \x20       for cc, v in ((1, 0.5 + 0.45 * math.sin(t * 2)), (2, 0.5 + 0.3 * math.sin(t * 3)), (3, 0.6 + 0.3 * math.sin(t))):\n\
+             \x20           out.send(mido.Message('control_change', control=cc, value=max(0, min(127, int(v * 127)))))\n\
+             \x20       time.sleep(0.01)\n",
+        )
+        .unwrap();
+        let mut sender = std::process::Command::new(&python).arg(&ring).spawn().expect("starts the stand-in ring");
+        thread::sleep(Duration::from_secs(1));
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_wave_gesture_path_performer").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Folder")] = ParamValue::Text(root.to_string_lossy().into_owned());
+        values[idx("Record_seconds")] = ParamValue::Number(3.0);
+        values[idx("Countdown_seconds")] = ParamValue::Number(1.0);
+        assert!(!def.reads_audio_with(&values));
+        let lines = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let seen = lines.clone();
+        let mut job = job_with("", Duration::from_secs(120));
+        job.prefs_dir = prepare_prefs_dir(&root.join("prefs"), &checkout);
+        job.planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, Some(&python), 0).expect("plans");
+        job.live_log = def.praat_live_log.clone().map(|(name, prefix)| {
+            let report: LiveLog = Arc::new(move |line: String| seen.lock().unwrap().push(line));
+            (name, prefix, report)
+        });
+        let out = run(&job);
+        sender.kill().ok();
+        sender.wait().ok();
+        let out = out.expect("runs");
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        assert!(out.picture.is_some(), "the figure");
+        assert!(out.report.unwrap_or_default().contains("SESSION COMPLETE"));
+        let lines = lines.lock().unwrap().clone();
+        assert!(lines.iter().any(|l| l.contains("RECORDING")), "{lines:?}");
+        assert!(lines.iter().all(|l| l.starts_with("Take 1: ")), "only the take's lines: {lines:?}");
         std::fs::remove_dir_all(&root).ok();
     }
 
@@ -3301,6 +3398,7 @@ mod tests {
                     // while working perfectly in the app.
                     python_venv_bin: python_venv_bin(&state_dir()),
                     state_dir: None,
+                    live_log: None,
                 };
                 ran += 1;
                 let outcome = run(&job);
@@ -3334,6 +3432,7 @@ mod tests {
                                 prefs_dir: prefs.clone(),
                                 python_venv_bin: python_venv_bin(&state_dir()),
                                 state_dir: None,
+                                live_log: None,
                             };
                             run(&job).ok().map(|o| o.result)
                         };
@@ -3696,6 +3795,7 @@ mod tests {
                 prefs_dir: prefs.clone(),
                 python_venv_bin: None,
                 state_dir: None,
+                live_log: None,
             };
             match run(&job) {
                 Ok(out) => assert!(!out.result[0].is_empty(), "{label}: empty output"),
@@ -3790,6 +3890,7 @@ mod tests {
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
                 state_dir: None,
+                live_log: None,
             };
             match run(&job) {
                 Ok(out) => {
@@ -3906,6 +4007,7 @@ mod tests {
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
                 state_dir: None,
+                live_log: None,
             };
             let out = run(&job).unwrap_or_else(|e| panic!("{label}: {e}"));
             let first = out.result.first().cloned().unwrap_or_default();
@@ -3991,6 +4093,7 @@ mod tests {
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
                 state_dir: None,
+                live_log: None,
             };
             let out = run(&job).unwrap_or_else(|e| panic!("base delay {delay:?}: {e}"));
             let first = out.result.first().cloned().unwrap_or_default();
@@ -4097,6 +4200,7 @@ mod tests {
                     prefs_dir: prefs.clone(),
                     python_venv_bin: python_venv_bin(&state_dir()),
                     state_dir: None,
+                    live_log: None,
                 };
                 let out = run(&job).unwrap_or_else(|e| panic!("{key} edit={edit}: {e}"));
                 let first = out.result.first().cloned().unwrap_or_default();
@@ -4160,6 +4264,7 @@ mod tests {
                 prefs_dir: prefs.clone(),
                 python_venv_bin: python_venv_bin(&state_dir()),
                 state_dir: None,
+                live_log: None,
             };
             run(&job).unwrap_or_else(|e| panic!("{}: {e}", def.key)).result.first().cloned().unwrap_or_default()
         };
@@ -4304,6 +4409,7 @@ mod tests {
                 // while working perfectly in the app.
                 python_venv_bin: python_venv_bin(&state_dir()),
                 state_dir: None,
+                live_log: None,
             };
             // Printed before the run, not after: this is the line that tells you which entry
             // the sweep is *currently* on when it stops moving.

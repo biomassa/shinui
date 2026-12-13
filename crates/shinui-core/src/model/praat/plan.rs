@@ -833,6 +833,7 @@ mod tests {
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
             praat_second_input_any: Vec::new(),
+            praat_live_log: None,
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,

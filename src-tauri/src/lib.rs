@@ -566,6 +566,15 @@ fn decide(pending: u64, open_as_new: bool, state: tauri::State<'_, AppState>) ->
     state.engine.decide(PendingId(pending), d)
 }
 
+/// Opens a run-only process's cached result as a new file, named after the process (Wave
+/// Gesture Path Performer's take, decided 2026-12-13).
+#[tauri::command]
+fn open_result(key: String, process: String, state: tauri::State<'_, AppState>) -> Result<BufferId, String> {
+    let k = CacheKey::parse(&key).ok_or("bad result key")?;
+    let name = state.engine.catalog().process(&process).map_or_else(|| process.clone(), |d| d.title.clone());
+    state.engine.open_result(k, &name).ok_or_else(|| "that result is no longer cached".into())
+}
+
 /// Plays a cached result (a preview) from `from`, looped over its whole length. A new key
 /// replaces what is looping, keeping the position, so a fresh render takes over seamlessly.
 #[tauri::command]
@@ -2337,6 +2346,7 @@ pub fn run() {
             patch::preset_to_node,
             patch::preset_from_node,
             patch::result_seconds,
+            open_result,
             patch::list_patch_presets,
             patch::read_patch_preset,
             patch::write_patch_preset,

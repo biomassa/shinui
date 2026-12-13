@@ -283,6 +283,11 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     "py/VoidMosaic.praat": {
         "why": "chooseFolder$ is a fallback for a blank Corpus_folder field, which is required",
     },
+    # Its folder dialog is reached only with Folder blank, which is required (its PAUSE_HOISTS
+    # entry, decided 2026-12-13).
+    "py/Wave_Gesture_Path_Performer.praat": {
+        "why": "chooseFolder$ is a fallback for a blank Folder field, which is required",
+    },
     # Its stems folder dialog is reached only with Export folder blank, which is required
     # while exporting (its PAUSE_HOISTS entry, decided 2026-12-12).
     "py/Corpus_Concatenative_Codec.praat": {
@@ -1461,6 +1466,41 @@ PAUSE_HOISTS: dict[str, dict] = {
         "report": True,
         "new_buffer": True,
         "why": "corpus folder required; runs with nothing open",
+    },
+    # Wave Gesture Path Performer (decided 2026-12-13): one take per Apply ("Record take"), no
+    # preview; the countdown starts at once (its Start prompt answered) and the helper's log
+    # line shows while it records; Stop while recording; no time limit; the take opens as a new
+    # file and shinui plays it while Auto_play is on (Praat's own Play removed); the "Record
+    # another take?" prompt answered Stop. The Folder a required row; runs with nothing open.
+    # The prompt's third comment kept as a note at the end; the figure always shows; the Info
+    # text is the Report; handshake files in the run's folder.
+    "py/Wave_Gesture_Path_Performer.praat": {
+        "no_pauses": True,
+        "input_none": True,
+        "folder_rows": {0: ["Folder"]},
+        "required_when": {"Folder": ["", "Choose a corpus folder."]},
+        "drop_notes": ["(Leave blank to pick a folder with a dialog)"],
+        "end_note": "Tilt = sound path | Pan gesture = timbral-path scrub | Roll = volume",
+        "source_edits": [
+            ("    trustOk = askForTrust ()\n", "    trustOk = 1\n"),
+            ("tmpBase$ = temporaryDirectory$\n", 'tmpBase$ = "{run_dir}"\n'),
+            ('    beginPause: "Take " + string$(take) + " - get ready"\n        comment: "When you click Start, the " + string$(countdown_seconds) +\n            ... "s countdown begins (you\'ll hear ticks)."\n        comment: "Recording starts on the HIGH beep and lasts " +\n            ... fixed$(record_seconds, 1) + "s; a LOW beep ends it."\n        comment: "Tilt = sound path | Pan gesture = timbral-path scrub | Roll = volume"\n    clickedR = endPause: "Cancel", "Start", 2, 1\n',
+             "    clickedR = 2\n"),
+            ("    if auto_play\n        selectObject: takeID\n        Play\n    endif\n", ""),
+            ('    beginPause: "Take " + string$(take) + " complete"\n        comment: "Take " + string$(take) + " is in the Objects list as Wave_Take_" + string$(take) + " (" +\n            ... fixed$(takeDur, 2) + " s)"\n        comment: "Record another take?"\n    clicked = endPause: "Stop", "Take " + string$(take + 1), 2\n',
+             "    clicked = 1\n"),
+        ],
+        "run_only_when": ([[]], "Recording take…", "● Take recorded"),
+        "run_only_button": "Record take",
+        "run_only_opens": True,
+        "run_only_play": "Auto_play",
+        "uncached": True,
+        # Only the take's own lines: right after "RECORDING" the helper logs the port it opens.
+        "live_log": ("wave_log.txt", "Take 1: "),
+        "always_picture": True,
+        "report": True,
+        "new_buffer": True,
+        "why": "one take per Apply; folder required",
     },
     # MatterGestureBridge (decided 2026-12-13): the Matter file a required file row at the top
     # (its dialog answered from it); its Preset is the panel's preset menu, as the converter
@@ -2804,6 +2844,9 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"{variable} is not assigned by a chooseReadFile$ call (upstream changed it?)"
             params.insert(0, Param(name=label, kind="file_path", default=0.0, text_default=extensions,
                                    directory_var=variable, required_when=("", note)))
+        # A note after the last row (Wave Gesture Path Performer's gesture key).
+        if hoist.get("end_note") and params:
+            params[-1].notes_after.append(Note(text=hoist["end_note"], section=False))
         # Number rows limited to the range the script clamps them to (SelfReflectiveFeedback).
         for name, (lo, hi) in hoist.get("row_limits", {}).items():
             if name not in names or names[name].kind != "number":
@@ -6021,6 +6064,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"praat_mono_when = [{toml_groups(ph['mono_when'][0])}, {toml_string(ph['mono_when'][1])}]")
         if ph.get("second_input_any"):
             out.append(f"praat_second_input_any = {toml_groups(ph['second_input_any'])}")
+        if ph.get("live_log"):
+            out.append(f"praat_live_log = [{toml_string(ph['live_log'][0])}, {toml_string(ph['live_log'][1])}]")
         if ph.get("always_picture"):
             out.append("praat_always_picture = true")
         if ph.get("name_inputs"):
@@ -6035,7 +6080,14 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_pages_as_rows = true")
         if ph.get("run_only_when"):
             when, running, done = ph["run_only_when"]
-            out.append(f"praat_run_only = {{ when = {toml_groups(when)}, running = {toml_string(running)}, done = {toml_string(done)} }}")
+            extra = ""
+            if ph.get("run_only_button"):
+                extra += f", button = {toml_string(ph['run_only_button'])}"
+            if ph.get("run_only_opens"):
+                extra += ", opens = true"
+            if ph.get("run_only_play"):
+                extra += f", play_toggle = {toml_string(ph['run_only_play'])}"
+            out.append(f"praat_run_only = {{ when = {toml_groups(when)}, running = {toml_string(running)}, done = {toml_string(done)}{extra} }}")
         if proc.linked_rows:
             lr = proc.linked_rows
             rules = ", ".join(

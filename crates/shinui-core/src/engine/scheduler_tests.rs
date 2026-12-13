@@ -231,6 +231,23 @@ fn a_second_identical_render_comes_from_memory_without_running() {
     assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
 }
 
+/// A cached result opens as a new, named buffer (a run-only take, 2026-12-13); a missing key
+/// opens nothing.
+#[test]
+fn a_cached_result_opens_as_a_named_buffer() {
+    let engine = engine_with(Arc::new(Fake::default()), None);
+    let b = open(&engine, vec![0.5; 64]);
+    let ev = until_done(&engine, engine.apply_process(apply(Some(b), WAV, vec![ParamValue::Number(3.0)], true)).unwrap());
+    let Delivery::Preview { key: Some(key), .. } = delivered(&ev)[0] else { panic!("{ev:?}") };
+    let opened = engine.open_result(key, "Take").expect("opens");
+    let store = engine.buffers();
+    let buf = store.get(opened).unwrap();
+    assert_eq!(buf.display_name(), "Take");
+    assert_eq!(buf.doc().channels[0][0], 1.5);
+    drop(store);
+    assert!(engine.open_result(crate::engine::cache::CacheKey(0xdead), "x").is_none());
+}
+
 #[test]
 fn the_disk_cache_serves_a_new_engine_on_the_same_folder() {
     let root = std::env::temp_dir().join(format!("shinui-sched-disk-{}", std::process::id()));

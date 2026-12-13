@@ -1254,6 +1254,22 @@ Sub-steps:
       Draw_visualization shows the picture; Play_result hidden off; the Info summary is the
       Report; temp files in the run's folder; the result opens as a new file. Real-Praat test:
       a folder of tones renders a 10 s stereo mosaic with its picture.
+- [x] `py/Wave_Gesture_Path_Performer.praat` (decided 2026-12-13): native, one take per Apply.
+      No preview; the button reads "Record take" (`RunOnly.button`), the countdown starts at
+      once (the "get ready / Start" prompt answered Start), the status reads "Recording take…"
+      with the helper's latest "Take 1: …" line (`praat_live_log`: the runner reads the log in
+      the run's folder and reports it as the job's progress), Stop while recording, no time
+      limit; when ready, "● Take recorded" and the take opens as a new file named after the
+      process (`RunOnly.opens`, `open_result`), played by shinui while Auto_play is on
+      (`RunOnly.play_toggle`; Praat's own Play removed). "Record another take?" answered Stop.
+      The Folder a required row ("Choose a corpus folder."); runs with nothing open. The
+      prompt's "Tilt = sound path | Pan gesture = timbral-path scrub | Roll = volume" kept as a
+      note after the rows; the other two prompt comments dropped. Figure always; the Info text
+      is the Report; handshake files in the run's folder. mido 1.3.3 and python-rtmidi 1.5.8
+      installed in the venv. A process that reads no audio now keeps its rows when the active
+      file changes (all generators, GranularNavigationEngine, VoidMosaic). Real-Praat test with
+      a virtual MIDI port standing in for the ring; engine test for opening a cached result.
+      Review queue now empty.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

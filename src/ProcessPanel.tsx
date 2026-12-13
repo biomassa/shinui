@@ -119,9 +119,15 @@ export default function ProcessPanel(props: {
   /** Apply runs the script and shows its report; no preview, no file (Corpus Concatenative
    * Codec's Build mode, decided 2026-12-12). */
   const runOnly = () => {
-    const r = (def() as unknown as { praat_run_only?: { when: [string, number[]][][]; running: string; done: string } | null } | null)?.praat_run_only;
+    const r = (def() as unknown as {
+      praat_run_only?: { when: [string, number[]][][]; running: string; done: string; button?: string | null; opens?: boolean; play_toggle?: string | null } | null;
+    } | null)?.praat_run_only;
     return r && groupsHold(r.when) ? r : null;
   };
+  /** The rows a run-only result was made from. */
+  let runOnlyValues: string | null = null;
+  /** The run's live log line while it runs (Wave Gesture Path Performer's countdown). */
+  const [liveLine, setLiveLine] = createSignal<string | null>(null);
   const inputWhen = () => {
     const d = def() as unknown as { praat_input_when?: [string, number] | null; praat_input_any?: [string, number[]][][]; params: { name: string }[] } | null;
     if (d?.praat_input_any?.length) return groupsHold(d.praat_input_any);
@@ -156,8 +162,14 @@ export default function ProcessPanel(props: {
   // info object after every splice, undo or redo, and reloading on that wiped every setting back
   // to its default after each Apply.
   const bufferId = createMemo(() => props.buffer?.buffer ?? null);
+  let loadedKey: string | null = null;
   createEffect(
     on([() => props.processKey, bufferId], async ([key, buffer]) => {
+      // A process that reads no audio keeps its rows when only the active file changes (a take
+      // or a generated file opening, decided 2026-12-13).
+      const cur = def() as unknown as { key?: string; input?: string; praat_input_when?: unknown; praat_input_any?: unknown[] } | null;
+      if (key === loadedKey && cur?.key === key && cur.input === "none" && !cur.praat_input_when && !cur.praat_input_any?.length) return;
+      loadedKey = key;
       setStatus({ kind: "idle" });
       setPlayOnReady(false);
       setPictureUrl(null);
@@ -1113,6 +1125,7 @@ export default function ProcessPanel(props: {
       // Note the job before tracking it: `track` replays an end that already arrived.
       if (preview) {
         previewJob = job;
+        runOnlyValues = runOnly() ? JSON.stringify(values) : null;
         setStatus({ kind: "rendering" });
       } else applyJobs.add(job);
       track(job, d.title, readsAudio() ? props.buffer?.name ?? "" : "", preview);
@@ -1146,6 +1159,9 @@ export default function ProcessPanel(props: {
         clearTimeout(timer);
         // Run-only (Build mode): nothing runs until Apply; a result from another mode goes.
         if (runOnly()) {
+          // A recorded take opening as the active file changes nothing it was made from: its
+          // status and Report stay (Wave Gesture Path Performer, 2026-12-13).
+          if (!readsAudio() && runOnlyValues === JSON.stringify(values)) return;
           if (previewJob !== null) void api.cancelJob(previewJob);
           previewJob = null;
           setStatus({ kind: "idle" });
@@ -1159,9 +1175,24 @@ export default function ProcessPanel(props: {
   onCleanup(() => clearTimeout(timer));
 
   const unsub = subscribe((ev) => {
+    if (ev.kind === "nodeProgress" && ev.job === previewJob) setLiveLine(ev.label);
+    if ("job" in ev && ev.job === previewJob && ev.kind !== "nodeProgress" && ev.kind !== "nodeStarted") setLiveLine(null);
     if (ev.kind === "jobFinished" && ev.job === previewJob) {
       const d = ev.delivered.find((x) => x.kind === "preview");
       const key = d && d.kind === "preview" ? d.key : null;
+      const ro = runOnly();
+      if (key && ro?.opens) {
+        // The take opens as a new file; Auto_play plays it once it is the active file.
+        const t = ro.play_toggle ? def()?.params.findIndex((p) => p.name === ro.play_toggle) ?? -1 : -1;
+        const play = t >= 0 && (values[t] as { Toggle?: boolean } | undefined)?.Toggle === true;
+        void api.openResult(key, props.processKey).then(
+          () => {
+            void markUsed(props.processKey);
+            if (play) setTimeout(() => props.playAfterApply(), 800);
+          },
+          (e) => setStatus({ kind: "failed", reason: String(e) }),
+        );
+      }
       if (key) {
         setStatus({ kind: "ready", key });
         void loadPicture(key);
@@ -1437,7 +1468,7 @@ export default function ProcessPanel(props: {
                   : detecting() > 0
                   ? "Detecting pitch…"
                   : status().kind === "rendering"
-                  ? runOnly()?.running ?? "Rendering…"
+                  ? (runOnly()?.running ?? "Rendering…") + (liveLine() ? `  ${liveLine()}` : "")
                   : status().kind === "ready"
                     ? runOnly()?.done ?? "● Preview ready"
                     : status().kind === "failed"
@@ -1519,7 +1550,7 @@ export default function ProcessPanel(props: {
                   void (applyLabel() ? addMarksAndOpen() : runOnly() ? run(true) : run(false));
                 }}
               >
-                {stoppable() ? "Stop" : applyLabel() ?? "Apply"}
+                {stoppable() ? "Stop" : applyLabel() ?? runOnly()?.button ?? "Apply"}
               </button>
             </div>
           </>

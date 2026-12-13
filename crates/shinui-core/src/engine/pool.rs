@@ -36,6 +36,7 @@ pub struct TaskId(pub u64);
 pub const PRAAT_SHARED_LANE: &str = "praat-shared-writes";
 
 /// What a running task can see and report.
+#[derive(Clone)]
 pub struct TaskCtx {
     pub job: JobId,
     pub task: TaskId,

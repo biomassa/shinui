@@ -1229,6 +1229,9 @@ mod tests {
                     || param.praat_assign.is_some()
                     || param.key_value_group.is_some()
                     || RESERVED.contains(&(def.key.as_str(), param.name.as_str()))
+                    // Read by the panel, not the script (Wave Gesture Path Performer's Auto_play:
+                    // shinui plays the take).
+                    || def.praat_run_only.as_ref().and_then(|r| r.play_toggle.as_deref()) == Some(param.name.as_str())
                 {
                     continue;
                 }

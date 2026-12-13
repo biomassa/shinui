@@ -28,7 +28,7 @@ dependencies). For Corpus Concatenative Codec (2026-12-12): `torch` 2.15.0+cpu a
 2.11.1+cpu (CPU builds, from download.pytorch.org), `encodec` 0.1.1 and `descript-audio-codec`
 1.0.0, with their dependencies (descript-audiotools, einops, julius, matplotlib, tensorboard,
 protobuf, ipython and others; the venv grew to 1.7 GB). On first use the codecs download their
-models: EnCodec 89 MB to `~/.cache/torch/hub`, DAC 293 MB to `~/.cache/descript`.
+models: EnCodec 89 MB to `~/.cache/torch/hub`, DAC 293 MB to `~/.cache/descript`. For Wave Gesture Path Performer (2026-12-13): `mido` 1.3.3 and `python-rtmidi` 1.5.8.
 
 | Script | Needs | Status |
 |---|---|---|
@@ -57,6 +57,7 @@ models: EnCodec 89 MB to `~/.cache/torch/hub`, DAC 293 MB to `~/.cache/descript`
 | PlayMultichannel | its play_device.cfg (the panel keeps the device) | the file would be written into the plugin checkout |
 | MatterGestureBridge | its Matter file dialog (a file row answers it); Play_result | the row is required (decided) |
 | LatentSTFTDecoder | Play_result | the panel's preview plays the result |
+| Wave Gesture Path Performer | its folder dialog during the run (the folder is a required row); the "get ready" prompt with its comments "When you click Start, the Ns countdown begins (you'll hear ticks)." and "Recording starts on the HIGH beep and lasts Ns; a LOW beep ends it."; the "Take N complete / Record another take?" prompt; Praat's own Play of the take | Record take starts the countdown; no Start button and no audible beeps on Linux; Record take again for another take; shinui plays the take while Auto_play is on (decided) |
 | VoidMosaic | its folder dialog during the run (the folder is a required row); the note "(Leave blank to pick a folder with a dialog)"; Play_result | the row is required; the preview plays the result (decided) |
 | SelfReflectiveFeedback | Play_after_each_iter; the pause between iterations and its "Iterate once more (pause again)" option (a Next_action row answers it before the run) | the preview plays the result; a run cannot pause (decided) |
 | Rhythmic Imprinting | Play_result; Export_diagnostic_data (gesture and mapping TextGrids, mapping and schedule Tables); the optional listener-anchor Table (a_time, b_time) | the preview plays the result; shinui cannot show those objects; the anchors are for evaluation only (decided) |

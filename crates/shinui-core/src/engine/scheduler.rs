@@ -327,6 +327,15 @@ impl Engine {
         value::load(&dir).ok().map(Arc::new)
     }
 
+    /// Opens a cached audio result as a new buffer named `name` (a run-only process whose
+    /// result is kept: Wave Gesture Path Performer's take, decided 2026-12-13). `None` when the
+    /// result is gone or is not one sound.
+    pub fn open_result(&self, key: CacheKey, name: &str) -> Option<BufferId> {
+        let out = self.result(key)?;
+        let audio = out.value.audio()?;
+        Some(open_buffer(&self.shared, audio, 32, name))
+    }
+
     /// Disk cache use (bytes, limit).
     pub fn cache_usage(&self) -> (u64, u64) {
         self.shared.disk.lock().unwrap().as_ref().map_or((0, self.shared.config.disk_limit), DiskCache::usage)

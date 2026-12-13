@@ -489,6 +489,13 @@ impl RealExecutor {
             prefs_dir: crate::praat::runner::prepare_prefs_dir(&prefs_root.0, &c.audiotools_dir),
             python_venv_bin: crate::praat::runner::python_venv_bin(&c.praat_state_dir),
             state_dir: Some(c.praat_state_dir.clone()),
+            // The helper's log line as the job's progress (Wave Gesture Path Performer's
+            // countdown, decided 2026-12-13).
+            live_log: def.praat_live_log.clone().map(|(name, prefix)| {
+                let ctx = ctx.clone();
+                let report: crate::praat::runner::LiveLog = std::sync::Arc::new(move |line: String| ctx.progress(line, None));
+                (name, prefix, report)
+            }),
             timeout,
             // Past the limit the job reports "overdue" and keeps running; the user decides.
             ask_on_timeout: true,
