@@ -1215,6 +1215,24 @@ Sub-steps:
       before. Five Python-script tests now use the checkout's plugin, not one installed in the
       user's Praat folder. Real-Praat test (silence): an unknown device → system default, a
       listed device by its key, Stop ends the player.
+- [x] `py/Rhythmic_Imprinting.praat` (decided 2026-12-13): native, all three workflows.
+      Existing Sound A reads the selection and the Second input (whole file; ProcessDef
+      `praat_second_input_any`, the input count 0/1/2 from `mode_input_count`), Driver_A_is
+      reads "The selection" / "The second input"; Generate + imprint reads the selection;
+      Generate only reads nothing. Results open as new files. The generate dialog is a page
+      shown with Generate, titled "Generate: <model>" (a "{Row}" in a page title is that
+      choice's option), with its Standards button. Rows a workflow does not read are hidden
+      (new hoist key `form_shown_any`). Existing Sound A with Imprint off greys Apply with the
+      script's message (conflict notes now read toggles; an empty header adds no line).
+      Compare all three opens three files under the script's names, Hybrid first
+      (`praat_extra_names_verbatim`, `main_name.txt`; `extra_sounds` with no toggle = always);
+      a kept generated rhythm opens beside the result. The inputs are renamed in Praat to
+      their file names (`praat_name_inputs`, the name rides on AudioValue and in the cache
+      key). The figure always shows (`praat_always_picture`, so the 240 s drawing limit).
+      The Info summary is the Report. Play_result and Export_diagnostic_data hidden off; the
+      anchor Table left out. Engine cache in praat-prefs/ri_cache; temp files in the run's
+      folder. Real-Praat tests: the three workflows, both Driver_A_is choices, Compare; the
+      engine test checks the three file names and the missing Second input error.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

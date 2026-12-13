@@ -245,6 +245,16 @@ in the gui_blocking review and planned to refine while testing.
   With a long Matter file: a preview and a Report ("=== Matter Gesture Bridge complete ===").
   Reuse cache on → the second run on the same Matter is faster. Draw_visualization on → a
   picture. **Listen.** **(P)**
+- Rhythmic Imprinting, nothing open: Rhythmic_source Generate, Imprint off → only Rhythmic_model,
+  the two toggles and Random_seed, and a page "Generate: Motivic Development" (changing the model
+  changes the title); Standards resets its seven rows. Apply → a new file with the rhythm, a
+  picture and a Report. Imprint on, with a file open → the matching rows and Keep_generated_rhythm_as_Sound
+  show; Apply → the result and "RI_Rhythm_…" as a second file (none with Keep off). Rhythmic_source
+  Existing Sound A → Driver_A_is ("The selection" / "The second input") and a Second input picker;
+  pick a second file → the Report's A and B lines name the two files, swapping Driver_A_is swaps
+  them. Imprint off there → the note "Rhythmic_source is 'Existing Sound A' and …" and Apply
+  greyed. Matching_method Compare all three (Preset Manual) → three files "<B>_by_<A>_RI_hybrid…",
+  "…acoustic…", "…cnn…". A second run on the same files is faster (engine cache). **Listen.** **(P)**
 - Corpus Concatenative Codec's Contour file picker lists .txt files ("All files" as the second
   choice).
 - LatentSTFTDecoder: no Details page at first. Edit details on → "Details - Latent STFT
@@ -287,7 +297,7 @@ in the gui_blocking review and planned to refine while testing.
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## Praat scripts offered as Open in Praat (not reviewed yet)
-- The 4 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
+- The 3 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
   button; each opens in Praat's own window with the selection. **(P)**
 - A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
   display has no venv). Expect Praat's trust window before the script writes a file or runs a command: answer it

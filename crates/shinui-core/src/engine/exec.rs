@@ -115,6 +115,7 @@ impl NodeExecutor for RealExecutor {
                     head_tail_marks: doc.head_tail_marks.clone(),
                     markers: Vec::new(),
                     tail_frames: 0,
+                    name: path.file_stem().map(|s| s.to_string_lossy().into_owned()),
                 };
                 plain(Value::Audio(audio))
             }
@@ -457,6 +458,14 @@ impl RealExecutor {
                 .unwrap_or_default();
             planned.staged.push(("marks.txt".to_string(), text.into_bytes()));
         }
+        // The inputs' file names, for the driver to rename them in Praat (Rhythmic Imprinting).
+        if def.praat_name_inputs {
+            for (i, a) in audios.iter().enumerate() {
+                if let Some(n) = &a.name {
+                    planned.staged.push((format!("input_name_{}.txt", i + 1), n.clone().into_bytes()));
+                }
+            }
+        }
 
         // Each job gets its own prefs folder (holding the plugin link), so jobs never share one.
         let prefs_root = PrefsDir::new()?;
@@ -519,6 +528,10 @@ impl RealExecutor {
             Some(label) if !out.extras.is_empty() => std::iter::once("{name}".to_string())
                 .chain((0..out.extras.len()).map(|k| format!("{{name}} – {label} {}", (b'A' + (k % 26) as u8) as char)))
                 .collect(),
+            // Under their Praat names; the main result too when the run named it (Rhythmic
+            // Imprinting's Compare all three, decided 2026-12-13).
+            _ if def.praat_extra_names_verbatim && !out.extras.is_empty() && out.extra_names.len() == out.extras.len() =>
+                std::iter::once(out.main_name.clone().unwrap_or_else(|| "{name}".to_string())).chain(out.extra_names.iter().cloned()).collect(),
             _ => item_names,
         };
         let picture_png = out.picture.and_then(|img| {
@@ -529,7 +542,7 @@ impl RealExecutor {
             // Extra Sounds (Sonic Syntax's phrases) are the result when the run returned any.
             value: if out.extras.is_empty() {
                 Value::Audio(AudioValue::new(out.result, out.sample_rate))
-            } else if def.praat_extra_label.is_some() {
+            } else if def.praat_extra_label.is_some() || def.praat_extra_names_verbatim {
                 // The main result first, then the extras (Gestural Interplay's mix and voices).
                 let mut items = vec![AudioValue::new(out.result, out.sample_rate)];
                 items.extend(out.extras.into_iter().map(|(rate, ch)| AudioValue::new(ch, rate)));

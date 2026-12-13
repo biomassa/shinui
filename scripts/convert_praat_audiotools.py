@@ -1371,6 +1371,57 @@ PAUSE_HOISTS: dict[str, dict] = {
         "report": True,
         "why": "device picker from the panel; Apply plays",
     },
+    # Rhythmic Imprinting (decided 2026-12-13): all three workflows. Existing Sound A reads the
+    # selection and the Second input (Driver_A_is says which is A), Generate + imprint reads the
+    # selection, Generate only reads nothing; the result opens as a new file. The generate dialog
+    # is a page shown with Generate, titled after the model, with its Standards button. Rows a
+    # workflow does not read are hidden. Compare all three opens the three results under the
+    # script's names (Hybrid is the main result), and a kept generated rhythm opens beside it.
+    # The inputs carry their file names into Praat. The figure always shows; the Info summary
+    # is the Report. Play and diagnostics rows hidden off; the anchor Table left out. The engine
+    # cache kept in shinui's Praat folder; temp files in the run's folder.
+    "py/Rhythmic_Imprinting.praat": {
+        "titles": {0: "Rhythmic Imprinting - generate: {Rhythmic_model}"},
+        "block_shown_when": {0: ["Rhythmic_source", 2]},
+        "page_resets": [(0, "Standards")],
+        "lock_values": {"Play_result": False, "Export_diagnostic_data": False},
+        "form_shown_any": {
+            "Rhythmic_model": [[["Rhythmic_source", [2]]]],
+            "Keep_generated_rhythm_as_Sound": [[["Rhythmic_source", [2]], ["Imprint_generated_rhythm_onto_B", [1]]]],
+            "Driver_A_is": [[["Rhythmic_source", [1]]]],
+            **{n: [[["Imprint_generated_rhythm_onto_B", [1]]]] for n in (
+                "Preset", "Segmentation_sensitivity", "Minimum_gesture_duration_s",
+                "Maximum_gesture_duration_s", "Matching_method", "Training", "Morphological_similarity",
+                "Continuity_vs_contrast", "Duration_flexibility", "Crossfade_ms", "Compositional_mode",
+                "Avoid_repetition")},
+        },
+        "conflicts": {
+            "header": "",
+            "items": [{"when": [[["Rhythmic_source", [1]], ["Imprint_generated_rhythm_onto_B", [0]]]],
+                       "text": "Rhythmic_source is 'Existing Sound A' and Imprint_generated_rhythm_onto_B is off."}],
+        },
+        "input_any": [[["Rhythmic_source", [1]]], [["Imprint_generated_rhythm_onto_B", [1]]]],
+        "second_input_any": [[["Rhythmic_source", [1]]]],
+        "name_inputs": True,
+        "source_edits": [
+            ("    trustGranted = askForTrust()\n", "    trustGranted = 1\n"),
+            (r'tmpPrefix$ = replace_regex$(temporaryDirectory$ + "/ri_" + token$ + "_", "\\", "/", 0)' + "\n",
+             'tmpPrefix$ = "{run_dir}/ri_" + token$ + "_"\n'),
+            (r'cacheDir$ = replace_regex$(preferencesDirectory$ + "/ri_cache", "\\", "/", 0)' + "\n",
+             'cacheDir$ = "{praat_state}/praat-prefs/ri_cache"\n'),
+            # The result as "result", so the driver tells it from the extras (names with "RI_").
+            ("    exitScript ()\n", '    Copy: "result"\n    removeObject: genSound\n    exitScript ()\n'),
+            ("selectObject: outSound[1]\nfor iOut from 2 to nOut\n    plusObject: outSound[iOut]\nendfor\n",
+             'selectObject: outSound[mainIdx]\nif nOut > 1\n    writeFile: "{run_dir}/main_name.txt", selected$("Sound")\nendif\n'
+             'Copy: "result"\nremoveObject: outSound[mainIdx], soundB\nif workflow$ = "A"\n    removeObject: soundA\nendif\n'),
+        ],
+        "extra_sounds": ["", "RI_"],
+        "extra_names_verbatim": True,
+        "always_picture": True,
+        "report": True,
+        "new_buffer": True,
+        "why": "three workflows; generate page; Compare opens three files",
+    },
     # MatterGestureBridge (decided 2026-12-13): the Matter file a required file row at the top
     # (its dialog answered from it); its Preset is the panel's preset menu, as the converter
     # makes it for every such script; the More options page shows while More options is
@@ -2713,6 +2764,12 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"{variable} is not assigned by a chooseReadFile$ call (upstream changed it?)"
             params.insert(0, Param(name=label, kind="file_path", default=0.0, text_default=extensions,
                                    directory_var=variable, required_when=("", note)))
+        # Form rows shown only while a condition group holds (Rhythmic Imprinting's workflows).
+        for name, groups in hoist.get("form_shown_any", {}).items():
+            missing = [n for g in groups for n, _ in g if n not in names]
+            if name not in names or missing:
+                return f"form_shown_any: no {name!r} or {missing} (upstream renamed it?)"
+            names[name].shown_any = groups
         for name, helper in hoist.get("device_rows", {}).items():
             if name not in names or names[name].kind != "text":
                 return f"no text row {name!r} to make a device picker (upstream changed it?)"
@@ -4636,6 +4693,11 @@ PHOTO_INPUTS: dict[str, str] = {
 # one. All are loud when the row or the text is gone, so an upstream edit is noticed instead of
 # silently undone.
 NOTE_EDITS: dict[str, dict] = {
+    # The two Sounds are the selection and the Second input in shinui (asked 2026-12-13).
+    "py/Rhythmic_Imprinting.praat": {
+        "option_labels": {"Driver_A_is": {"First selected Sound (higher in the list)": "The selection",
+                                          "Second selected Sound (lower in the list)": "The second input"}},
+    },
     # The review dialog is gone in shinui; the preset fills the rows below (asked 2026-12-12).
     "py/Bolero_Delay_Machine.praat": {
         "replace": {"A compositional preset loads musical settings; a review dialog allows changes.":
@@ -5904,6 +5966,14 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"praat_input_any = {toml_groups(ph['input_any'])}")
         if ph.get("mono_when"):
             out.append(f"praat_mono_when = [{toml_groups(ph['mono_when'][0])}, {toml_string(ph['mono_when'][1])}]")
+        if ph.get("second_input_any"):
+            out.append(f"praat_second_input_any = {toml_groups(ph['second_input_any'])}")
+        if ph.get("always_picture"):
+            out.append("praat_always_picture = true")
+        if ph.get("name_inputs"):
+            out.append("praat_name_inputs = true")
+        if ph.get("extra_names_verbatim"):
+            out.append("praat_extra_names_verbatim = true")
         if ph.get("uncached"):
             out.append("praat_uncached = true")
         if ph.get("sound_line"):

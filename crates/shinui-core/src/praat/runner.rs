@@ -151,6 +151,8 @@ pub struct PraatJobOutput {
     pub extra_names: Vec<String>,
     /// The name the run gave its kept file (`kept_name.txt`, `praat_kept_file`).
     pub kept_name: Option<String>,
+    /// The name the run gave its main result (`main_name.txt`, `praat_extra_names_verbatim`).
+    pub main_name: Option<String>,
 }
 
 /// One tier of a TextGrid in Praat's long text format, as (start seconds, label) for each
@@ -635,7 +637,8 @@ fn run_job_body(
         .map(|t| t.lines().map(str::to_string).collect())
         .unwrap_or_default();
     let kept_name = std::fs::read_to_string(temp_dir.join("kept_name.txt")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && !t.contains(['/', '\\']));
-    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file, extras, extra_names, kept_name })
+    let main_name = std::fs::read_to_string(temp_dir.join("main_name.txt")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    Ok(PraatJobOutput { sample_rate: out.sample_rate, result: out.channels.into_inner(), picture, pages, marks, report, side_file, extras, extra_names, kept_name, main_name })
 }
 
 fn run_praat(
@@ -2219,6 +2222,106 @@ mod tests {
         let cache = state.join("praat-prefs/matter_gesture_bridge");
         let kept = std::fs::read_dir(&cache).map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("mgb_lib_"))).unwrap_or(false);
         assert!(kept, "no cache in {}", cache.display());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Rhythmic Imprinting (2026-12-13): Generate only runs with nothing open; Generate + imprint
+    /// reads one Sound and returns the kept rhythm beside the result; Existing Sound A reads two,
+    /// renamed to their file names, and Driver_A_is picks which is A; Compare all three returns
+    /// Hybrid as the result (named) and the other two as extras. Every run returns the figure.
+    #[test]
+    fn rhythmic_imprinting_runs_its_three_workflows() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/Rhythmic_Imprinting.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_rhythmic_imprinting").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap_or_else(|| panic!("no row {n}"));
+        let root = std::env::temp_dir().join(format!("shinui-ri-{}", std::process::id()));
+        let state = root.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        // Driver: 0.15 s noise bursts every 0.4 s. Material: bursts of two pitches.
+        let mut seed = 7u32;
+        let clicks: Vec<f32> = (0..44_100 * 4)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let on = i % 17_640 < 6_615;
+                if on { ((seed >> 9) as f32 / 8_388_608.0 - 1.0) * 0.5 } else { 0.0 }
+            })
+            .collect();
+        let tones: Vec<f32> =
+            (0..44_100 * 4).map(|i| (i as f32 * if (i / 11_025) % 4 < 2 { 0.05 } else { 0.08 }).sin() * 0.4 * ((i / 5_512) % 2) as f32).collect();
+        let render = |values: &[ParamValue], inputs: Vec<Vec<Vec<f32>>>, names: &[&str]| {
+            let mut job = job_with("", Duration::from_secs(600));
+            // The checkout's plugin, not one installed in the user's Praat folder.
+            job.prefs_dir = prepare_prefs_dir(&std::env::temp_dir().join(format!("shinui-test-prefs-{}", std::process::id())), &checkout);
+            job.state_dir = Some(state.clone());
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), inputs.len()).expect("plans");
+            for (i, n) in names.iter().enumerate() {
+                job.planned.staged.push((format!("input_name_{}.txt", i + 1), n.as_bytes().to_vec()));
+            }
+            job.inputs = inputs;
+            run(&job).expect("runs")
+        };
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Training")] = ParamValue::Choice(1); // Quick
+
+        // Generate only: nothing read, the rhythm is the result.
+        values[idx("Rhythmic_source")] = ParamValue::Choice(1);
+        values[idx("Imprint_generated_rhythm_onto_B")] = ParamValue::Toggle(false);
+        values[idx("Composition_duration_s")] = ParamValue::Number(5.0);
+        assert_eq!(def.mode_input_count(&values), 0);
+        let out = render(&values, vec![], &[]);
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        assert!(out.extras.is_empty(), "{:?}", out.extra_names);
+        assert!(out.picture.is_some(), "the figure");
+        assert!(out.report.clone().unwrap_or_default().contains("generated rhythm only"), "{:?}", out.report);
+
+        // Generate + imprint, rhythm kept: one input, the rhythm beside the result.
+        values[idx("Imprint_generated_rhythm_onto_B")] = ParamValue::Toggle(true);
+        values[idx("Keep_generated_rhythm_as_Sound")] = ParamValue::Toggle(true);
+        assert_eq!(def.mode_input_count(&values), 1);
+        let out = render(&values, vec![vec![tones.clone()]], &["voice"]);
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        assert_eq!(out.extra_names.len(), 1, "{:?}", out.extra_names);
+        assert!(out.extra_names[0].starts_with("RI_Rhythm_"), "{:?}", out.extra_names);
+        assert!(out.main_name.is_none());
+        assert!(out.picture.is_some(), "the figure");
+
+        // Existing Sound A: two inputs under their file names; Driver_A_is picks A.
+        values[idx("Rhythmic_source")] = ParamValue::Choice(0);
+        assert_eq!(def.mode_input_count(&values), 2);
+        for (driver, a, b) in [(0, "clicks", "tones"), (1, "tones", "clicks")] {
+            values[idx("Driver_A_is")] = ParamValue::Choice(driver);
+            let out = render(&values, vec![vec![clicks.clone()], vec![tones.clone()]], &["clicks", "tones"]);
+            let report = out.report.clone().unwrap_or_default();
+            assert!(report.contains(&format!("A  Gesture / Driver : {a} ")), "{report}");
+            assert!(report.contains(&format!("B  Material / Source: {b} ")), "{report}");
+            assert!(out.extras.is_empty(), "{:?}", out.extra_names);
+            assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        }
+
+        // Compare all three (Manual preset): Hybrid is the result, the other two are extras.
+        values[idx("Driver_A_is")] = ParamValue::Choice(0);
+        values[idx("Internal Preset")] = ParamValue::Choice(0);
+        values[idx("Matching_method")] = ParamValue::Choice(3);
+        let out = render(&values, vec![vec![clicks.clone()], vec![tones.clone()]], &["clicks", "tones"]);
+        let main = out.main_name.clone().unwrap_or_default();
+        assert!(main.starts_with("tones_by_clicks_RI_hybrid"), "{main:?}");
+        assert_eq!(out.extra_names.len(), 2, "{:?}", out.extra_names);
+        assert!(out.extra_names[0].starts_with("tones_by_clicks_RI_acoustic"), "{:?}", out.extra_names);
+        assert!(out.extra_names[1].starts_with("tones_by_clicks_RI_cnn"), "{:?}", out.extra_names);
+        // The engine's cache stays in shinui's Praat folder.
+        let cached = std::fs::read_dir(state.join("praat-prefs/ri_cache")).map(|d| d.flatten().count()).unwrap_or(0);
+        assert!(cached > 0, "no engine cache");
         std::fs::remove_dir_all(&root).ok();
     }
 

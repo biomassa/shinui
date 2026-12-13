@@ -488,6 +488,12 @@ fn snapshot_and_key(
         NodeKind::Process(p) => crate::engine::graph::ProcessLookup::process(sh.catalog.as_ref(), &p.key).is_some_and(|d| d.praat_marker_input),
         _ => false,
     });
+    // The file's name too, only for a process that renames its inputs in Praat (Rhythmic
+    // Imprinting, 2026-12-13): renaming a file re-renders nothing else.
+    let wants_names = graph.nodes().iter().any(|n| match &n.kind {
+        NodeKind::Process(p) => crate::engine::graph::ProcessLookup::process(sh.catalog.as_ref(), &p.key).is_some_and(|d| d.praat_name_inputs),
+        _ => false,
+    });
     for node in graph.nodes().iter().filter(|n| part.contains(&n.id)) {
         let NodeKind::Input(src) = &node.kind else { continue };
         let buffer_id = match src {
@@ -534,11 +540,12 @@ fn snapshot_and_key(
                 _ => (0, len),
             };
             let markers: Vec<usize> = if wants_markers { doc.markers.iter().map(|m| m.position).collect() } else { Vec::new() };
-            (doc.channels.clone(), doc.sample_rate, (doc.head_tail_marks.clone(), markers), range, buf.generation(), doc.bits_per_sample)
+            let name = wants_names.then(|| buf.stem()).filter(|n| !n.is_empty());
+            (doc.channels.clone(), doc.sample_rate, (doc.head_tail_marks.clone(), markers, name), range, buf.generation(), doc.bits_per_sample)
         };
         let (s, e) = range;
         let sliced: Vec<Vec<f32>> = channels.iter().map(|c| c[s.min(c.len())..e.min(c.len())].to_vec()).collect();
-        let (marks, markers) = marks;
+        let (marks, markers, name) = marks;
         let mut key = hash_audio(&channels, range, rate, &marks);
         let markers: Vec<usize> = markers.iter().filter(|&&m| m >= s && m < e).map(|&m| m - s).collect();
         if !markers.is_empty() {
@@ -549,12 +556,18 @@ fn snapshot_and_key(
             }
             key = h.finish();
         }
+        if let Some(n) = &name {
+            let mut h = crate::engine::cache::KeyHasher::new();
+            h.str("name").bytes(&key.0.to_le_bytes()).str(n);
+            key = h.finish();
+        }
         let value = AudioValue {
             channels: Arc::new(sliced),
             sample_rate: rate,
             head_tail_marks: marks.iter().filter(|&&m| m >= s && m < e).map(|&m| m - s).collect(),
             markers,
             tail_frames: 0,
+            name,
         };
         snapshots.insert(node.id, InputSnapshot { buffer: Some(buffer_id), range, generation, value: Value::Audio(value), data: None, key, bits_per_sample: bits });
     }

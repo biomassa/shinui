@@ -548,7 +548,7 @@ pub fn plan_praat_job_with(
             input_anchors: def.praat_drawing.as_ref().and_then(|d| d.anchors.clone()),
         });
     let input_count = praat_input_count(def, picked_inputs);
-    let save_picture = draws_picture(def, values);
+    let save_picture = def.praat_always_picture || draws_picture(def, values);
     // A built-in ships with the app rather than living in the submodule, so there is nothing at
     // `script_path` to run — the runner writes the embedded text beside the driver instead. Same
     // shape as the pause rewrite below it, and mutually exclusive with it: a built-in has no
@@ -601,13 +601,17 @@ pub fn plan_praat_job_with(
     // Extra Sounds read back only while their toggle is on (or their choice is past its first
     // option, "Off": CorpusMosaic's Stereo_comparison).
     let extra_sounds = def.praat_extra_sounds.as_ref().and_then(|(toggle, filter)| {
+        // No toggle: always (Rhythmic Imprinting's Compare and kept rhythm).
+        if toggle.is_empty() {
+            return Some(filter.clone());
+        }
         let k = def.params.iter().position(|p| &p.name == toggle)?;
         matches!(values.get(k), Some(ParamValue::Toggle(true) | ParamValue::Choice(1..))).then(|| filter.clone())
     });
     let driver_source = driver_script(
         &called_script,
         &args,
-        DriverOptions { input_count, save_picture, photo_input, save_textgrid: !def.praat_textgrid_tiers.is_empty(), extra_sounds: extra_sounds.clone(), marks_input: def.praat_marker_input },
+        DriverOptions { input_count, save_picture, photo_input, save_textgrid: !def.praat_textgrid_tiers.is_empty(), extra_sounds: extra_sounds.clone(), marks_input: def.praat_marker_input, name_inputs: def.praat_name_inputs },
     )
     .map_err(PraatPlanError::Driver)?;
 
@@ -705,8 +709,9 @@ pub fn is_picture_toggle_name(name: &str) -> bool {
 /// same on both backends even though the mechanism differs entirely.
 pub fn praat_input_count(def: &ProcessDef, picked: usize) -> usize {
     // Reads the selection only in one mode (Kotoński): what the run was given.
+    // Rhythmic Imprinting also reads the Second input in one mode: up to two.
     if def.praat_input_when.is_some() || !def.praat_input_any.is_empty() {
-        return picked.min(1);
+        return picked.min(if def.praat_second_input_any.is_empty() { 1 } else { 2 });
     }
     match def.input {
         IoKind::DualWav => 2,
@@ -827,6 +832,10 @@ mod tests {
             praat_extra_label: None,
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
+            praat_second_input_any: Vec::new(),
+            praat_always_picture: false,
+            praat_name_inputs: false,
+            praat_extra_names_verbatim: false,
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,

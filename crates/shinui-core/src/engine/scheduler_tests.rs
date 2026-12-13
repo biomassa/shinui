@@ -459,6 +459,72 @@ fn smoke_praat_process_runs_through_the_engine() {
     assert!(audio.channels.iter().flatten().any(|s| s.abs() > 1e-3));
 }
 
+/// Rhythmic Imprinting through the engine (2026-12-13): Existing Sound A needs the Second input;
+/// with it, the inputs reach Praat under their file names, and Compare all three opens three
+/// files under the script's names, Hybrid first.
+#[test]
+fn smoke_rhythmic_imprinting_compare_opens_three_named_files() {
+    let root = std::path::Path::new(crate::REPO_ROOT);
+    if crate::praat::probe_praat("praat").is_err() || crate::praat::validate_audiotools_dir(&root.join("third_party/praat-audiotools")).is_err() {
+        eprintln!("skipping: Praat or praatAudioTools not available");
+        return;
+    }
+    let real_state = crate::praat::runner::state_dir();
+    if crate::praat::runner::python_venv_bin(&real_state).is_none() {
+        eprintln!("skipping: no shinui Python venv");
+        return;
+    }
+    // A state folder of its own (the engine's cache lands there), with the real venv linked in.
+    let state = std::env::temp_dir().join(format!("shinui-ri-engine-{}", std::process::id()));
+    std::fs::create_dir_all(&state).unwrap();
+    std::os::unix::fs::symlink(real_state.join("pyenv"), state.join("pyenv")).ok();
+    let exec = crate::engine::exec::RealExecutor {
+        config: crate::engine::exec::ExecConfig {
+            cdp_dir: root.join("cdp"),
+            praat_bin: "praat".into(),
+            audiotools_dir: root.join("third_party/praat-audiotools"),
+            praat_state_dir: state.clone(),
+        },
+    };
+    let config = EngineConfig { cache_root: None, disk_limit: 0, memory_limit: 1 << 30, slots: 4, cdp_identity: "cdp".into(), praat_identity: "praat".into() };
+    let engine = Engine::new(config, catalog(), Arc::new(exec));
+    let key = "praat_py_rhythmic_imprinting";
+    let def = catalog().process(key).unwrap().clone();
+    let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+    let mut seed = 7u32;
+    let bursts: Vec<f32> = (0..44_100 * 4)
+        .map(|i| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            if i % 17_640 < 6_615 { ((seed >> 9) as f32 / 8_388_608.0 - 1.0) * 0.5 } else { 0.0 }
+        })
+        .collect();
+    let tones: Vec<f32> = (0..44_100 * 4).map(|i| (i as f32 * if (i / 11_025) % 4 < 2 { 0.05 } else { 0.08 }).sin() * 0.4 * ((i / 5_512) % 2) as f32).collect();
+    let a = engine.buffers().insert(Document { channels: vec![bursts].into(), sample_rate: 44_100, ..Document::default() });
+    engine.buffers().get_mut(a).unwrap().set_name("drums");
+    let b = engine.buffers().insert(Document { channels: vec![tones].into(), sample_rate: 44_100, ..Document::default() });
+    engine.buffers().get_mut(b).unwrap().set_name("take");
+    let mut values = defaults(key);
+    values[idx("Internal Preset")] = ParamValue::Choice(0);
+    values[idx("Matching_method")] = ParamValue::Choice(3);
+    values[idx("Training")] = ParamValue::Choice(1);
+
+    // Existing Sound A without the Second input: an input-count error.
+    assert!(matches!(
+        engine.apply_process(apply(Some(a), key, values.clone(), false)),
+        Err(crate::engine::apply::ApplyError::InputCount { min: 2, max: Some(2), got: 1 })
+    ));
+    let mut req = apply(Some(a), key, values.clone(), false);
+    req.extra_inputs = vec![InputSource::WholeBuffer(b)];
+    let ev = until_done(&engine, engine.apply_process(req).unwrap());
+    let Delivery::NewBuffers { buffers, .. } = &delivered(&ev)[0] else { panic!("{ev:?}") };
+    let names: Vec<String> = buffers.iter().map(|&x| engine.buffers().get(x).unwrap().display_name()).collect();
+    assert_eq!(names.len(), 3, "{names:?}");
+    assert!(names[0].starts_with("take_by_drums_RI_hybrid"), "{names:?}");
+    assert!(names[1].starts_with("take_by_drums_RI_acoustic"), "{names:?}");
+    assert!(names[2].starts_with("take_by_drums_RI_cnn"), "{names:?}");
+    std::fs::remove_dir_all(&state).ok();
+}
+
 // ------------------------------------------------------------ review follow-ups
 
 #[test]

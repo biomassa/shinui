@@ -123,13 +123,16 @@ pub struct DriverOptions {
     /// Build a PointProcess from `marks.txt` (one time in seconds per line, beside the driver)
     /// over the first Sound's time span, and select it with the Sound (`praat_marker_input`).
     pub marks_input: bool,
+    /// Rename each input Sound to the name staged in `input_name_<i>.txt`, when there is one
+    /// (`praat_name_inputs`).
+    pub name_inputs: bool,
 }
 
 impl Default for DriverOptions {
     /// One input, no picture, no photo — what all but two of the catalogued processes want, and
     /// exactly the behaviour that existed before any of these fields did.
     fn default() -> Self {
-        Self { input_count: 1, save_picture: false, photo_input: false, save_textgrid: false, extra_sounds: None, marks_input: false }
+        Self { input_count: 1, save_picture: false, photo_input: false, save_textgrid: false, extra_sounds: None, marks_input: false, name_inputs: false }
     }
 }
 
@@ -215,6 +218,14 @@ pub fn driver_script(
     let mut reads = String::new();
     for i in 1..=input_count {
         reads.push_str(&format!("snd{i} = Read from file: input_file_{i}$\n"));
+        if options.name_inputs {
+            reads.push_str(&format!(
+                "if fileReadable(\"input_name_{i}.txt\")\n\
+                 \x20   selectObject: snd{i}\n\
+                 \x20   Rename: readFile$(\"input_name_{i}.txt\")\n\
+                 endif\n"
+            ));
+        }
     }
     // `Read from file:` returns the Photo's id exactly as it does a Sound's — Praat dispatches
     // on the file's own content, and a PNG becomes a Photo object.

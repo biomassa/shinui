@@ -130,6 +130,13 @@ export default function ProcessPanel(props: {
     const j = d.params.findIndex((p) => p.name === w[0]);
     return ((values[j] as { Choice?: number } | undefined)?.Choice ?? -1) + 1 === w[1];
   };
+  /** The Second input picker shows: a two-input process, or Rhythmic Imprinting's Existing
+   * Sound A (decided 2026-12-13). */
+  const secondShown = () => {
+    const d = def() as unknown as { input?: string; praat_second_input_any?: [string, number[]][][] } | null;
+    if (d?.praat_second_input_any?.length) return groupsHold(d.praat_second_input_any);
+    return d?.input === "dual_wav" || d?.input === "dual_ana";
+  };
   /** Stop instead of Apply while a run-only job of a process whose effect is outside its result
    * runs (PlayMultichannel's playback, decided 2026-12-13). */
   const stoppable = () => !!runOnly() && !!(def() as unknown as { praat_uncached?: boolean } | null)?.praat_uncached && status().kind === "rendering";
@@ -496,7 +503,9 @@ export default function ProcessPanel(props: {
     if (c) {
       const choiceOf = (name: string) => {
         const j = d.params.findIndex((q) => q.name === name);
-        return ((values[j] as { Choice?: number } | undefined)?.Choice ?? -1) + 1;
+        const v = values[j] as { Choice?: number; Toggle?: boolean } | undefined;
+        // A toggle counts as 1 on, 0 off (Rhythmic Imprinting's Imprint row).
+        return v?.Toggle !== undefined ? (v.Toggle ? 1 : 0) : (v?.Choice ?? -1) + 1;
       };
       const fill = (t: string) =>
         t.replace(/\{([^}]+)\}/g, (_, name: string) => {
@@ -505,7 +514,7 @@ export default function ProcessPanel(props: {
           return (opts?.option_labels ?? opts?.options ?? [])[choiceOf(name) - 1] ?? name;
         });
       const hits = c.items.filter((it) => it.when.some((g) => g.every(([n, vs]) => vs.includes(choiceOf(n)))));
-      if (hits.length) out.push(fill(c.header), ...hits.map((it) => fill(it.text)));
+      if (hits.length) out.push(...(c.header ? [fill(c.header)] : []), ...hits.map((it) => fill(it.text)));
     }
     // Kotoński's "Selected Sound object" with nothing open (decided 2026-12-11).
     if (inputWhen() && !props.buffer) out.push("Open a file to use as source.");
@@ -556,7 +565,7 @@ export default function ProcessPanel(props: {
 
   function args(preview: boolean): api.ApplyArgs {
     const d = def()!;
-    const extraBuffers = d.input === "dual_wav" || d.input === "dual_ana" ? (second() !== null ? [second()!] : []) : d.input === "variadic_wav" ? extras() : [];
+    const extraBuffers = secondShown() ? (second() !== null ? [second()!] : []) : d.input === "variadic_wav" ? extras() : [];
     const backend = BACKEND_LABEL[summary()?.backend ?? "cdp"];
     return {
       buffer: readsAudio() ? props.buffer?.buffer ?? null : props.buffer?.buffer ?? null,
@@ -1363,7 +1372,7 @@ export default function ProcessPanel(props: {
               </div>
             </Show>
 
-            <Show when={d().input === "dual_wav" || d().input === "dual_ana"}>
+            <Show when={secondShown()}>
               <div class="panel-sec">
                 <div class="prm-group">Second input</div>
                 <ChoiceField

@@ -30,11 +30,14 @@ pub struct AudioValue {
     /// Frames at the end that are an effect's tail (Airwindows), not processed input. Delivery
     /// rings them over the audio after the selection instead of inserting them.
     pub tail_frames: usize,
+    /// The source file's name without its extension, carried only into a process that renames
+    /// its inputs in Praat (`praat_name_inputs`, Rhythmic Imprinting).
+    pub name: Option<String>,
 }
 
 impl AudioValue {
     pub fn new(channels: Vec<Vec<f32>>, sample_rate: u32) -> Self {
-        Self { channels: Arc::new(channels), sample_rate, head_tail_marks: Vec::new(), markers: Vec::new(), tail_frames: 0 }
+        Self { channels: Arc::new(channels), sample_rate, head_tail_marks: Vec::new(), markers: Vec::new(), tail_frames: 0, name: None }
     }
 
     pub fn frames(&self) -> usize {
@@ -197,6 +200,7 @@ fn read_wav(dir: &Path, name: &str, tail_frames: usize, marks: Vec<usize>) -> io
         head_tail_marks: marks,
         markers: Vec::new(),
         tail_frames,
+        name: None,
     })
 }
 
@@ -401,6 +405,7 @@ mod tests {
             head_tail_marks: vec![1, 2],
             markers: Vec::new(),
             tail_frames: 1,
+            name: None,
         };
         let cases = vec![
             NodeOutput {

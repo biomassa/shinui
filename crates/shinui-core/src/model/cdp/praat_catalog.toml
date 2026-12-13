@@ -99356,8 +99356,20 @@ subcategory = "py"
 short_description = "RHYTHMIC IMPRINTING Gesture-driven recomposition of recorded sound"
 description = "RHYTHMIC IMPRINTING Gesture-driven recomposition of recorded sound.\n\nThree workflows (v1.4): A  Recorded rhythm -> recorded sound: two Sounds, as in v1.3. B  Generated rhythm -> recorded sound: one Sound (= B); a rhythmic composition is generated and used internally as A. C  Generated rhythm only: no Sound needed, no Python; a standalone monophonic rhythmic composition.\n\nTwo selected Sounds: A = Rhythm / Gesture Driver, B = Sound Material. A supplies the timing, articulation pattern and broad gestural organisation. B supplies the audible sonic identity. Complete gestures are selected from B and recomposed on A's timeline. This can impose a pulse pattern on speech, or - by reversing A/B - articulate an electronic tone sequence using the rhythm of speech.\n\nThe process uses recorded B samples: no time-stretching, pitch shifting, spectral resynthesis or continuous timbral morphing. The result can transform musical syntax without transforming the internal spectrum of every individual source gesture.\n\nMatching is whole-gesture, NOT frame-by-frame. It uses acoustic descriptor trajectories, optional joint CNN representations, and duration, with phrase-aware sequencing. The CNN is optional and does not by itself establish better musical correspondence."
 praat_python_rewrite = true
+praat_form_locks = [["Play_result", 0], ["Export_diagnostic_data", 0]]
+output_new_buffer = true
 input = "wav"
-praat_open_in_praat = true
+praat_report = true
+praat_source_edits = [["    trustGranted = askForTrust()\n", "    trustGranted = 1\n"], ["tmpPrefix$ = replace_regex$(temporaryDirectory$ + \"/ri_\" + token$ + \"_\", \"\\\\\", \"/\", 0)\n", "tmpPrefix$ = \"{run_dir}/ri_\" + token$ + \"_\"\n"], ["cacheDir$ = replace_regex$(preferencesDirectory$ + \"/ri_cache\", \"\\\\\", \"/\", 0)\n", "cacheDir$ = \"{praat_state}/praat-prefs/ri_cache\"\n"], ["    exitScript ()\n", "    Copy: \"result\"\n    removeObject: genSound\n    exitScript ()\n"], ["selectObject: outSound[1]\nfor iOut from 2 to nOut\n    plusObject: outSound[iOut]\nendfor\n", "selectObject: outSound[mainIdx]\nif nOut > 1\n    writeFile: \"{run_dir}/main_name.txt\", selected$(\"Sound\")\nendif\nCopy: \"result\"\nremoveObject: outSound[mainIdx], soundB\nif workflow$ = \"A\"\n    removeObject: soundA\nendif\n"]]
+praat_page_resets = [[0, "Standards"]]
+praat_conflicts = { header = "", items = [{ when = [[["Rhythmic_source", [1]], ["Imprint_generated_rhythm_onto_B", [0]]]], text = "Rhythmic_source is 'Existing Sound A' and Imprint_generated_rhythm_onto_B is off." }] }
+praat_extra_sounds = ["", "RI_"]
+praat_input_any = [[["Rhythmic_source", [1]]], [["Imprint_generated_rhythm_onto_B", [1]]]]
+praat_second_input_any = [[["Rhythmic_source", [1]]]]
+praat_always_picture = true
+praat_name_inputs = true
+praat_extra_names_verbatim = true
+praat_pause_titles = ["Rhythmic Imprinting - generate: {Rhythmic_model}"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -99368,6 +99380,8 @@ param_notes = [
   { before = 4, text = "Generate: parameters follow in a second dialog. Existing: Driver_A_is picks A." },
   { before = 6, text = "Presets override the matching method, mode and numeric controls below." },
   { before = 6, text = "Driver A, Training, Random seed, Play and Export remain independent." },
+  { before = 18, text = "Onsets, durations and rests are separate. Articulation and Duration_contrast never move onsets." },
+  { before = 25, text = "Complexity and density are independent. Presets do not change these values.", after = true },
 ]
 
 [[process.script_presets]]
@@ -99410,6 +99424,7 @@ default = 0
 
 [[process.params]]
 name = "Rhythmic_model"
+shown_any = [[["Rhythmic_source", [2]]]]
 description = ""
 automatable = false
 kind = "choice"
@@ -99425,6 +99440,7 @@ default = true
 
 [[process.params]]
 name = "Keep_generated_rhythm_as_Sound"
+shown_any = [[["Rhythmic_source", [2]], ["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "toggle"
@@ -99432,14 +99448,17 @@ default = true
 
 [[process.params]]
 name = "Driver_A_is"
+shown_any = [[["Rhythmic_source", [1]]]]
 description = ""
 automatable = false
 kind = "choice"
 options = ["First selected Sound (higher in the list)", "Second selected Sound (lower in the list)"]
+option_labels = ["The selection", "The second input"]
 default = 0
 
 [[process.params]]
 name = "Internal Preset"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "choice"
@@ -99448,6 +99467,7 @@ default = 1
 
 [[process.params]]
 name = "Segmentation_sensitivity"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "number"
@@ -99460,6 +99480,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Minimum_gesture_duration_s"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "number"
@@ -99472,6 +99493,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Maximum_gesture_duration_s"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "number"
@@ -99484,6 +99506,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Matching_method"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "choice"
@@ -99492,6 +99515,7 @@ default = 2
 
 [[process.params]]
 name = "Training"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "choice"
@@ -99500,6 +99524,7 @@ default = 0
 
 [[process.params]]
 name = "Morphological_similarity"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "number"
@@ -99512,6 +99537,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Continuity_vs_contrast"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "number"
@@ -99524,6 +99550,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Duration_flexibility"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "number"
@@ -99536,6 +99563,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Crossfade_ms"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "number"
@@ -99548,6 +99576,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Compositional_mode"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "choice"
@@ -99556,6 +99585,7 @@ default = 0
 
 [[process.params]]
 name = "Avoid_repetition"
+shown_any = [[["Imprint_generated_rhythm_onto_B", [1]]]]
 description = ""
 automatable = false
 kind = "toggle"
@@ -99575,18 +99605,102 @@ scale = "plain"
 integer = true
 
 [[process.params]]
-name = "Play_result"
+name = "Composition_duration_s"
+praat_pause_block = 0
+shown_when = ["Rhythmic_source", 2]
 description = ""
 automatable = false
-kind = "toggle"
-default = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 40.0
+exponential = false
+scale = "plain"
 
 [[process.params]]
-name = "Export_diagnostic_data"
+name = "Base_tempo_BPM"
+praat_pause_block = 0
+shown_when = ["Rhythmic_source", 2]
 description = ""
 automatable = false
-kind = "toggle"
-default = false
+kind = "number"
+min = 0.0
+max = inf
+step = 0.01
+default = 92.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Rhythmic_complexity"
+praat_pause_block = 0
+shown_when = ["Rhythmic_source", 2]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Event_density"
+praat_pause_block = 0
+shown_when = ["Rhythmic_source", 2]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.45
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Duration_contrast"
+praat_pause_block = 0
+shown_when = ["Rhythmic_source", 2]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.75
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Articulation"
+praat_pause_block = 0
+shown_when = ["Rhythmic_source", 2]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.78
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Formal_development"
+praat_pause_block = 0
+shown_when = ["Rhythmic_source", 2]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.7
+exponential = false
+scale = "plain"
 
 [[process]]
 key = "praat_py_spear_fast_resynthesis"

@@ -200,7 +200,15 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   };
   const pageTitle = (b: number) => {
     const titles = (def() as unknown as { praat_pause_titles?: string[] })?.praat_pause_titles ?? [];
-    if (titles[b]) return trimPageTitle(titles[b], def()?.title ?? "");
+    // "{Row}" in a title is that choice's current option (Rhythmic Imprinting's model, 2026-12-13).
+    const filled = (t: string) =>
+      t.replace(/\{([^}]+)\}/g, (all, name: string) => {
+        const j = (def()?.params ?? []).findIndex((q) => q.name === name);
+        const q = def()?.params[j] as unknown as { options?: string[]; option_labels?: string[] | null } | undefined;
+        const c = (values[j] as { Choice?: number } | undefined)?.Choice;
+        return c === undefined ? all : (q?.option_labels ?? q?.options ?? [])[c] ?? all;
+      });
+    if (titles[b]) return trimPageTitle(filled(titles[b]), def()?.title ?? "");
     // Untitled pages in the order they appear: "More settings", "More settings 2", …
     const ps = def()?.params ?? [];
     const untitled: number[] = [];

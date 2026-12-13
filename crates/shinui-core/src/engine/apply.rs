@@ -149,7 +149,7 @@ pub fn build_apply(
     // A process that reads the selection only in some modes takes exactly what its mode reads
     // (Kotoński's Selected Sound object; Corpus Concatenative Codec's Build and Draw modes).
     let (min, max) = if def.praat_input_when.is_some() || !def.praat_input_any.is_empty() {
-        let n = usize::from(reads_audio);
+        let n = def.mode_input_count(&req.values);
         (n, Some(n))
     } else {
         (min, max)

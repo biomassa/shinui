@@ -1543,6 +1543,23 @@ pub struct ProcessDef {
     /// that dialog's answers.
     #[serde(default)]
     pub praat_pages_as_rows: bool,
+    /// With `praat_input_any`: while any of these groups holds, the run also reads the Second
+    /// input (a whole file), as Sound 2 (Rhythmic Imprinting's Existing Sound A, decided
+    /// 2026-12-13).
+    #[serde(default)]
+    pub praat_second_input_any: Vec<Vec<(String, Vec<u32>)>>,
+    /// Every run saves the Praat picture, with no drawing toggle: the script always draws
+    /// (Rhythmic Imprinting's figure, decided 2026-12-13).
+    #[serde(default)]
+    pub praat_always_picture: bool,
+    /// The input Sounds are renamed in Praat to their shinui file names before the script runs,
+    /// so its report and names read as in Praat (Rhythmic Imprinting, decided 2026-12-13).
+    #[serde(default)]
+    pub praat_name_inputs: bool,
+    /// Extra Sounds open under their Praat names, and the main result too when the run wrote
+    /// one to `main_name.txt` (Rhythmic Imprinting's Compare all three, decided 2026-12-13).
+    #[serde(default)]
+    pub praat_extra_names_verbatim: bool,
     /// Extras are numbered by the number their Praat object's name ends with ("voice 2"),
     /// not by position (Corpus Concatenative Codec's voices, decided 2026-12-12).
     #[serde(default)]
@@ -1887,6 +1904,15 @@ impl ProcessDef {
         !matches!(self.input, IoKind::None | IoKind::Photo)
     }
 
+    /// How many Sounds a mode-dependent process reads with these values: none, the selection,
+    /// or the selection and the Second input (`praat_second_input_any`).
+    pub fn mode_input_count(&self, values: &[ParamValue]) -> usize {
+        if !self.reads_audio_with(values) {
+            return 0;
+        }
+        1 + usize::from(!self.praat_second_input_any.is_empty() && self.any_group_holds(&self.praat_second_input_any, values))
+    }
+
     /// Which external program runs this process. Derived from `category` rather than stored
     /// alongside it, so the two can never drift apart — the same reasoning that keeps
     /// `group::cdp_group` derived from `bin` instead of being a catalog column.
@@ -2173,6 +2199,10 @@ mod tests {
             praat_extra_label: None,
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
+            praat_second_input_any: Vec::new(),
+            praat_always_picture: false,
+            praat_name_inputs: false,
+            praat_extra_names_verbatim: false,
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2306,6 +2336,10 @@ mod tests {
             praat_extra_label: None,
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
+            praat_second_input_any: Vec::new(),
+            praat_always_picture: false,
+            praat_name_inputs: false,
+            praat_extra_names_verbatim: false,
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2446,6 +2480,10 @@ mod tests {
             praat_extra_label: None,
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
+            praat_second_input_any: Vec::new(),
+            praat_always_picture: false,
+            praat_name_inputs: false,
+            praat_extra_names_verbatim: false,
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2557,6 +2595,10 @@ mod tests {
             praat_extra_label: None,
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
+            praat_second_input_any: Vec::new(),
+            praat_always_picture: false,
+            praat_name_inputs: false,
+            praat_extra_names_verbatim: false,
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2676,6 +2718,10 @@ mod tests {
             praat_extra_label: None,
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
+            praat_second_input_any: Vec::new(),
+            praat_always_picture: false,
+            praat_name_inputs: false,
+            praat_extra_names_verbatim: false,
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2780,6 +2826,10 @@ mod tests {
             praat_extra_label: None,
             praat_extra_split_channels: false,
             praat_input_any: Vec::new(),
+            praat_second_input_any: Vec::new(),
+            praat_always_picture: false,
+            praat_name_inputs: false,
+            praat_extra_names_verbatim: false,
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
