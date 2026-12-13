@@ -130,6 +130,18 @@ export default function ProcessPanel(props: {
     const j = d.params.findIndex((p) => p.name === w[0]);
     return ((values[j] as { Choice?: number } | undefined)?.Choice ?? -1) + 1 === w[1];
   };
+  /** Stop instead of Apply while a run-only job of a process whose effect is outside its result
+   * runs (PlayMultichannel's playback, decided 2026-12-13). */
+  const stoppable = () => !!runOnly() && !!(def() as unknown as { praat_uncached?: boolean } | null)?.praat_uncached && status().kind === "rendering";
+  /** "Sound: name   (N ch, rate Hz, duration s)", as the script's dialog wrote it. */
+  const soundLine = () => {
+    const b = props.buffer;
+    if (!b || !(def() as unknown as { praat_sound_line?: boolean } | null)?.praat_sound_line) return null;
+    const sel = props.selection;
+    const frames = sel && sel.end > sel.start ? sel.end - sel.start : b.frames;
+    const stem = b.name.replace(/\.[^.]+$/, "");
+    return `Sound: ${stem}   (${b.channels} ch, ${b.sampleRate} Hz, ${(frames / b.sampleRate).toFixed(2)} s)`;
+  };
   const readsAudio = () => inputWhen() ?? !["none", "photo"].includes(def()?.input ?? "");
   const forcedNew = () => !!summary()?.newBuffer;
 
@@ -1152,6 +1164,9 @@ export default function ProcessPanel(props: {
           void playWet();
         } else if (playing() === "wet") void api.playResult(key, null, monitorGains());
       }
+    } else if ("job" in ev && ev.job === previewJob && (ev.kind === "jobCancelled" || (ev.kind === "jobFailed" && ev.cancelled)) && runOnly()) {
+      // Stopped (PlayMultichannel's Stop): back to idle, ready to play again.
+      setStatus({ kind: "idle" });
     } else if (ev.kind === "jobFailed" && ev.job === previewJob && !ev.cancelled) {
       setPlayOnReady(false);
       setStatus({ kind: "failed", reason: ev.reason });
@@ -1279,6 +1294,8 @@ export default function ProcessPanel(props: {
                 <BuiltinParams processKey={props.processKey} values={values} setValue={setValue} buffer={props.buffer} selection={props.selection} />
               </Show>
               <Show when={!builtin()}>
+              {/* The script's own line about the sound it gets (PlayMultichannel, 2026-12-13). */}
+              <Show when={soundLine()}>{(t) => <div class="prm-note-line">{t()}</div>}</Show>
               <ParamList
                 ctx={{
                   def: () => d(),
@@ -1484,10 +1501,16 @@ export default function ProcessPanel(props: {
               </Show>
               <button
                 class="btn primary"
-                disabled={(readsAudio() && !props.buffer) || blocked() || (!!applyLabel() && status().kind !== "ready") || (!!runOnly() && status().kind === "rendering")}
-                onClick={() => void (applyLabel() ? addMarksAndOpen() : runOnly() ? run(true) : run(false))}
+                disabled={!stoppable() && ((readsAudio() && !props.buffer) || blocked() || (!!applyLabel() && status().kind !== "ready") || (!!runOnly() && status().kind === "rendering"))}
+                onClick={() => {
+                  if (stoppable()) {
+                    if (previewJob !== null) void api.cancelJob(previewJob);
+                    return;
+                  }
+                  void (applyLabel() ? addMarksAndOpen() : runOnly() ? run(true) : run(false));
+                }}
               >
-                {applyLabel() ?? "Apply"}
+                {stoppable() ? "Stop" : applyLabel() ?? "Apply"}
               </button>
             </div>
           </>

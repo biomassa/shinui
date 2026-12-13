@@ -278,6 +278,58 @@ fn praat_pick_dir(rel: String) -> Result<String, String> {
     Ok(dir.display().to_string())
 }
 
+/// One output device for a device row: the key the script matches, and its label.
+#[derive(serde::Serialize)]
+struct AudioDevice {
+    key: String,
+    label: String,
+}
+
+/// The output devices a device row offers (PlayMultichannel, decided 2026-12-13): the script's
+/// own helper run with `--devices-tsv` in the app's Python venv, so the list matches what the
+/// script will find when it plays.
+#[tauri::command]
+async fn praat_audio_devices(helper: String, state: tauri::State<'_, AppState>) -> Result<Vec<AudioDevice>, String> {
+    let rel = std::path::Path::new(&helper);
+    if rel.is_absolute() || rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err("not a script in the praatAudioTools folder".to_string());
+    }
+    let script = state.config.praat_audiotools_path().join(rel);
+    let python = shinui_core::praat::runner::python_venv_interpreter(&shinui_core::praat::runner::state_dir())
+        .ok_or("no Python venv (Settings ▸ Python)")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = tempfile_dir()?;
+        let out = dir.join("devices.tsv");
+        let run = std::process::Command::new(&python)
+            .arg(&script)
+            .arg("--devices-tsv")
+            .arg(&out)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(&out).map_err(|_| String::from_utf8_lossy(&run.stderr).trim().to_string());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(text?
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.splitn(3, '\t');
+                let (_id, key, label) = (f.next()?, f.next()?, f.next()?);
+                Some(AudioDevice { key: key.to_string(), label: label.to_string() })
+            })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A fresh folder under the system temp folder, for one helper run's files.
+fn tempfile_dir() -> Result<std::path::PathBuf, String> {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join(format!("shinui-devices-{}-{stamp}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
 #[tauri::command]
 fn list_processes(state: tauri::State<'_, AppState>) -> Vec<ProcessSummary> {
     state
@@ -2238,6 +2290,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             praat_pick_dir,
+            praat_audio_devices,
             open_file,
             detect_pitch,
             result_picture,

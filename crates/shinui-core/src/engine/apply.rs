@@ -185,7 +185,11 @@ pub fn build_apply(
     let process = g.add(NodeKind::Process(ProcessNode {
         key: req.key.clone(),
         values: req.values.clone(),
-        seed: None,
+        // A process whose effect is outside its result gets a fresh key each run, so the cache
+        // never stands in for it (PlayMultichannel, 2026-12-13). The seed reaches only the key.
+        seed: def.praat_uncached.then(|| {
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
+        }),
         inlets,
         files: NodeFiles { photo: req.photo.clone() },
     }));

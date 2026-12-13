@@ -232,6 +232,12 @@ in the gui_blocking review and planned to refine while testing.
   Apply greyed until a folder is picked; then a preview, a Report, and Apply opens a new stereo
   file. Spatial_preset Slow Panorama → Width 1, Inertia 0.85; editing one → Custom. Draw_visualization
   → a picture. Needs the venv with PyTorch. **Listen.** **(P)**
+- PlayMultichannel: open a file with more than two channels. "Sound: <name>   (N ch, rate Hz,
+  duration s)" above the rows; Device lists the cards ("System default" first). Apply → the
+  selection plays on the chosen card with all its channels ("Playing…"); Apply reads Stop,
+  and Stop ends playback at once; afterwards "● Played" and a Report. Close and reopen the panel:
+  the device is kept. A selection longer than 2 minutes plays to the end with no question.
+  Changing a row while it plays stops it. **Listen.** **(P)**
 - MatterGestureBridge: "Matter sound file" at the top; "Choose a Matter sound file." and
   Apply greyed until a file is picked. The picker lists wav/flac/aif/aiff/ogg ("All files" as
   the second choice). Preset menu ▸ Factory ▸ Crystalline trace → Griffin_Lim 80, Freeze 0.1,
@@ -281,7 +287,7 @@ in the gui_blocking review and planned to refine while testing.
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## Praat scripts offered as Open in Praat (not reviewed yet)
-- The 5 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
+- The 4 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
   button; each opens in Praat's own window with the selection. **(P)**
 - A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
   display has no venv). Expect Praat's trust window before the script writes a file or runs a command: answer it

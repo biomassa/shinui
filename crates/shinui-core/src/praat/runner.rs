@@ -41,6 +41,23 @@ use crate::model::io::{load_wav, BitDepth};
 use crate::model::praat::plan::PraatPlannedJob;
 
 
+/// Kills a Praat run and every process it started (its process group), then reaps it.
+fn kill_group(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        // `kill -KILL -<pgid>`: the group was created with the child's pid as its id.
+        let _ = StdCommand::new("kill")
+            .arg("-KILL")
+            .arg("--")
+            .arg(format!("-{}", child.id()))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Wall-clock limit for one Praat run before it is killed.
 ///
 /// Generous on purpose. A granular or convolution script on a long selection legitimately takes
@@ -680,6 +697,11 @@ fn run_praat(
     if let Some(path) = textgrid_path {
         command.arg(path);
     }
+    // Its own process group, so stopping a run also stops what the script started with
+    // `runSystem` (PlayMultichannel's Python player, 2026-12-13); killing Praat alone left it
+    // playing.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command
         .current_dir(temp_dir)
         .stdin(Stdio::null())
@@ -704,8 +726,7 @@ fn run_praat(
     let mut poll = crate::cdp::runner::PollBackoff::default();
     let status = loop {
         if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_group(&mut child);
             return Err(PraatError::Cancelled);
         }
         if started.elapsed() >= deadline {
@@ -715,8 +736,7 @@ fn run_praat(
                 overdue(started.elapsed().as_secs());
                 deadline += job.timeout.max(Duration::from_secs(1));
             } else {
-                let _ = child.kill();
-                let _ = child.wait();
+                kill_group(&mut child);
                 return Err(PraatError::TimedOut { seconds: job.timeout.as_secs() });
             }
         }
@@ -2012,6 +2032,8 @@ mod tests {
         let tone = || -> Vec<f32> { (0..88_200).map(|i| (i as f32 * 0.05).sin() * 0.4 * ((i / 5_512) % 2) as f32).collect() };
         let render = |values: &[ParamValue]| {
             let mut job = job_with("", Duration::from_secs(300));
+            // The checkout's plugin, not one installed in the user's Praat folder.
+            job.prefs_dir = prepare_prefs_dir(&std::env::temp_dir().join(format!("shinui-test-prefs-{}", std::process::id())), &checkout);
             job.inputs = vec![vec![tone()]];
             job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
             run(&job).expect("runs")
@@ -2027,6 +2049,110 @@ mod tests {
         let sheared = render(&values);
         assert!(sheared.result[0].iter().any(|x| x.abs() > 0.01), "custom audible");
         assert_ne!(custom.result, sheared.result, "the Field page reaches the script");
+    }
+
+    /// PlayMultichannel: the Device row's key (an unknown one plays on the system default) and
+    /// the log as the report; Stop ends the Python player with Praat, which killing Praat alone
+    /// did not (2026-12-13). Plays silence, so nothing can be heard whatever device it reaches.
+    #[test]
+    fn play_multichannel_plays_and_stop_ends_the_player() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/PlayMultichannel.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_playmultichannel").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        values[idx("Device")] = ParamValue::Text("no-such-device".into());
+        // Latency high: at low, the player underflows while the rest of the suite loads the
+        // CPU, and the script stops with that error.
+        values[idx("Latency")] = ParamValue::Choice(1);
+        let job_for = |seconds: usize, values: &[ParamValue]| {
+            let mut job = job_with("", Duration::from_secs(300));
+            // The checkout's plugin, not one installed in the user's Praat folder.
+            job.prefs_dir = prepare_prefs_dir(&std::env::temp_dir().join(format!("shinui-test-prefs-{}", std::process::id())), &checkout);
+            job.inputs = vec![vec![vec![0.0f32; 44_100 * seconds]; 4]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
+            job
+        };
+        let out = run(&job_for(1, &values)).expect("runs");
+        let report = out.report.unwrap_or_default();
+        assert!(report.contains("Device:   system default") && report.contains("=== DONE ==="), "{report}");
+        assert!(out.result[0].len() < 1_000, "a short placeholder, not a copy of the input");
+        // A listed device's key reaches the script as that device (the PipeWire one, else the
+        // first listed).
+        let tsv = std::env::temp_dir().join(format!("shinui-test-devices-{}.tsv", std::process::id()));
+        let listed = std::process::Command::new(&python)
+            .arg(checkout.join("py/multichannel_play.py"))
+            .arg("--devices-tsv")
+            .arg(&tsv)
+            .status()
+            .is_ok_and(|s| s.success());
+        let rows: Vec<(String, String)> = std::fs::read_to_string(&tsv)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| {
+                let f: Vec<&str> = l.splitn(3, '\t').collect();
+                (f.len() == 3).then(|| (f[1].to_string(), f[2].to_string()))
+            })
+            .collect();
+        std::fs::remove_file(&tsv).ok();
+        assert!(listed && !rows.is_empty(), "no devices listed");
+        let (key, label) = rows.iter().find(|(_, l)| l.contains("pipewire")).unwrap_or(&rows[0]).clone();
+        values[idx("Device")] = ParamValue::Text(key);
+        let out = run(&job_for(1, &values)).expect("runs");
+        let report = out.report.unwrap_or_default();
+        assert!(report.contains(&format!("Device:   {label}")), "{report}");
+        values[idx("Device")] = ParamValue::Text("no-such-device".into());
+        // The players this test process started, by the run folder in their command line.
+        let ours = format!("{TEMP_DIR_PREFIX}{}-", std::process::id());
+        let players = move || {
+            std::fs::read_dir("/proc")
+                .map(|d| {
+                    d.flatten()
+                        .filter_map(|e| std::fs::read(e.path().join("cmdline")).ok())
+                        .map(|c| String::from_utf8_lossy(&c).replace('\0', " "))
+                        .filter(|c| c.contains("multichannel_play.py") && c.contains(&ours) && !c.contains("--devices-tsv"))
+                        .count()
+                })
+                .unwrap_or(0)
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        let watcher = thread::spawn(move || {
+            let started = Instant::now();
+            while players() == 0 && started.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(100));
+            }
+            // Stop once playback is under way: stopped any sooner, the player finds its file
+            // gone with the run's folder and ends by itself, and the test proves nothing.
+            thread::sleep(Duration::from_secs(3));
+            let seen = players();
+            flag.store(true, Ordering::Relaxed);
+            seen
+        });
+        assert!(matches!(run_job(&job_for(30, &values), &cancel, &|_| {}), Err(PraatError::Cancelled)));
+        assert!(watcher.join().unwrap() > 0, "the player never started");
+        thread::sleep(Duration::from_millis(500));
+        let ours = format!("{TEMP_DIR_PREFIX}{}-", std::process::id());
+        let left = std::fs::read_dir("/proc")
+            .map(|d| {
+                d.flatten()
+                    .filter_map(|e| std::fs::read(e.path().join("cmdline")).ok())
+                    .map(|c| String::from_utf8_lossy(&c).replace('\0', " "))
+                    .filter(|c| c.contains("multichannel_play.py") && c.contains(&ours))
+                    .count()
+            })
+            .unwrap_or(0);
+        assert_eq!(left, 0, "the player outlived Stop");
     }
 
     /// MatterGestureBridge: the Matter file row answers the script's read-file dialog; the
@@ -2072,6 +2198,8 @@ mod tests {
         std::fs::create_dir_all(&state).unwrap();
         let render = |values: &[ParamValue]| {
             let mut job = job_with("", Duration::from_secs(300));
+            // The checkout's plugin, not one installed in the user's Praat folder.
+            job.prefs_dir = prepare_prefs_dir(&std::env::temp_dir().join(format!("shinui-test-prefs-{}", std::process::id())), &checkout);
             job.inputs = vec![vec![gesture()]];
             job.state_dir = Some(state.clone());
             job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
@@ -2125,6 +2253,8 @@ mod tests {
         };
         let render = |values: &[ParamValue]| {
             let mut job = job_with("", Duration::from_secs(300));
+            // The checkout's plugin, not one installed in the user's Praat folder.
+            job.prefs_dir = prepare_prefs_dir(&std::env::temp_dir().join(format!("shinui-test-prefs-{}", std::process::id())), &checkout);
             job.inputs = vec![vec![tone()]];
             job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
             run(&job).expect("runs")

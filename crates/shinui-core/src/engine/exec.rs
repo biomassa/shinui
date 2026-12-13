@@ -460,7 +460,9 @@ impl RealExecutor {
 
         // Each job gets its own prefs folder (holding the plugin link), so jobs never share one.
         let prefs_root = PrefsDir::new()?;
-        let timeout = if def.interactive {
+        // A run whose effect is outside its result (PlayMultichannel's playback, as long as the
+        // selection) has no limit either; Stop ends it (decided 2026-12-13).
+        let timeout = if def.interactive || def.praat_uncached {
             Duration::MAX
         } else if planned.picture_name.is_some() {
             crate::praat::DRAWING_TIMEOUT

@@ -1203,6 +1203,18 @@ Sub-steps:
       praat-prefs/matter_gesture_bridge (the engine writes it beside its log, which moved there
       too); other temp files in the run's folder; the Info summary is the Report. Real-Praat
       test: a render from a Matter file, a row change, the cache file.
+- [x] `py/PlayMultichannel.praat` (decided 2026-12-13): a panel process that plays the
+      selection with all its channels on a chosen sound card. Device row lists the cards live
+      (`praat_audio_devices` runs the script's helper with `--devices-tsv`; ParamDef
+      `audio_devices`), "System default" first, keeps its last value (a gone device plays on
+      System default). Apply plays ("Playing…" / "● Played"), reads Stop while playing; no
+      file, no time limit, never served from the cache (`praat_uncached`); its result is a
+      short silence. The dialog's "Sound: …" line shown above the rows (`praat_sound_line`);
+      the rows are plain rows, no page (`praat_pages_as_rows`); the log is the Report.
+      Stopping any Praat run now kills its process group: the Python player outlived Praat
+      before. Five Python-script tests now use the checkout's plugin, not one installed in the
+      user's Praat folder. Real-Praat test (silence): an unknown device → system default, a
+      listed device by its key, Stop ends the player.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

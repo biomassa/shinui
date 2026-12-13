@@ -1343,10 +1343,38 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "why": "folder row required; spatial preset fills its rows",
     },
+    # PlayMultichannel (decided 2026-12-13): a panel process that plays the selection with all
+    # its channels on a chosen sound card; Apply plays (Stop while playing), no file is made;
+    # the Device row lists the cards live and keeps its last value; the log is the Report.
+    "py/PlayMultichannel.praat": {
+        "source_edits": [
+            # The device menu as one row holding the device's key; the script finds the key in
+            # its own live list (an unknown key plays on the system default, as the script's
+            # remembered device does).
+            ('    optionmenu: "Device", defaultIdx\n        option: "System default"\n        for i from 1 to nDev\n            option: deviceLabel$[i]\n        endfor\n',
+             '    sentence: "Device", "SYSTEM_DEFAULT"\n'),
+            ('# ---- Map dropdown choice -> device id, and remember it ----\nif device = 1\n',
+             '# ---- Map dropdown choice -> device id, and remember it ----\ndevice = 1\nfor i from 1 to nDev\n    if deviceKey$[i] = device$\n        device = i + 1\n    endif\nendfor\nif device = 1\n'),
+            # The panel keeps the device; the script's file would land in the plugin checkout.
+            ('writeFile: configFile$, chosenDeviceKey$\n', ""),
+            ('tempDirRaw$ = temporaryDirectory$ + "/"\n', 'tempDirRaw$ = "{run_dir}/"\n'),
+            # Its result is a short silence, not the input: each Play is a run of its own, and a
+            # copy of a long many-channel selection would fill the result cache.
+            ('appendInfoLine: "=== DONE ==="\nselectObject: sound\n',
+             'appendInfoLine: "=== DONE ==="\nCreate Sound from formula: "played", 1, 0, 0.01, 44100, "0"\n'),
+        ],
+        "device_rows": {"Device": "py/multichannel_play.py"},
+        "run_only_when": ([[]], "Playing…", "● Played"),
+        "uncached": True,
+        "sound_line": True,
+        "pages_as_rows": True,
+        "report": True,
+        "why": "device picker from the panel; Apply plays",
+    },
     # MatterGestureBridge (decided 2026-12-13): the Matter file a required file row at the top
     # (its dialog answered from it); its Preset is the panel's preset menu, as the converter
-    # makes it for every such script; the More options page shows while More options is ticked, as in the script; the Matter STFT
-    # cache (Reuse cache) kept in shinui's Praat folder (the engine writes it beside the log);
+    # makes it for every such script; the More options page shows while More options is
+    # ticked, as in the script; the Matter STFT cache (Reuse cache) kept in shinui's Praat folder (the engine writes it beside the log);
     # the other temp files in the run's folder; the Info summary is the Report.
     "py/MatterGestureBridge.praat": {
         "file_choosers": {"matter_sound_file$": ("Matter sound file", "wav,flac,aif,aiff,ogg",
@@ -2685,6 +2713,10 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
                 return f"{variable} is not assigned by a chooseReadFile$ call (upstream changed it?)"
             params.insert(0, Param(name=label, kind="file_path", default=0.0, text_default=extensions,
                                    directory_var=variable, required_when=("", note)))
+        for name, helper in hoist.get("device_rows", {}).items():
+            if name not in names or names[name].kind != "text":
+                return f"no text row {name!r} to make a device picker (upstream changed it?)"
+            names[name].audio_devices = helper
         for name, (folder, extension) in hoist.get("file_rows", {}).items():
             if name not in names:
                 return f"no row {name!r} to make a file picker (upstream renamed it?)"
@@ -3703,6 +3735,9 @@ class Param:
     required_if: list | None = None
     # A picker's starting folder under the app's Praat state folder.
     pick_dir: str = ""
+    # A device picker: the helper (relative to the checkout) that lists output devices with
+    # `--devices-tsv` (PlayMultichannel, 2026-12-13).
+    audio_devices: str = ""
     # The name shown in the panel (`label`) and, for a choice offering fewer options than the
     # script, the script's 1-based number for each (`option_values`). Bolero, 2026-12-11.
     label: str = ""
@@ -5869,6 +5904,12 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append(f"praat_input_any = {toml_groups(ph['input_any'])}")
         if ph.get("mono_when"):
             out.append(f"praat_mono_when = [{toml_groups(ph['mono_when'][0])}, {toml_string(ph['mono_when'][1])}]")
+        if ph.get("uncached"):
+            out.append("praat_uncached = true")
+        if ph.get("sound_line"):
+            out.append("praat_sound_line = true")
+        if ph.get("pages_as_rows"):
+            out.append("praat_pages_as_rows = true")
         if ph.get("run_only_when"):
             when, running, done = ph["run_only_when"]
             out.append(f"praat_run_only = {{ when = {toml_groups(when)}, running = {toml_string(running)}, done = {toml_string(done)} }}")
@@ -5996,6 +6037,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"required_if = {toml_groups(param.required_if)}")
             if param.pick_dir:
                 out.append(f"pick_dir = {toml_string(param.pick_dir)}")
+            if param.audio_devices:
+                out.append(f"audio_devices = {toml_string(param.audio_devices)}")
             if param.auto_seed:
                 out.append(f"praat_auto_seed = {toml_string(param.auto_seed)}")
             if param.key_value_group:

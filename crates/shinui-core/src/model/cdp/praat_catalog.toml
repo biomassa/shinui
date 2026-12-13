@@ -98726,10 +98726,54 @@ short_description = "Multichannel Audio Playback Bridge"
 description = "Multichannel Audio Playback Bridge\n\nPraat cannot reliably play more than two channels. This script exports the selected Sound to a temporary WAV and delegates playback to Python (sounddevice / ASIO / WASAPI). The temporary file is deleted automatically after playback.\n\nSupports any channel count (2, 4, 8, 16 …). Requires a professional audio interface (ASIO/WASAPI) for more than 2 channels on Windows."
 praat_python_rewrite = true
 input = "wav"
-praat_open_in_praat = true
+praat_report = true
+praat_source_edits = [["    optionmenu: \"Device\", defaultIdx\n        option: \"System default\"\n        for i from 1 to nDev\n            option: deviceLabel$[i]\n        endfor\n", "    sentence: \"Device\", \"SYSTEM_DEFAULT\"\n"], ["# ---- Map dropdown choice -> device id, and remember it ----\nif device = 1\n", "# ---- Map dropdown choice -> device id, and remember it ----\ndevice = 1\nfor i from 1 to nDev\n    if deviceKey$[i] = device$\n        device = i + 1\n    endif\nendfor\nif device = 1\n"], ["writeFile: configFile$, chosenDeviceKey$\n", ""], ["tempDirRaw$ = temporaryDirectory$ + \"/\"\n", "tempDirRaw$ = \"{run_dir}/\"\n"], ["appendInfoLine: \"=== DONE ===\"\nselectObject: sound\n", "appendInfoLine: \"=== DONE ===\"\nCreate Sound from formula: \"played\", 1, 0, 0.01, 44100, \"0\"\n"]]
+praat_uncached = true
+praat_sound_line = true
+praat_pages_as_rows = true
+praat_run_only = { when = [[]], running = "Playing…", done = "● Played" }
+praat_pause_titles = ["Multichannel Playback"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+param_notes = [
+  { before = 0, text = "Output device (your sound card)", section = true },
+  { before = 1, text = "Latency: low = ASIO-optimised; high = more stable" },
+]
+
+[[process.params]]
+name = "Device"
+praat_pause_block = 0
+audio_devices = "py/multichannel_play.py"
+description = ""
+automatable = false
+kind = "text"
+default = "SYSTEM_DEFAULT"
+
+[[process.params]]
+name = "Latency"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "choice"
+options = ["low", "high"]
+default = 0
+
+[[process.params]]
+name = "Downmix to stereo if needed"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Print debug info"
+praat_pause_block = 0
+description = ""
+automatable = false
+kind = "toggle"
+default = false
 
 [[process]]
 key = "praat_py_praatpbind"

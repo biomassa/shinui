@@ -962,6 +962,11 @@ pub struct ParamDef {
     /// (Corpus Concatenative Codec's saved Draw contours, decided 2026-12-12).
     #[serde(default)]
     pub pick_dir: Option<String>,
+    /// A device picker: the row holds an output device's key, listed live by this helper
+    /// (relative to the praatAudioTools checkout) run with `--devices-tsv`. PlayMultichannel's
+    /// Device row (decided 2026-12-13).
+    #[serde(default)]
+    pub audio_devices: Option<String>,
     /// Shown while any one of these groups holds; a group holds when each named choice has one
     /// of the listed 1-based options (Kotoński's pages by engine, decided 2026-12-11).
     #[serde(default)]
@@ -1525,6 +1530,19 @@ pub struct ProcessDef {
     /// report, and no file opens (Corpus Concatenative Codec's Build mode).
     #[serde(default)]
     pub praat_run_only: Option<RunOnly>,
+    /// Every run renders again instead of reusing a cached result, with no time limit: the run's
+    /// effect is outside its result (PlayMultichannel plays the selection, decided 2026-12-13).
+    #[serde(default)]
+    pub praat_uncached: bool,
+    /// The panel shows the script's "Sound: name (N ch, rate Hz, duration s)" line for the
+    /// selection (PlayMultichannel's dialog, decided 2026-12-13).
+    #[serde(default)]
+    pub praat_sound_line: bool,
+    /// The panel shows the dialog's rows as plain rows, with no page header (PlayMultichannel,
+    /// whose one dialog holds all its rows; decided 2026-12-13). The script still gets them as
+    /// that dialog's answers.
+    #[serde(default)]
+    pub praat_pages_as_rows: bool,
     /// Extras are numbered by the number their Praat object's name ends with ("voice 2"),
     /// not by position (Corpus Concatenative Codec's voices, decided 2026-12-12).
     #[serde(default)]
@@ -2096,6 +2114,7 @@ mod tests {
             required_when: None,
             required_if: Vec::new(),
             pick_dir: None,
+            audio_devices: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2156,6 +2175,9 @@ mod tests {
             praat_input_any: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
+            praat_uncached: false,
+            praat_sound_line: false,
+            praat_pages_as_rows: false,
             praat_extra_number_from_name: false,
             praat_kept_file: None,
             praat_input_when: None,
@@ -2204,6 +2226,7 @@ mod tests {
             required_when: None,
             required_if: Vec::new(),
             pick_dir: None,
+            audio_devices: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2233,6 +2256,7 @@ mod tests {
             required_when: None,
             required_if: Vec::new(),
             pick_dir: None,
+            audio_devices: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2284,6 +2308,9 @@ mod tests {
             praat_input_any: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
+            praat_uncached: false,
+            praat_sound_line: false,
+            praat_pages_as_rows: false,
             praat_extra_number_from_name: false,
             praat_kept_file: None,
             praat_input_when: None,
@@ -2337,6 +2364,7 @@ mod tests {
             required_when: None,
             required_if: Vec::new(),
             pick_dir: None,
+            audio_devices: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2420,6 +2448,9 @@ mod tests {
             praat_input_any: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
+            praat_uncached: false,
+            praat_sound_line: false,
+            praat_pages_as_rows: false,
             praat_extra_number_from_name: false,
             praat_kept_file: None,
             praat_input_when: None,
@@ -2472,6 +2503,7 @@ mod tests {
             required_when: None,
             required_if: Vec::new(),
             pick_dir: None,
+            audio_devices: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2527,6 +2559,9 @@ mod tests {
             praat_input_any: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
+            praat_uncached: false,
+            praat_sound_line: false,
+            praat_pages_as_rows: false,
             praat_extra_number_from_name: false,
             praat_kept_file: None,
             praat_input_when: None,
@@ -2588,6 +2623,7 @@ mod tests {
             required_when: None,
             required_if: Vec::new(),
             pick_dir: None,
+            audio_devices: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2642,6 +2678,9 @@ mod tests {
             praat_input_any: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
+            praat_uncached: false,
+            praat_sound_line: false,
+            praat_pages_as_rows: false,
             praat_extra_number_from_name: false,
             praat_kept_file: None,
             praat_input_when: None,
@@ -2691,6 +2730,7 @@ mod tests {
             required_when: None,
             required_if: Vec::new(),
             pick_dir: None,
+            audio_devices: None,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2742,6 +2782,9 @@ mod tests {
             praat_input_any: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
+            praat_uncached: false,
+            praat_sound_line: false,
+            praat_pages_as_rows: false,
             praat_extra_number_from_name: false,
             praat_kept_file: None,
             praat_input_when: None,

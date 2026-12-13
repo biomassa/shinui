@@ -168,7 +168,11 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   // first, under the page's own title, else "More settings" (numbered when there are several).
   const [openPages, setOpenPages] = createSignal<Set<number>>(new Set());
   createEffect(on(def, () => setOpenPages(new Set<number>())));
-  const pageOf = (i: number) => (def()?.params[i] as unknown as { praat_pause_block?: number | null })?.praat_pause_block ?? null;
+  // A process whose dialog rows show as plain rows has no pages in the panel (PlayMultichannel).
+  const pageOf = (i: number) =>
+    (def() as unknown as { praat_pages_as_rows?: boolean } | undefined)?.praat_pages_as_rows
+      ? null
+      : (def()?.params[i] as unknown as { praat_pause_block?: number | null })?.praat_pause_block ?? null;
   const pageStarts = (i: number) => pageOf(i) !== null && (i === 0 || pageOf(i - 1) !== pageOf(i));
   const togglePage = (b: number) =>
     setOpenPages((s) => {
@@ -627,6 +631,30 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
               </For>
             </div>
           </Show>
+        </div>
+      );
+    }
+    // A device row (PlayMultichannel, decided 2026-12-13): the output devices the script's
+    // helper lists, "System default" first. A remembered device that is gone shows as System
+    // default, which is also what the script plays on.
+    const helper = (p as unknown as { audio_devices?: string | null }).audio_devices;
+    if (k.kind === "text" && helper) {
+      const [devices, setDevices] = createSignal<{ key: string; label: string }[] | null>(null);
+      const [failed, setFailed] = createSignal<string | null>(null);
+      api.praatAudioDevices(helper).then(setDevices, (e) => setFailed(String(e)));
+      const cur = () => (v()?.Text as string) || "SYSTEM_DEFAULT";
+      const options = () => [
+        { value: "SYSTEM_DEFAULT", label: "System default" },
+        ...(devices() ?? (cur() !== "SYSTEM_DEFAULT" ? [{ key: cur(), label: cur() }] : [])).map((d) => ({ value: d.key, label: d.label })),
+      ];
+      const shown = () => (options().some((o) => o.value === cur()) ? cur() : "SYSTEM_DEFAULT");
+      return (
+        <div class="prm" title={p.description}>
+          <div class="prm-label">
+            <span>{labelOf(p)}</span>
+          </div>
+          <ChoiceField label={p.name} options={options()} value={shown()} onChange={(x) => setValue(i, { Text: x })} />
+          <Show when={failed()}>{(f) => <div class="prm-note-line">{f()}</div>}</Show>
         </div>
       );
     }
