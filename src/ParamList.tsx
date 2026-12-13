@@ -108,8 +108,9 @@ export function shownNow(ctx: ParamListCtx, p: ParamDef): boolean {
   if (any.length > 0) {
     const pick = (name: string) => {
       const j = ctx.def().params.findIndex((q) => q.name === name);
-      const v = j >= 0 ? (ctx.values[j] as { Choice?: number } | undefined) : undefined;
-      return v?.Choice !== undefined ? v.Choice + 1 : -1;
+      const v = j >= 0 ? (ctx.values[j] as { Choice?: number; Toggle?: boolean } | undefined) : undefined;
+      // A toggle as 1 (on) or 0 (off), as in `shown_when`.
+      return v?.Choice !== undefined ? v.Choice + 1 : v?.Toggle !== undefined ? (v.Toggle ? 1 : 0) : -1;
     };
     if (!any.some((g) => g.every(([name, opts]) => opts.includes(pick(name))))) return false;
   }
@@ -733,7 +734,9 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
                 {pageTitle(pageOf(i())!)}
               </button>
             </Show>
-            <Show when={pageOf(i()) === null || openPages().has(pageOf(i())!)}>
+            {/* A hidden page hides its section notes too, even when it was left open
+                (LatentSTFTDecoder's Details page, 2026-12-13). */}
+            <Show when={pageOf(i()) === null || (openPages().has(pageOf(i())!) && pageVisible(pageOf(i())!))}>
               <For each={notesBefore(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>
               <Show when={!ctx.hidden(p, i()) && shownNow(ctx, p)}>{Param(p, i())}</Show>
               <For each={notesAfter(i())}>{(n) => <div class="prm-group">{n.text}</div>}</For>

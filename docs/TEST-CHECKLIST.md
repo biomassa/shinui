@@ -232,6 +232,12 @@ in the gui_blocking review and planned to refine while testing.
   Apply greyed until a folder is picked; then a preview, a Report, and Apply opens a new stereo
   file. Spatial_preset Slow Panorama → Width 1, Inertia 0.85; editing one → Custom. Draw_visualization
   → a picture. Needs the venv with PyTorch. **Listen.** **(P)**
+- LatentSTFTDecoder: no Details page at first. Edit details on → "Details - Latent STFT
+  Decoder"; Processing Fast → Latent_size 6, Epochs 15, Vae_freq 16, Vae_frames 8; STFT Spectral
+  → N_fft 1024, Hop_length 256, Patch_frames 64; editing Latent_size → Processing Custom, and the
+  page stays with Edit details off; Deep with STFT not Custom → page and its headings gone. A
+  preview and a Report ("=== COMPLETE ==="). Draw_visualization on → a picture. Needs the venv.
+  **Listen.** **(P)**
 - FluidEventFields: a named preset → preview and a Report ("Events detected …"); no pages.
   Preset Custom → the four pages "Custom 1 of 4: Analysis" … "Custom 4 of 4: Output"; changing
   Field type changes the preview. Draw_visualization on → a picture under the preview.
@@ -266,7 +272,7 @@ in the gui_blocking review and planned to refine while testing.
 - The hands-on review of the node window as a whole is still open (PLAN.md).
 
 ## Praat scripts offered as Open in Praat (not reviewed yet)
-- The 7 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
+- The 6 scripts in docs/praat-review-queue.md appear in PROCESSES with an "Open in Praat"
   button; each opens in Praat's own window with the selection. **(P)**
 - A py/ one (e.g. Envelope Editor) → runs with shinui's Python venv. **Not checked** (the test
   display has no venv). Expect Praat's trust window before the script writes a file or runs a command: answer it

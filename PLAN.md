@@ -1188,6 +1188,12 @@ Sub-steps:
       folder of audio files."; its blank-field note dropped); Spatial_preset fills Width and
       Inertia (editing switches to Custom; its Custom-only note dropped); the Info summary is the
       Report; temp files in the run's folder. Real-Praat test with a folder of tones.
+- [x] `py/LatentSTFTDecoder.praat` (decided 2026-12-13): native. The Details page shows while
+      Edit details is ticked or either character menu is Custom, as in the script (`shown_any`
+      now reads toggles); Processing character and STFT character each fill their rows on the
+      page (`preset_menus` takes a list); the Info summary is the Report; temp files in the
+      run's folder. A hidden page no longer leaves its section headings in the panel.
+      Real-Praat test: a hidden page is not read, a shown one is.
 - [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
       settings" toggles
 

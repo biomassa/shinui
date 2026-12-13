@@ -96654,10 +96654,51 @@ short_description = "Latent STFT Decoder"
 description = "Latent STFT Decoder\n\nTrains a compact MLP Beta-VAE on downsampled log-magnitude STFT patches extracted from event-segmented audio, then navigates the latent space to synthesise new audio via decoded magnitude shapes.\n\nWaveform reconstruction modes: borrow     — decoded magnitude shaped by a K-neighbour complex-STFT mixture (phase comes from the real-event mixture) griffinlim — iterative Griffin-Lim phase reconstruction\n\nLatent navigation modes: interpolate  — smooth cyclic interpolation through event latents random_walk  — seeded walk from a real event, with occasional jumps drift        — directed coherent drift with momentum"
 praat_python_rewrite = true
 input = "wav"
-praat_open_in_praat = true
+praat_report = true
+praat_source_edits = [["temporaryDirectory$ + \"/temp_stftdec_input.wav\"", "\"{run_dir}/temp_stftdec_input.wav\""], ["temporaryDirectory$ + \"/temp_stftdec_events.csv\"", "\"{run_dir}/temp_stftdec_events.csv\""], ["temporaryDirectory$ + \"/temp_stftdec_output.wav\"", "\"{run_dir}/temp_stftdec_output.wav\""], ["temporaryDirectory$ + \"/temp_stftdec_stats.txt\"", "\"{run_dir}/temp_stftdec_stats.txt\""], ["temporaryDirectory$ + \"/temp_stftdec_pyprobe.ok\"", "\"{run_dir}/temp_stftdec_pyprobe.ok\""]]
+praat_pause_titles = ["Details - Latent STFT Decoder"]
 output = "wav"
 stereo_native = true
 output_is_stereo = false
+param_notes = [
+  { before = 8, text = "Learning / VAE", section = true },
+  { before = 13, text = "STFT geometry", section = true },
+  { before = 16, text = "Reconstruction / source continuity", section = true },
+  { before = 19, text = "Motion (Random walk / Drift only)", section = true },
+  { before = 22, text = "Output / reproducibility", section = true },
+]
+
+[[process.praat_preset_menus]]
+param = "Processing_character"
+custom = 4
+[[process.praat_preset_menus.options]]
+option = 1
+values = [["Beta_(KL_weight)", "0.5"], ["Epochs", "15.0"], ["Latent_size", "6.0"], ["Vae_frames", "8.0"], ["Vae_freq", "16.0"]]
+[[process.praat_preset_menus.options]]
+option = 2
+values = [["Beta_(KL_weight)", "0.5"], ["Epochs", "30.0"], ["Latent_size", "8.0"], ["Vae_frames", "16.0"], ["Vae_freq", "32.0"]]
+[[process.praat_preset_menus.options]]
+option = 3
+values = [["Beta_(KL_weight)", "0.5"], ["Epochs", "60.0"], ["Latent_size", "16.0"], ["Vae_frames", "24.0"], ["Vae_freq", "48.0"]]
+
+[[process.praat_preset_menus]]
+param = "STFT_character"
+custom = 6
+[[process.praat_preset_menus.options]]
+option = 1
+values = [["Hop_length", "64.0"], ["N_fft", "256.0"], ["Patch_frames", "16.0"]]
+[[process.praat_preset_menus.options]]
+option = 2
+values = [["Hop_length", "64.0"], ["N_fft", "256.0"], ["Patch_frames", "32.0"]]
+[[process.praat_preset_menus.options]]
+option = 3
+values = [["Hop_length", "128.0"], ["N_fft", "512.0"], ["Patch_frames", "32.0"]]
+[[process.praat_preset_menus.options]]
+option = 4
+values = [["Hop_length", "256.0"], ["N_fft", "1024.0"], ["Patch_frames", "64.0"]]
+[[process.praat_preset_menus.options]]
+option = 5
+values = [["Hop_length", "128.0"], ["N_fft", "1024.0"], ["Patch_frames", "64.0"]]
 
 [[process.params]]
 name = "Processing_character"
@@ -96723,6 +96764,235 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process.params]]
+name = "Latent_size"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 8.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Beta_(KL_weight)"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.5
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Epochs"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 30.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Vae_freq"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 32.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Vae_frames"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 16.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "N_fft"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 512.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Hop_length"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 128.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Patch_frames"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 32.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "K_neighbors"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 4.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Visit_weight"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 2.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Visit_decay"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.92
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Step_size"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.3
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Temperature"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.25
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "P_jump"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 0.01
+default = 0.05
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Normalize_mode"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["none", "peak", "rms"]
+default = 2
+
+[[process.params]]
+name = "Seed"
+praat_pause_block = 0
+shown_any = [[["Edit_details", [1]]], [["Processing_character", [4]]], [["STFT_character", [6]]]]
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 42.0
+exponential = false
+scale = "plain"
+integer = true
 
 [[process]]
 key = "praat_py_latentspat"

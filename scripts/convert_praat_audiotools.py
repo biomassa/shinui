@@ -1343,6 +1343,25 @@ PAUSE_HOISTS: dict[str, dict] = {
         "new_buffer": True,
         "why": "folder row required; spatial preset fills its rows",
     },
+    # LatentSTFTDecoder (decided 2026-12-13): the Details page shows while Edit details is ticked
+    # or either character menu is Custom, as in the script; each menu fills its rows on the page
+    # (editing one switches that menu to Custom); the Info summary is the Report; its temp files
+    # go to the run's folder.
+    "py/LatentSTFTDecoder.praat": {
+        "block_shown_any": {0: [[["Edit_details", [1]]], [["Processing_character", [4]]],
+                                [["STFT_character", [6]]]]},
+        "preset_menus": [("Processing_character", "processing_character", 4),
+                         ("STFT_character", "sTFT_character", 6)],
+        "source_edits": [
+            ('temporaryDirectory$ + "/temp_stftdec_input.wav"', '"{run_dir}/temp_stftdec_input.wav"'),
+            ('temporaryDirectory$ + "/temp_stftdec_events.csv"', '"{run_dir}/temp_stftdec_events.csv"'),
+            ('temporaryDirectory$ + "/temp_stftdec_output.wav"', '"{run_dir}/temp_stftdec_output.wav"'),
+            ('temporaryDirectory$ + "/temp_stftdec_stats.txt"', '"{run_dir}/temp_stftdec_stats.txt"'),
+            ('temporaryDirectory$ + "/temp_stftdec_pyprobe.ok"', '"{run_dir}/temp_stftdec_pyprobe.ok"'),
+        ],
+        "report": True,
+        "why": "Details page shown as in the script; character menus fill its rows",
+    },
     # FluidEventFields (decided 2026-12-13): the four Custom pages show only with Preset Custom,
     # as in the script; the Info summary is the Report; its temp files go to the run's folder
     # (fixed names in /tmp would be shared by two runs at once).
@@ -2661,6 +2680,14 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
             preset_menus = if_chain_preset_menu(source, params, *hoist["preset_menus"])
             if isinstance(preset_menus, str):
                 return preset_menus
+        elif isinstance(hoist.get("preset_menus"), list):
+            # Several menus, each filling its own rows (LatentSTFTDecoder, decided 2026-12-13).
+            preset_menus = []
+            for spec in hoist["preset_menus"]:
+                one = if_chain_preset_menu(source, params, *spec)
+                if isinstance(one, str):
+                    return one
+                preset_menus += one
         return [Process(key=key_for(top, stem), bin=str(rel).replace("\\", "/"),
                         title=title_for(stem), group=GROUP_DIRS[top], params=params,
                         inputs=inputs, description=description,

@@ -2029,6 +2029,53 @@ mod tests {
         assert_ne!(custom.result, sheared.result, "the Field page reaches the script");
     }
 
+    /// LatentSTFTDecoder: with the Details page hidden the character menus decide and the page's
+    /// rows are not read; with Edit details on the page reaches the script; the Info summary is
+    /// kept as the report (2026-12-13).
+    #[test]
+    fn latent_stft_decoder_reads_its_details_page_only_when_shown() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/LatentSTFTDecoder.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_latentstftdecoder").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        // Processing Fast, with the rows the menu fills in the panel.
+        values[idx("Processing_character")] = ParamValue::Choice(0);
+        for (n, v) in [("Latent_size", 6.0), ("Epochs", 15.0), ("Vae_freq", 16.0), ("Vae_frames", 8.0)] {
+            values[idx(n)] = ParamValue::Number(v);
+        }
+        // Bursts of two pitches: events to segment.
+        let tone = || -> Vec<f32> {
+            (0..88_200).map(|i| (i as f32 * if (i / 11_025) % 4 < 2 { 0.05 } else { 0.08 }).sin() * 0.4 * ((i / 5_512) % 2) as f32).collect()
+        };
+        let render = |values: &[ParamValue]| {
+            let mut job = job_with("", Duration::from_secs(300));
+            job.inputs = vec![vec![tone()]];
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 1).expect("plans");
+            run(&job).expect("runs")
+        };
+        let out = render(&values);
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01), "audible");
+        let report = out.report.clone().unwrap_or_default();
+        assert!(report.contains("=== COMPLETE ===") && report.contains("Processing: Fast"), "{report}");
+        values[idx("Seed")] = ParamValue::Number(7.0);
+        let hidden = render(&values);
+        assert_eq!(out.result, hidden.result, "a hidden page is not read");
+        values[idx("Edit_details")] = ParamValue::Toggle(true);
+        let shown = render(&values);
+        assert_ne!(out.result, shown.result, "the shown page reaches the script");
+    }
+
     /// Envelope Editor: the four lanes drawn in shinui go to the script as its JSON; one pass
     /// renders a stereo result (the loop and its Keep dialog are gone). Flat lanes give the input
     /// in both channels at -3 dB (equal-power centre); a pan to the right empties the left channel
