@@ -984,7 +984,7 @@ Sub-steps:
         failed with "Cannot send message"; the child is now waited for on a thread.
         Not checked: a full animation run with sound.
   - [x] `Spatial & Surround/Spatial_Dramaturgy_Composer.praat` (decided 2026-12-10): both detail
-        pages in the panel (Show details hidden, locked on); "Draw" dramaturgy is drawn in
+        pages in the panel (Show details hidden, locked on; restored 2026-12-14, see below); "Draw" dramaturgy is drawn in
         shinui's curve editor over the waveform (0 calm … 1 maximal), starting as the script's
         arch scaled to the selection, shown only in Draw mode; result always a new file. The
         Mapping rows always show the current strategy's lines and follow Spatial strategy /
@@ -1038,7 +1038,7 @@ Sub-steps:
         Bell Analysis: Preview runs the analysis, Report section + picture, no Apply. Bell
         Synthesis / Resynthesis: a "Bell synthesis" page shown only in that mode, with the
         script's "Standards" button (resets the page), Save_WAV hidden; Apply → new file. Bell
-        analysis options page shown only in Bell Analysis mode (Bell_options_dialog locked on).
+        analysis options page shown only in Bell Analysis mode (Bell_options_dialog locked on; restored 2026-12-14: the page shows in Bell Analysis with the toggle ticked).
         Export_files and Output_directory kept (folder picker; empty = home folder, as the
         script's "default"). Built: `block_shown_when`, `praat_apply_when`, `praat_page_reset`;
         a page heading hides when none of its rows show; notes before a page's first row open
@@ -1051,7 +1051,7 @@ Sub-steps:
         2026-12-11): the ";"-separated folder fields become folder lists ("Add folder…", each
         folder with ×, joined by ";"; Interplay's voices 2-4, A first); an empty list greys
         Preview/Apply with "Add a folder for Corpus A." / "Add a folder for Corpus B." / "Add at
-        least 2 voice folders."; the settings pages always in the panel, their toggles hidden;
+        least 2 voice folders."; the settings pages always in the panel, their toggles hidden (restored 2026-12-14);
         Interplay keeps Export_files with a folder picker, and with it on and no folder: "Choose an
         export folder, or turn Export_files off." Generators: no input, a new file.
         Also decided: Interplay's cache rows and Validation folder hidden (each run is a fresh
@@ -1068,7 +1068,7 @@ Sub-steps:
   - [x] `Generative & Synthesis/Kotoński_FSM_Event_Generator.praat` v2.0.2 (decided 2026-12-11):
         its four pages each shown only when its engine runs (Legacy: Preset 4-6 or profile
         Legacy; Etude/Micro/AELA by Preset), Creative-extension rows only with that profile,
-        Advanced_settings hidden; the Legacy page filled from the chosen preset and updated when
+        Advanced_settings hidden (restored 2026-12-14); the Legacy page filled from the chosen preset and updated when
         it changes, editing a row switches Preset to Custom; runs with nothing open, Sound_source
         "Selected Sound object" uses the active file's selection, and with no file open: "Open a
         file to use as source."; Research_report kept, shown in the Report section.
@@ -1094,7 +1094,7 @@ Sub-steps:
         - Compositional_preset and Playback_preset fill the rows they set (main form and pages,
           read from the script); editing such a row switches to Manual / Custom; page 0 (the
           review) dropped.
-        - Advanced page always available with its Standards button, Advanced_settings hidden;
+        - Advanced page always available with its Standards button, Advanced_settings hidden (restored 2026-12-14: the page shows with Advanced_settings or Playback_preset Custom; "Open the repetitions as files" moved to the main rows);
           live-only rows hidden (Sample_rate, Session_minutes, Feedback_protection,
           Calibration_sound; also Input_device, Output_device, Live_prospective_duration_s).
         - Save_performance / Save_folder replaced by a toggle "Open the repetitions as files":
@@ -1142,7 +1142,7 @@ Sub-steps:
         machinery they added (pages, side files, save-file dialogs) and their real-Praat tests
         (marked ignored) stay for when they come back.
 - [x] `py/CorpusMosaic.praat` (decided 2026-12-12): native. The detail dialog is a "Preset
-      parameters" page always in the panel, filled by the preset (Edit_preset_parameters locked
+      parameters" page always in the panel (restored 2026-12-14: shows with Edit_preset_parameters or Preset Custom), filled by the preset (Edit_preset_parameters locked
       on); Corpus_folder a required row ("Choose a corpus folder.", `required_when` with an
       empty toggle = always); trust granted in the run copy; Stereo_comparison opens
       "<result> – comparison" beside the mono mosaic (extras keyed by a choice: on past its first
@@ -1270,8 +1270,21 @@ Sub-steps:
       file changes (all generators, GranularNavigationEngine, VoidMosaic). Real-Praat test with
       a virtual MIDI port standing in for the ring; engine test for opening a cached result.
       Review queue now empty.
-- [ ] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
-      settings" toggles
+- [x] Afterwards: review the other 26 `gui_blocking` scripts and the locked "advanced
+      settings" toggles (2026-12-14). The 26 were all covered by the review above (none is
+      excluded as `gui_blocking` any more). The toggles: every one of the 90 page toggles
+      (Advanced_settings, Show parameters, Edit_details …; TinySOL's is in an excluded script)
+      is a row again with the script's own default, and each page shows exactly when the
+      script would open it (user: restore every toggle, the six decided earlier too; follow
+      the script's own conditions). The converter's `lock_on` is now `page_toggles`: a page
+      under a plain `if toggle` gets "while ticked", added to any condition it had; 14
+      scripts carry `page_shown_any` written from their guards ("toggle or Custom preset",
+      Bolero's Playback_preset 6 / Offline_duration, Stereo_Mixer's "more than 4 inputs" via
+      `@inputs`, HierarchicalRecomposition's "not Custom"); any other guard is a converter
+      error. A page toggle is never a drawing switch (`praat_page_toggle`). Bolero's "Open
+      the repetitions as files" moved to the main rows (`praat_app_row`, value through
+      `{row:Name}` in a source edit). Sweep `SHINUI_PRAAT_PAGES_SMOKE=1`: every one with
+      toggles off and on.
 
 ### M2″. Full praatAudioTools coverage (user, 2026-12-07)
 The user wants **everything the author ships** to be usable from shinui. That includes the

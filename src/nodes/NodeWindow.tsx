@@ -77,6 +77,8 @@ const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab
 const PICTURE_COLOR = "#b4befe";
 /** A Praat drawing switch, by name: the core's `praat::plan::is_picture_toggle_name`. */
 const isPictureToggleName = (name: string) => ["draw", "show", "visuali"].some((p) => name.toLowerCase().startsWith(p));
+/** A drawing switch: by name, but never a toggle that opens a settings page (2026-12-14). */
+const isPictureToggle = (p: { kind: string; name: string }) => p.kind === "toggle" && isPictureToggleName(p.name) && !(p as unknown as { praat_page_toggle?: boolean }).praat_page_toggle;
 const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1", builtin: "#f5c2e7" };
 
 /** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
@@ -1045,7 +1047,7 @@ export default function NodeWindow() {
   function pictureToggles(n: PNode): number[] {
     if (n.kind.type !== "process" || summary(n.kind.key)?.backend !== "praat") return [];
     const d = procDef(n);
-    return (d?.params ?? []).flatMap((p, i) => (p.kind === "toggle" && isPictureToggleName(p.name) ? [i] : []));
+    return (d?.params ?? []).flatMap((p, i) => (isPictureToggle(p) ? [i] : []));
   }
   const cablePath = (a: [number, number], b: [number, number]) => {
     const dx = Math.max(40, Math.abs(b[0] - a[0]) / 2);
@@ -2433,7 +2435,7 @@ export default function NodeWindow() {
         // Formant data comes in on the node's formant inlet (M1′ L).
         p.kind === "formant_buffer_ref" ||
         // A drawing switch follows the picture cable here (decided 2026-12-09).
-        (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && isPictureToggleName(p.name)) || (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && p.name.toLowerCase().startsWith("play")),
+        (summary(k()?.key ?? "")?.backend === "praat" && isPictureToggle(p)) || (summary(k()?.key ?? "")?.backend === "praat" && p.kind === "toggle" && p.name.toLowerCase().startsWith("play")),
       curveOf: (i: number) => ((d()?.params[i] as unknown as { praat_drawn_curve?: null })?.praat_drawn_curve ?? null) as never,
       laneRange: (i: number): [number, number] => {
         const p = d()?.params[i] as unknown as { min: number; max: number };

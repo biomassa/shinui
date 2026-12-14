@@ -543,7 +543,10 @@ export default function ProcessPanel(props: {
         const t = d.params.findIndex((q) => q.name === k.required_when![0]);
         const cond = (p as unknown as { required_if?: [string, number[]][][] }).required_if ?? [];
         const on = k.required_when[0] === "" ? cond.length === 0 || (groupsHold(cond) && shownNow({ def: () => d, values } as unknown as ParamListCtx, p)) : (values[t] as { Toggle?: boolean } | undefined)?.Toggle;
-        if (on) out.push(k.required_when[1]);
+        // Not for a row on a page that is closed: the script does not read it (2026-12-14).
+        const pb = (p as unknown as { praat_pause_block?: number | null }).praat_pause_block;
+        const onClosedPage = pb !== null && pb !== undefined && !shownNow({ def: () => d, values, inputCount } as unknown as ParamListCtx, p);
+        if (on && !onClosedPage) out.push(k.required_when[1]);
       }
     });
     // A mono-only mode with a selection of more channels (Corpus Concatenative Codec).

@@ -955,7 +955,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # octave` is an optionmenu the script maps to 12/24/36/48 *after* the page, so the hoisted
     # index still lands on the right value.
     "Spectral/Pitch_Class_Spectral_Gravity.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "advanced analysis settings, moved off the main form",
     },
     # New in the 2026-10-04 bump, all three in `py/`. The two IRCAM reworks were catalogued
@@ -973,14 +973,16 @@ PAUSE_HOISTS: dict[str, dict] = {
     # A new script. Its advanced page sits behind a plain form boolean, locked like the other
     # `*advanced_settings` toggles here.
     "py/LatentPbind.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "advanced settings page, moved off the main form",
     },
     # New in the 2026-10-05 bump. Two pages behind `if show_parameters or preset = 21`; the
     # toggle is a plain form boolean, locked like the other `*_settings` toggles here, so the
     # pages always apply (the user chose this over leaving presets 1-20 as the author's own).
     "Generative & Synthesis/Self_Oscillating_FDN_Synthesizer.praat": {
-        "lock_on": ["Show parameters"],
+        "page_toggles": ["Show parameters"],
+        # Its own page conditions (show_parameters or preset = 21).
+        "page_shown_any": {0: [[['Show parameters', [1]]], [['Internal Preset', [21]]]], 1: [[['Show parameters', [1]]], [['Internal Preset', [21]]]]},
         "why": "network and excitation/advanced pages, moved off the Show parameters toggle",
     },
     # New in the 2026-10-05 bump. Three pages: an unconditional "which Sound is the source?"
@@ -990,7 +992,9 @@ PAUSE_HOISTS: dict[str, dict] = {
     # the user's rule is that every option shown is under their control. The cost is the same as
     # the FDN's: the page values overwrite what a preset sets, so Preset steers little.
     "Reverb/Creative_Convolution.praat": {
-        "lock_on": ["Show parameters"],
+        "page_toggles": ["Show parameters"],
+        # Its own page conditions (show_parameters or preset = 10).
+        "page_shown_any": {1: [[['Show parameters', [1]]], [['Internal Preset', [10]]]], 2: [[['Show parameters', [1]]], [['Internal Preset', [10]]]]},
         "why": "role page (which Sound is the source) plus kernel and mix pages",
         # The role page's options are the two Sounds' names, `option: nameA$` / `nameB$`. The
         # driver reads the inputs in order, so option 1 is the first input.
@@ -1012,11 +1016,15 @@ PAUSE_HOISTS: dict[str, dict] = {
     # (`if show_details or preset = 7`, `if show_parameters or preset = 5`), locked on like the
     # FDN and Creative Convolution so every row in the dialog applies.
     "AI & Adaptive/Anti_Similarity_Spectral_Resistance.praat": {
-        "lock_on": ["Show details"],
+        "page_toggles": ["Show details"],
+        # Its own page conditions (show_details or preset = 7).
+        "page_shown_any": {0: [[['Show details', [1]]], [['Internal Preset', [7]]]], 1: [[['Show details', [1]]], [['Internal Preset', [7]]]]},
         "why": "analysis/behaviour and temporal/spectral pages, moved off the Show details toggle",
     },
     "Reverb/Stereo_Velvet_Noise_Reverb.praat": {
-        "lock_on": ["Show parameters"],
+        "page_toggles": ["Show parameters"],
+        # Its own page conditions (show_parameters or preset = 5).
+        "page_shown_any": {0: [[['Show parameters', [1]]], [['Internal Preset', [5]]]]},
         "why": "parameters page, moved off the Show parameters toggle",
     },
     # New in the 2026-10-19 bump. Seven dynamics settings on one page behind
@@ -1024,7 +1032,9 @@ PAUSE_HOISTS: dict[str, dict] = {
     # the other new scripts so every row applies. The page's title is built from `modeName$`,
     # which the rewrite does not need.
     "Dynamics & Envelope/Intelligent_Mastering_Maximizer.praat": {
-        "lock_on": ["Show_dynamics_settings"],
+        "page_toggles": ["Show_dynamics_settings"],
+        # Its own page conditions (show_dynamics_settings or mode = 7).
+        "page_shown_any": {0: [[['Show_dynamics_settings', [1]]], [['Mode', [7]]]]},
         "why": "dynamics settings page, moved off the Show dynamics settings toggle",
     },
     # Guarded by `if preset = 1` (Custom). Its `else` branch already assigns the same variables
@@ -1042,7 +1052,9 @@ PAUSE_HOISTS: dict[str, dict] = {
     # script assigns all eight to 1.0 above the `if`, so a run that skips the block gets the
     # same numbers it always did.
     "Spatial & Surround/Stereo_Mixer.praat": {
-        "lock_on": ["Edit_custom_gains_5_to_8"],
+        "page_toggles": ["Edit_custom_gains_5_to_8"],
+        # Its own page conditions (preset = 1 and numSounds > 4 and the toggle (@inputs: the panel's input count)).
+        "page_shown_any": {0: [[['Preset', [1]], ['@inputs', [5, 6, 7, 8]], ['Edit_custom_gains_5_to_8', [1]]]]},
         "why": "Custom gains for Sounds 5-8, moved off the form to keep it compact",
     },
     # Arrived in the 2026-08-30 bump, which moved most of each script's form onto a `beginPause`
@@ -1088,13 +1100,13 @@ PAUSE_HOISTS: dict[str, dict] = {
     # seeded from the preset, so they are auto fields. Nothing is unreachable: Manual plus typed
     # grid values gives every combination.
     "py/Spectral_Noise_Shaping.praat": {
-        "lock_on": ["Show_advanced_settings"],
+        "page_toggles": ["Show_advanced_settings"],
         "omit_rows": {0: ["Variation", "Spectral continuity"]},
         "auto_rows": {(0, "Chunk size"): "chunk_size", (0, "Hop length"): "hop_length"},
         "why": "advanced settings page (analysis grid, sample rate, mode options)",
     },
     "Dynamics & Envelope/Audio_Quantizer.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "blocks": [0],
         "why": "advanced settings page (onset detection and resynthesis detail)",
     },
@@ -1208,7 +1220,7 @@ PAUSE_HOISTS: dict[str, dict] = {
         "why": "page browser and PNG folder handled by the app's score viewer",
     },
     "Spatial & Surround/Spatial_Trajectory_Painter.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "lock_values": {"Output_name": "movement_output"},
         "titles": {0: "Distance and rendering details"},
         "why": "distance and rendering details page",
@@ -1217,7 +1229,9 @@ PAUSE_HOISTS: dict[str, dict] = {
     # the drawing (DRAWING_HOISTS). Show_details only gates the pages, so it is locked on. The
     # result has its own channel count, so it always opens as a new file.
     "Spatial & Surround/Spatial_Dramaturgy_Composer.praat": {
-        "lock_on": ["Show details"],
+        "page_toggles": ["Show details"],
+        # Its own page conditions (show_details or spatial_strategy = 14).
+        "page_shown_any": {1: [[['Show details', [1]]], [['Spatial strategy', [14]]]]},
         "blocks": [0, 1],
         "new_buffer": True,
         "titles": {0: "Dramaturgy and behaviour", 1: "Mapping (min max dir curve influence)"},
@@ -1237,7 +1251,7 @@ PAUSE_HOISTS: dict[str, dict] = {
             ("    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"),
             (BOLERO_REVIEW_OLD, BOLERO_REVIEW_NEW),
             ("saveWordUsed$ = saveWord$[save_performance]\n",
-             "if open_the_repetitions_as_files\n    save_performance = 3\n    save_folder$ = \"{run_dir}/repetitions\"\nelse\n    save_performance = 1\nendif\n"
+             "if {row:Open the repetitions as files}\n    save_performance = 3\n    save_folder$ = \"{run_dir}/repetitions\"\nelse\n    save_performance = 1\nendif\n"
              "saveWordUsed$ = saveWord$[save_performance]\n"),
             ("        if duration_choice = 1\n            offline_duration = 1\n",
              "        appendInfoLine: \"Duration conflict: \", odName$[offline_duration], \" would have to scale the delays; in \", cdName$[continuous_delay_architecture], \" they are compositional decisions and are never scaled.\"\n"
@@ -1246,7 +1260,9 @@ PAUSE_HOISTS: dict[str, dict] = {
         ],
         "lock_values": {"Source": "Selected Sound (offline render)",
                         "Input_device": "default", "Output_device": "default"},
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
+        # Its own page conditions (advanced: advanced_settings (set by Playback_preset 6); offline: offline_duration > 1 or advanced_settings).
+        "page_shown_any": {1: [[['Advanced_settings', [1]]], [['Playback_preset', [6]]]], 4: [[['Offline_duration', [2, 3, 4]]], [['Advanced_settings', [1]]]]},
         "blocks": [1, 2, 3, 4, 5, 7, 8, 9, 10, 12],
         "keep_blocks": [0],
         "titles": {1: "Advanced", 2: "Compositional process", 3: "Temporal organization",
@@ -1255,7 +1271,8 @@ PAUSE_HOISTS: dict[str, dict] = {
                    9: "Spatial counterpoint", 10: "Structural counterpoint", 12: "Duration"},
         # "Open the repetitions as files" in place of Save_performance / Save_folder: the engine
         # saves the separate repetitions into the run's own folder, and they come back as files.
-        "extra_rows": [(1, "Open the repetitions as files", False)],
+        # On the main rows, whatever the Advanced toggle says (decided 2026-12-14).
+        "extra_rows": [(None, "Open the repetitions as files", False)],
         "extra_sounds": ["Open the repetitions as files", "Bolero_Repetitions"],
         "extra_label": "repetition",
         "extra_split_channels": True,
@@ -1638,7 +1655,9 @@ PAUSE_HOISTS: dict[str, dict] = {
     # (editing a row switches to Custom); the corpus folder required (no folder dialog during the
     # run); trust granted in the run copy; the stereo comparison opens beside the mosaic.
     "py/CorpusMosaic.praat": {
-        "lock_on": ["Edit_preset_parameters"],
+        "page_toggles": ["Edit_preset_parameters"],
+        # Its own page conditions (preset$ = "Custom" or edit_preset_parameters).
+        "page_shown_any": {0: [[['Internal Preset', [1]]], [['Edit_preset_parameters', [1]]]]},
         "titles": {0: "Preset parameters"},
         "source_edits": [("    if not askForTrust ()\n", "    if 0\n")],
         "required_when": {"Corpus_folder": ["", "Choose a corpus folder."]},
@@ -1653,7 +1672,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # Etude / Micro / AELA by preset); Creative-extension rows only with that profile; reads the
     # selection only with Sound_source = Selected Sound object; Research_report in the Report.
     "Generative & Synthesis/Kotoński_FSM_Event_Generator.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "titles": {0: "AELA planner", 1: "Etude planner", 2: "Microstructures montage", 3: "Legacy FSM engine"},
         "block_shown_any": {
             0: [[["Internal Preset", [3]], ["Generation_profile", [1, 2]]]],
@@ -1677,7 +1696,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # the panel. Interplay: caches and validation hidden (each run is a fresh Praat), the export
     # folder required while Export_files is on, voices as extra files beside the mix.
     "Dynamics & Envelope/Gestural_Correspondence.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "titles": {0: "Advanced settings"},
         "folder_lists": {"Corpus_A_folders": [1, 0, "Add a folder for Corpus A."],
                          "Corpus_B_folders": [1, 0, "Add a folder for Corpus B."]},
@@ -1687,7 +1706,7 @@ PAUSE_HOISTS: dict[str, dict] = {
         "why": "advanced page; corpus folders as folder lists",
     },
     "Dynamics & Envelope/Gestural_Interplay.praat": {
-        "lock_on": ["Edit_matching_and_timing", "Edit_mix_output_and_cache"],
+        "page_toggles": ["Edit_matching_and_timing", "Edit_mix_output_and_cache"],
         "titles": {0: "Matching and timing", 1: "Mix and output"},
         "folder_lists": {"Voice_folders_(A;B;C;D_separated_by_;)": [2, 4, "Add at least 2 voice folders."]},
         "omit_rows": {1: ["Keep caches between runs", "Use analysis cache", "Audio cache MB", "Cache action", "Validation folder"]},
@@ -1706,7 +1725,9 @@ PAUSE_HOISTS: dict[str, dict] = {
     # picture (no Apply); Bell Synthesis gives a new file and has its own page (with the script's
     # "Standards" reset); the Bell Analysis options page shows in Bell Analysis mode.
     "Analysis/Spectral_Inharmonicity_Analyzer.praat": {
-        "lock_on": ["Bell_options_dialog"],
+        "page_toggles": ["Bell_options_dialog"],
+        # Its own page conditions (analysis_mode = 3, then bell_options_dialog).
+        "page_shown_any": {1: [[['Analysis_mode', [3]], ['Bell_options_dialog', [1]]]]},
         "titles": {0: "Bell synthesis", 1: "Bell analysis options"},
         "block_shown_when": {0: ["Analysis_mode", 4], 1: ["Analysis_mode", 3]},
         "report": True,
@@ -1727,7 +1748,7 @@ PAUSE_HOISTS: dict[str, dict] = {
         "why": "the Demo session; shinui's markers are the peepholes",
     },
     "Generative & Synthesis/UPIC_Draw_Synthesis.praat": {
-        "lock_on": ["Edit_mass_and_GENDYN_details"],
+        "page_toggles": ["Edit_mass_and_GENDYN_details"],
         "lock_values": {"Keep_individual_arcs": False},
         "titles": {0: "Mass and GENDYN details"},
         "why": "mass and GENDYN details page",
@@ -1742,16 +1763,18 @@ PAUSE_HOISTS: dict[str, dict] = {
     # opens for the Custom matrix preset, which GUI_BLOCKING_OVERRIDES removes with its
     # free-text matrix row.
     "py/Distributed_Sound_Ecology.praat": {
-        "lock_on": ["Edit_network_options", "Edit_feedback_details", "Edit_output_options"],
+        "page_toggles": ["Edit_network_options", "Edit_feedback_details", "Edit_output_options"],
+        # Its own page conditions (edit_network_options or network_preset = 4 (Custom matrix is left out in shinui)).
+        "page_shown_any": {0: [[['Edit_network_options', [1]]]]},
         "omit_rows": {0: ["Custom_matrix"]},
         "why": "network, feedback and output pages",
     },
     "Pitch/Undertone_Field.praat": {
-        "lock_on": ["Show_advanced_settings"],
+        "page_toggles": ["Show_advanced_settings"],
         "why": "advanced settings page (denominator list and its controls)",
     },
     "Time & Granular/Stereo_Micro_Macro_Time_Collapser.praat": {
-        "lock_on": ["Edit_advanced_settings"],
+        "page_toggles": ["Edit_advanced_settings"],
         "why": "three-page wizard (Analysis, Transformation and assembly, Normalization)",
     },
     "Time & Granular/Polyphonic_Improviser.praat": {
@@ -1774,7 +1797,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # `gui_blocking` — excluded outright. No toggle to lock any more: the pages are simply the
     # rest of the settings.
     "Generative & Synthesis/FM_Texture_Generator.praat": {
-        "lock_on": ["Edit_operator_details"],
+        "page_toggles": ["Edit_operator_details"],
         "why": "three-page wizard (Routing/Ops 1-2, Ops 3-4, Ops 5-6 and Timing)",
     },
     # New in the 2026-09-17 bump, and the same `boolean Edit_details 0` + `beginPause` shape as
@@ -1786,7 +1809,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # produces unless a field is touched. `endPause: "Run", 1` already names the only button as
     # the default, so no `PAUSE_BUTTON_OVERRIDES` entry is needed.
     "Generative & Synthesis/Babbitt_s_Combinatorial_Arrays.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         # 2026-11-17: the Details page became two pages, and a third arrived inside
         # `procedure durationFromTarget`: a recovery prompt for a target duration that needs a
         # tempo outside 20-300 bpm, seeded from the values that just failed. Not a setting, so
@@ -1805,19 +1828,19 @@ PAUSE_HOISTS: dict[str, dict] = {
     # `IRCAM_Pan_to_Binaural` was a working catalog entry before this bump. The bump added the
     # page, and without a hoist it left the catalog as `gui_blocking`.
     "py/IRCAM_Pan_to_Binaural.praat": {
-        "lock_on": ["Advanced_movement_settings"],
+        "page_toggles": ["Advanced_movement_settings"],
         "why": "movement details page (chunk duration, crossfade)",
     },
     "Analysis/Correlation-Based_Pitch_Class_Extraction.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "advanced page (pitch analysis, gate, templates, mask)",
     },
     "Analysis/SpectraScore.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "advanced settings page (search, peaks, microtone precision)",
     },
     "Spectral/Evolving_Convolution_Field.praat": {
-        "lock_on": ["advanced_options"],
+        "page_toggles": ["advanced_options"],
         "why": "advanced page, pre-filled from the character preset",
     },
     # The rest of the 2026-08 Generative rewrite, which gave twelve scripts the same shape:
@@ -1829,43 +1852,43 @@ PAUSE_HOISTS: dict[str, dict] = {
     # None is gated by a toggle, unlike the trio above, so none needs `lock_on`: the pages are
     # unconditional and every variable they set is one the script goes on to use.
     "Generative & Synthesis/Coupled_Mesh_String.praat": {
-        "lock_on": ["Edit_all_model_parameters"],
+        "page_toggles": ["Edit_all_model_parameters"],
         "why": "two-page wizard (Physics, then Geometry & Pickup)",
     },
     "Generative & Synthesis/Dynamic_Stochastic_Synthesis.praat": {
-        "lock_on": ["Edit_grain_details"],
+        "page_toggles": ["Edit_grain_details"],
         "why": "second settings page (Grain Details)",
     },
     "Generative & Synthesis/Dynamic_Vowel_Transitions.praat": {
-        "lock_on": ["Edit_vowel_source_details"],
+        "page_toggles": ["Edit_vowel_source_details"],
         "why": "second settings page (Vowel & Source Details)",
     },
     "Generative & Synthesis/Evolving_Grain_Mass.praat": {
-        "lock_on": ["Edit_grain_statistics"],
+        "page_toggles": ["Edit_grain_statistics"],
         "why": "second settings page (Grain Statistics)",
     },
     "Generative & Synthesis/Flute_KlattGrid.praat": {
-        "lock_on": ["Edit_voice_and_chiff"],
+        "page_toggles": ["Edit_voice_and_chiff"],
         "why": "second settings page (Voice & Chiff)",
     },
     "Generative & Synthesis/Formant_Grain_Texture.praat": {
-        "lock_on": ["Edit_source_filter_details"],
+        "page_toggles": ["Edit_source_filter_details"],
         "why": "second settings page (Source / Filter Details)",
     },
     "Generative & Synthesis/Formant_Synthesis.praat": {
-        "lock_on": ["Edit_formant_details", "Edit_source_details"],
+        "page_toggles": ["Edit_formant_details", "Edit_source_details"],
         "why": "two settings pages (Resonance Details, then Source Details)",
     },
     "Generative & Synthesis/Formula_Markov_Synthesis.praat": {
-        "lock_on": ["Edit_state_synthesis_details"],
+        "page_toggles": ["Edit_state_synthesis_details"],
         "why": "second settings page (State / Synthesis Details)",
     },
     "Generative & Synthesis/GENDYN_Synthesis.praat": {
-        "lock_on": ["Edit_stochastic_boundaries"],
+        "page_toggles": ["Edit_stochastic_boundaries"],
         "why": "second settings page (Stochastic / Boundary Details)",
     },
     "Generative & Synthesis/Karplus-Strong_Texture_Generator.praat": {
-        "lock_on": ["Edit_texture_details"],
+        "page_toggles": ["Edit_texture_details"],
         "why": "second settings page (Scheduler / Spatial Details)",
     },
     # Kotoński: superseded by the v2.0.2 entry above (upstream rewrote the script, 2026-12-11).
@@ -1874,99 +1897,99 @@ PAUSE_HOISTS: dict[str, dict] = {
     # `beginPause` page" — the first wave (`a769160`) took A-K, this one G-W. Same reasoning as
     # above: without a hoist each of these is `gui_blocking` and leaves the catalog.
     "Generative & Synthesis/Generative_Sound_System.praat": {
-        "lock_on": ["Edit_generative_details"],
+        "page_toggles": ["Edit_generative_details"],
         "why": "second settings page (Generative Details)",
     },
     "Generative & Synthesis/Grisey_Spectral_Becoming_Engine.praat": {
-        "lock_on": ["Edit_spectral_details", "Edit_process_details"],
+        "page_toggles": ["Edit_spectral_details", "Edit_process_details"],
         "why": "two settings pages (Spectrum / Threshold, then Process / Output)",
     },
     "Generative & Synthesis/Layered_Markov_Texture.praat": {
-        "lock_on": ["Edit_markov_texture_details"],
+        "page_toggles": ["Edit_markov_texture_details"],
         "why": "second settings page (Markov / Texture Details)",
     },
     "Generative & Synthesis/Logistic_Map_Synthesis.praat": {
-        "lock_on": ["Edit_mapping_details"],
+        "page_toggles": ["Edit_mapping_details"],
         "why": "second settings page (Mapping Details)",
     },
     "Generative & Synthesis/Lorenz_Deep_Analog.praat": {
-        "lock_on": ["Edit_integration_mapping_details"],
+        "page_toggles": ["Edit_integration_mapping_details"],
         "why": "second settings page (Integration / Mapping Details)",
     },
     "Generative & Synthesis/Markov_Rhythm_Generator.praat": {
-        "lock_on": ["Edit_markov_rhythm_details"],
+        "page_toggles": ["Edit_markov_rhythm_details"],
         "why": "second settings page (Markov / Timing Details)",
     },
     "Generative & Synthesis/Poisson_Point_Process_Synthesis.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Grain / Reproducibility Details)",
     },
     "Generative & Synthesis/Poisson_Rhythm_Synthesis.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Technical / Reproducibility Details)",
     },
     "Generative & Synthesis/PolyrhythmsFromDots.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Dot / Audio Details)",
     },
     "Generative & Synthesis/Pulsar_Synthesis_Engine.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Random_Walk_Melody.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Random_Walk_Rhythm.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Rich_Formant_Grains.praat": {
-        "lock_on": ["edit_details"],
+        "page_toggles": ["edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Risset's_Mutations.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Spectral_Image_Sonification.praat": {
-        "lock_on": ["edit_details"],
+        "page_toggles": ["edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Stockhausen_Studie_II_Generator.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Model / Audio Details)",
     },
     "Generative & Synthesis/Subtractive_Synthesis_Generator.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Vector_Synthesis.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (details)",
     },
     "Generative & Synthesis/Visual_Game_of_Life_Synthesis.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Details)",
     },
     "Generative & Synthesis/Wave_Terrain_Synthesis.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (details)",
     },
     "Generative & Synthesis/Waveguide_Klangmaschine.praat": {
-        "lock_on": ["Edit_reverb_render_details"],
+        "page_toggles": ["Edit_reverb_render_details"],
         "why": "second settings page (Reverb / Render Details)",
     },
     "Generative & Synthesis/Waveguide_Modal_Synthesis.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (details)",
     },
     "Time & Granular/HFD-Driven_Time_Warping.praat": {
-        "lock_on": ["Show_advanced_settings"],
+        "page_toggles": ["Show_advanced_settings"],
         "why": "exposes the 17 Advanced HFD Parameters",
     },
     "Time & Granular/Magnetic_Tape_Degradation.praat": {
-        "lock_on": ["Show_advanced_settings"],
+        "page_toggles": ["Show_advanced_settings"],
         "why": "exposes the 15 Advanced Tape Physics parameters",
     },
     # Four that the a7f9583 bump reshaped into the same `boolean Edit_… 0` + `beginPause` shape
@@ -1977,7 +2000,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # replaced by assignments the toggle no longer shows anything, it only decides whether the
     # values apply — and the dialog is now where they are set.
     "Spectral/Basic_Mirror.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Spectral Mirror - Details)",
     },
     # Eight of its fourteen pause fields carry a label whose Praat-derived variable the script
@@ -1986,15 +2009,15 @@ PAUSE_HOISTS: dict[str, dict] = {
     # is needed for that: every one passes its own variable as the field's default, which is
     # exactly the shape `rewrite::default_expression_variable` infers from.
     "Spectral/Beltrami_Inspired_Spectral_Melter.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (14 diffusion/ridge details, shown after preset loading)",
     },
     "Spectral/Self-Similarity_Spectral_Resynthesis.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "second settings page (Self-Similarity Resynthesis - Details)",
     },
     "Analysis/Speech_to_MusicXML_Rhythm_Converter.praat": {
-        "lock_on": ["Edit_advanced_settings"],
+        "page_toggles": ["Edit_advanced_settings"],
         "why": "second settings page (Speech Rhythm - Advanced settings)",
     },
     # No `form` at all -- the whole UI is a two-stage wizard. Step 1 picks an algorithm, then
@@ -2032,47 +2055,49 @@ PAUSE_HOISTS: dict[str, dict] = {
     # room geometry lives, and reaching it only on preset 5 would hide those fields on the other
     # four. It is also the one whose block ends `endPause: "Run", 1` rather than "Continue".
     "Distortion/Multiband_Distortion.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (band splits, per-band drive)",
     },
     "Distortion/Virtual_Subharmonic_Generator.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (tracking and division detail)",
     },
     "Dynamics & Envelope/Compressor.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (knee, lookahead, detector)",
     },
     "Dynamics & Envelope/Intensity_Envelope_Processor.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (envelope extraction detail)",
     },
     "Dynamics & Envelope/Time-domain_RMS_envelope_follower.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (window and smoothing detail)",
     },
     "Dynamics & Envelope/Vintage_Glue_Compressor.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (glue character, sidechain)",
     },
     "Modulation/Hexaphonic Serial Audio Processor.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (per-string processing detail)",
     },
     "Modulation/Phonetic_Tremolo_Glitch_Effect.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (glitch rate and gate detail)",
     },
     "Modulation/Spectral-Driven Intensity Modulation.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (spectral driver detail)",
     },
     "Pitch/Fractal_Pitch_Terrain.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "Advanced settings page (fractal depth and terrain shaping)",
     },
     "Reverb/Artificial_Room.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
+        # Its own page conditions (advanced_settings or room_preset = 5).
+        "page_shown_any": {0: [[['Advanced_settings', [1]]], [['Room_preset', [5]]]]},
         "why": "Room details / Advanced page (early reflections, geometry)",
     },
     # The same bump's other shape: a second `form ... endform` rather than a `beginPause`, which
@@ -2086,15 +2111,15 @@ PAUSE_HOISTS: dict[str, dict] = {
     # the second form's own defaults agree, so a run with the dialog untouched is the run
     # upstream intended.
     "Filter & Color/Dynamic_Formant_Sweeper.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "second form (formant analysis detail, fades, output level)",
     },
     "Filter & Color/Adaptive_Spectral_Resonance_Suppressor.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "second form (analysis window, smoothing, band layout)",
     },
     "Filter & Color/Jitter-Shimmer_Formant_Mapping.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "second form (manual pitch range, formant ceiling, output level)",
     },
     # Arrived 2026-08-24 with *two* pause pages, one per toggle, holding everything the five
@@ -2108,7 +2133,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # captured default button (2) is load-bearing rather than cosmetic: assuming button 1 would
     # turn every run into a silent no-op. Same trap as `Polyphonic_Improviser`.
     "AI & Adaptive/CWT_Granular_Resampler.praat": {
-        "lock_on": ["Edit_analysis_settings", "Edit_engine_settings"],
+        "page_toggles": ["Edit_analysis_settings", "Edit_engine_settings"],
         "why": "two settings pages (wavelet analysis/triggers, then grain engine/output)",
     },
     # Arrived new in the 2026-09-07 bump. One block, guarded by `if show_advanced`, holding the
@@ -2121,7 +2146,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # every name it uses is already assigned from the chosen preset just above the guard. The
     # hoisted assignments therefore overwrite values that are known-good rather than absent.
     "py/SpectralPermute.praat": {
-        "lock_on": ["Show_advanced"],
+        "page_toggles": ["Show_advanced"],
         "why": "advanced page (axis, bands, ordering, STFT, phase) kept off the main form",
     },
     # New in the 2026-09-10 bump. One block, guarded by `if advanced_settings`, holding the
@@ -2131,7 +2156,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # topology/preset's own block just above the guard, so a run with the dialog untouched
     # reproduces the same numbers it always did.
     "Reverb/Historic_Reverberators.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "advanced page (decay, damping, comb/allpass, early reflections, output)",
     },
     # New in the same bump. Guarded by `boolean Edit_details 0`, a bare toggle with no other
@@ -2139,7 +2164,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # (button 2) as the default -- the auto-detected value -- so no `PAUSE_BUTTON_OVERRIDES`
     # entry is needed; button 1 is the one that `exitScript`s.
     "py/TinySOL_Retrieval.praat": {
-        "lock_on": ["Edit_details"],
+        "page_toggles": ["Edit_details"],
         "why": "details page (frame analysis, retrieval/render, descriptor weights, quality)",
     },
     # New in the 2026-09-14 bump. Five `beginPause` blocks, only one of which is a bare
@@ -2163,7 +2188,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # fields from a variable assigned just above the guard, the same idiom the hoist already
     # depends on elsewhere.
     "Analysis/IR_Analysis.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "advanced analysis page, plus three optional stages (prepare/sculpt/audition) "
                "left unlocked since each defaults off and gates real extra processing",
     },
@@ -2172,26 +2197,30 @@ PAUSE_HOISTS: dict[str, dict] = {
     # locked on, the rule the user chose for the FDN and Creative Convolution: every row the
     # dialog shows applies. Each script assigns the page's variables above the guard.
     "Spatial & Surround/8-Channel_Spectral_Shift.praat": {
-        "lock_on": ["Edit_motion_and_mix_parameters"],
+        "page_toggles": ["Edit_motion_and_mix_parameters"],
         "why": "motion and mix page (depth, rate, phase spread, shape, target, wet)",
     },
     "Spectral/Spectral_Gesture_Forge.praat": {
-        "lock_on": ["More_reverb_settings"],
+        "page_toggles": ["More_reverb_settings"],
         "why": "reverb details page",
     },
     "Analysis/Spectrum_Envelope_Lab.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "why": "advanced F0 and peak-validation page",
     },
     # Guard `preset = 1 or edit_parameters` (preset 1 is Custom). Locked, so the two pages'
     # values override what the other presets set -- the FDN's trade, chosen by the user again.
     "Spectral/Fractal_Spectral_Hologram.praat": {
-        "lock_on": ["Edit_parameters"],
+        "page_toggles": ["Edit_parameters"],
+        # Its own page conditions (preset = 1 or edit_parameters).
+        "page_shown_any": {0: [[['Internal Preset', [1]]], [['Edit_parameters', [1]]]], 1: [[['Internal Preset', [1]]], [['Edit_parameters', [1]]]]},
         "why": "analysis/fractal-map and time/texture pages",
     },
     # The page is the chosen preset's eight values, pre-filled; locked like the others.
     "py/HierarchicalRecomposition.praat": {
-        "lock_on": ["Edit_preset_values"],
+        "page_toggles": ["Edit_preset_values"],
+        # Its own page conditions (presetName$ <> "Custom", then edit_preset_values).
+        "page_shown_any": {0: [[['Preset', [2, 3, 4, 5, 6, 7, 8, 9]], ['Edit_preset_values', [1]]]]},
         "why": "preset values page",
     },
     # New script, same shape: an advanced page pre-filled from the preset, some rows declared
@@ -2200,7 +2229,7 @@ PAUSE_HOISTS: dict[str, dict] = {
     # `GUI_BLOCKING_OVERRIDES` drops, so the row goes with it. (Its label also derives
     # `textGrid_tier` where the script reads `textgrid_tier`, so it did nothing in Praat either.)
     "py/Gestural_Lineage_Composer.praat": {
-        "lock_on": ["Advanced_settings"],
+        "page_toggles": ["Advanced_settings"],
         "omit_rows": {0: ["TextGrid tier"]},
         "why": "advanced engine, phrase and order-test page",
     },
@@ -2602,6 +2631,35 @@ def build_directory_params(source: str, hoist: dict) -> list | str:
     return out
 
 
+def page_guard(source: str, pos: int, names_by_var: dict) -> tuple[str, str] | None:
+    """The innermost `if`/`elsif`/`while` condition around `pos` that reads one of the page
+    toggles in `names_by_var`, as (condition, toggle variable); `None` when none does. An `else`
+    branch counts as the negation of what it closes, so it is returned as "else" and never
+    matches the plain form."""
+    stack: list[str] = []
+    for line in source[:pos].split("\n"):
+        t = line.strip()
+        if not t or t.startswith("#"):
+            continue
+        if re.match(r"if\b", t):
+            stack.append(t[2:].strip())
+        elif re.match(r"elsif\b", t) and stack:
+            stack[-1] = t[5:].strip()
+        elif re.match(r"else\b", t) and stack:
+            stack[-1] = "else"
+        elif re.match(r"endif\b", t) and stack:
+            stack.pop()
+        elif re.match(r"while\b", t):
+            stack.append(t[5:].strip())
+        elif re.match(r"endwhile\b", t) and stack:
+            stack.pop()
+    for text in reversed(stack):
+        for var in names_by_var:
+            if re.search(rf"\b{re.escape(var)}\b", text):
+                return text, var
+    return None
+
+
 def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: list,
                             hoist: dict, inputs: int, description: str = ""):
     """Turn one pause-hoisted script into the catalog entries it should become.
@@ -2619,33 +2677,49 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
     if not blocks and not hoist.get("no_pauses"):
         return "no beginPause block found (upstream may have removed it)"
 
-    # A block guarded by `if show_advanced_settings` only runs when that toggle is true, and the
-    # assignments the rewrite emits sit *inside* the guard — so the toggle has to be forced on
-    # or the hoisted values are silently ignored. Locked, because with the dialog gone it no
-    # longer shows anything: it only decides whether the fields below take effect.
+    # A page behind its own "show the next page" toggle (`page_toggles`: Advanced_settings,
+    # Show parameters, Edit_details …). The toggle stays a row with the script's own default, and
+    # each page shows exactly when the script would open it (decided 2026-12-14; before, the
+    # toggle was locked on and hidden). A page under a plain `if toggle` gets "while ticked",
+    # added to any condition it already had; any other guard needs a `page_shown_any` entry
+    # written from the script, so an upstream change to a guard is an error, not a silent
+    # mismatch.
     form_locks: list[tuple[str, int | float | str]] = []
-    for name in hoist.get("lock_on", []):
-        param = next((p for p in form_params if p.name == name), None)
-        if param is None:
-            return f"no parameter named {name!r} to lock on (upstream renamed or removed it?)"
-        if param.kind != "toggle":
-            return f"parameter {name!r} is a {param.kind}, not a toggle"
-        # Dropped from the catalog entirely and assigned in the rewritten script instead. A
-        # switch that gates parameters now shown in the same dialog is not a setting any more:
-        # it cannot be turned off without those parameters silently ceasing to apply, and
-        # turning it on reveals nothing. Shown as a locked checkbox it read as a broken control.
-        # Its notes are not the toggle's own property -- a `=== Output ===` heading declared
-        # above it introduces the fields that follow, and would vanish with it -- so they move
-        # onto whatever field now leads the section.
-        dropped = form_params.index(param)
-        carried = param.notes + param.notes_after
-        form_params = [p for p in form_params if p is not param]
-        if carried:
-            if dropped < len(form_params):
-                form_params[dropped].notes[:0] = carried
-            elif form_params:
-                form_params[-1].notes_after.extend(carried)
-        form_locks.append((name, 1))
+    toggles = hoist.get("page_toggles", [])
+    if toggles:
+        names_by_var = {}
+        for name in toggles:
+            param = next((p for p in form_params if p.name == name), None)
+            if param is None:
+                return f"no parameter named {name!r} to make a page toggle (upstream renamed or removed it?)"
+            if param.kind != "toggle":
+                return f"parameter {name!r} is a {param.kind}, not a toggle"
+            param.page_toggle = True
+            # The script's own default, not the forced-off one a "Show…" name gets.
+            label = re.escape(name).replace("\\ ", "[ _]").replace(" ", "[ _]")
+            # `boolean Name 1`, `boolean Name: 1` or `boolean: "Name", 1`, all in use.
+            m = re.search(rf'^\s*boolean:?\s*"?{label}"?\s*[:,]?\s+(\S+)', source, re.M)
+            if m:
+                param.default = m.group(1).strip().rstrip(",") in ("1", "yes", "on")
+            names_by_var[praat_variable(name).replace(" ", "_")] = name
+        explicit = hoist.get("page_shown_any", {})
+        shown_any = dict(hoist.get("block_shown_any", {}))
+        shown_when = dict(hoist.get("block_shown_when", {}))
+        for i, block in enumerate(blocks):
+            guard = page_guard(source, block["span"][0], names_by_var)
+            if guard is None and i not in explicit:
+                continue
+            if i in explicit:
+                groups = explicit[i]
+            else:
+                text, var = guard
+                if not re.fullmatch(rf"{re.escape(var)}(\s*=\s*1)?", text):
+                    return f"page {i} is opened by {text!r}; give it a `page_shown_any` entry"
+                had = shown_any.get(i) or ([[[shown_when[i][0], [shown_when[i][1]]]]] if i in shown_when else [[]])
+                groups = [g + [[names_by_var[var], [1]]] for g in had]
+            shown_any[i] = groups
+            shown_when.pop(i, None)
+        hoist = {**hoist, "block_shown_any": shown_any, "block_shown_when": shown_when}
     # `lock_values` takes a form field off the dialog at a fixed value, for a field whose other
     # values the app cannot honour (a `Play` menu that blocks the run, a toggle that leaves files
     # behind). A toggle maps to True/False, a choice to an option label; the label is resolved to
@@ -2786,8 +2860,10 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
         params[:] = deduped
         # Rows of the app's own on a page (`extra_rows`): (page, name, default), toggles.
         # Placed after that page's last row, so the page stays one page.
+        # Page None: a main row the form does not have (`app_row`); its value reaches the copy
+        # through `{row:Name}` in a source edit (Bolero's repetitions, decided 2026-12-14).
         for block, name, default in hoist.get("extra_rows", []):
-            row = Param(name=name, kind="toggle", default=default, pause_block=block)
+            row = Param(name=name, kind="toggle", default=default, pause_block=block, app_row=block is None)
             last = max((i for i, q in enumerate(params) if q.pause_block == block), default=None)
             if last is None:
                 params.append(row)
@@ -3891,6 +3967,10 @@ class Param:
     # A device picker: the helper (relative to the checkout) that lists output devices with
     # `--devices-tsv` (PlayMultichannel, 2026-12-13).
     audio_devices: str = ""
+    # A "show the next page" toggle (`page_toggles`): never a drawing switch, whatever its name.
+    page_toggle: bool = False
+    # A main row of the app's own, not a form field (`extra_rows` with page None).
+    app_row: bool = False
     # The name shown in the panel (`label`) and, for a choice offering fewer options than the
     # script, the script's 1-based number for each (`option_values`). Bolero, 2026-12-11.
     label: str = ""
@@ -6214,6 +6294,10 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"pick_dir = {toml_string(param.pick_dir)}")
             if param.audio_devices:
                 out.append(f"audio_devices = {toml_string(param.audio_devices)}")
+            if param.page_toggle:
+                out.append("praat_page_toggle = true")
+            if param.app_row:
+                out.append("praat_app_row = true")
             if param.auto_seed:
                 out.append(f"praat_auto_seed = {toml_string(param.auto_seed)}")
             if param.key_value_group:

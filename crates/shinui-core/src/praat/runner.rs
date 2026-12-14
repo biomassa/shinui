@@ -1044,6 +1044,15 @@ mod tests {
         };
     }
 
+    /// Ticks every page toggle, so each page the script would open with it is read (2026-12-14).
+    fn open_pages(def: &crate::model::cdp::ProcessDef, values: &mut [crate::model::cdp::ParamValue]) {
+        for (p, v) in def.params.iter().zip(values.iter_mut()) {
+            if p.praat_page_toggle {
+                *v = crate::model::cdp::ParamValue::Toggle(true);
+            }
+        }
+    }
+
     fn job_with(driver_source: &str, timeout: Duration) -> PraatJob {
         PraatJob {
             id: 0,
@@ -2233,9 +2242,9 @@ mod tests {
         // The player stops with "ASIO output underflow" when the machine is busy (a full test
         // suite), even at Latency high: that is the script's own check. Such a run is tried again.
         let run_playing = |job: &PraatJob| {
-            for _ in 0..2 {
+            for _ in 0..5 {
                 match run(job) {
-                    Err(PraatError::NonZeroExit { output, .. }) if output.contains("output underflow") => continue,
+                    Err(PraatError::NonZeroExit { output, .. }) if output.contains("output underflow") => thread::sleep(Duration::from_secs(2)),
                     other => return other,
                 }
             }
@@ -3964,8 +3973,8 @@ mod tests {
             "the raw script variables nameA$/nameB$ must not reach the dialog"
         );
         assert!(
-            def.params.iter().all(|p| p.name != "Show parameters"),
-            "the toggle is locked and must not be a dialog row"
+            def.params.iter().any(|p| p.name == "Show parameters" && p.praat_page_toggle),
+            "the toggle opens its pages"
         );
         let kernel_stretch = at("Kernel stretch (%)", 0);
         let form_wet_dry = at("Wet dry (%)", 0);
@@ -3985,6 +3994,7 @@ mod tests {
         use crate::model::cdp::ParamValue;
         let render = |label: &str, edit: &dyn Fn(&mut Vec<ParamValue>)| -> Vec<f32> {
             let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+            open_pages(def, &mut values);
             edit(&mut values);
             let planned = crate::model::praat::plan_praat_job_with(
                 def,
@@ -4053,8 +4063,8 @@ mod tests {
             .find(|d| d.key == "praat_generative_synthesis_self_oscillating_fdn_synthesizer")
             .expect("the FDN synthesizer is not in the catalog");
         assert!(
-            def.params.iter().all(|p| p.name != "Show parameters"),
-            "the toggle is locked and must not be a dialog row"
+            def.params.iter().any(|p| p.name == "Show parameters" && p.praat_page_toggle),
+            "the toggle opens its pages"
         );
         let base_delay = def
             .params
@@ -4069,6 +4079,7 @@ mod tests {
         let mut rendered: Vec<Vec<f32>> = Vec::new();
         for delay in [None, Some(23.0)] {
             let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+            open_pages(def, &mut values);
             if let Some(ms) = delay {
                 values[base_delay] = crate::model::cdp::ParamValue::Number(ms);
             }
@@ -4155,10 +4166,7 @@ mod tests {
                 .iter()
                 .find(|d| d.key == key)
                 .unwrap_or_else(|| panic!("{key} is not in the catalog"));
-            assert!(
-                def.params.iter().all(|p| p.name != "Show details" && p.name != "Show parameters"),
-                "{key}: the toggle is locked and must not be a dialog row"
-            );
+            assert!(def.params.iter().any(|p| p.praat_page_toggle), "{key}: the toggle opens its pages");
             let idx = def
                 .params
                 .iter()
@@ -4168,6 +4176,7 @@ mod tests {
             for edit in [false, true] {
                 let mut values: Vec<_> =
                     def.params.iter().map(|p| p.kind.default_value()).collect();
+                open_pages(def, &mut values);
                 if let Some((mode_param, option)) = mode {
                     let at = def
                         .params
@@ -4316,6 +4325,79 @@ mod tests {
         let other = render(fdn, &filled(fdn, 0), 0);
         assert!(other != out, "choosing another FDN preset changes nothing");
         let _ = std::fs::remove_dir_all(&state);
+    }
+
+    /// Every process with a page toggle (2026-12-14), run twice through real Praat on the smoke
+    /// fixture: toggles off (the pages are not opened: a path the locked toggles never took) and
+    /// on. A process that runs one way and fails the other is reported; failing both ways is
+    /// listed apart (a folder or file it needs, as in the main sweep).
+    /// `SHINUI_PRAAT_PAGES_SMOKE=1` runs it.
+    #[test]
+    fn praat_page_toggle_smoke_test() {
+        if std::env::var("SHINUI_PRAAT_PAGES_SMOKE").ok().as_deref() != Some("1") {
+            eprintln!("skipping: set SHINUI_PRAAT_PAGES_SMOKE=1 to run the page toggle sweep");
+            return;
+        }
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if validate_audiotools_dir(&checkout).is_err() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let state = std::env::temp_dir().join(format!("praat-pages-smoke-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&state);
+        let prefs = prepare_prefs_dir(&state, &checkout);
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let (channels, sample_rate) = smoke_fixture();
+        let photo = smoke_photo_fixture(&state);
+        let run_with = |def: &crate::model::cdp::ProcessDef, on: bool| -> Result<(), String> {
+            let values: Vec<_> = def
+                .params
+                .iter()
+                .map(|p| {
+                    if p.praat_page_toggle {
+                        crate::model::cdp::ParamValue::Toggle(on)
+                    } else if matches!(p.kind, crate::model::cdp::def::ParamKind::Toggle { .. }) && p.name.to_ascii_lowercase().starts_with("play") {
+                        crate::model::cdp::ParamValue::Toggle(false)
+                    } else {
+                        p.kind.default_value()
+                    }
+                })
+                .collect();
+            let planned = crate::model::praat::plan_praat_job_with(def, &values, &checkout, python_venv_interpreter(&state_dir()).as_deref(), 1)
+                .map_err(|e| format!("plan failed: {e}"))?;
+            let n = planned.input_names.len();
+            let job = PraatJob {
+                id: 0,
+                praat_bin: praat_bin_for(""),
+                inputs: vec![channels.clone(); n],
+                photo_path: planned.photo_input.then(|| photo.clone()),
+                planned,
+                input_sample_rate: sample_rate,
+                purpose: JobPurpose::Apply,
+                timeout: Duration::from_secs(90),
+                ask_on_timeout: false,
+                prefs_dir: prefs.clone(),
+                python_venv_bin: python_venv_bin(&state_dir()),
+                state_dir: Some(state.clone()),
+                live_log: None,
+            };
+            run(&job).map(|_| ()).map_err(|err| match &err {
+                PraatError::NonZeroExit { output, .. } => output.lines().find(|l| l.starts_with("Error:")).unwrap_or("(no Error: line)").to_string(),
+                other => other.to_string(),
+            })
+        };
+        let (mut both, mut differ, mut neither) = (0usize, Vec::new(), Vec::new());
+        for def in catalog.processes.iter().filter(|d| d.params.iter().any(|p| p.praat_page_toggle)) {
+            eprintln!("[{}] {}", both + differ.len() + neither.len() + 1, def.key);
+            match (run_with(def, false), run_with(def, true)) {
+                (Ok(()), Ok(())) => both += 1,
+                (Err(a), Err(b)) => neither.push(format!("{}: off {a} | on {b}", def.key)),
+                (off, on) => differ.push(format!("{}: off {off:?} | on {on:?}", def.key)),
+            }
+        }
+        eprintln!("page toggle sweep: {both} ran both ways; {} fail both ways:\n  {}", neither.len(), neither.join("\n  "));
+        assert!(differ.is_empty(), "runs one way only:\n  {}", differ.join("\n  "));
     }
 
     /// sweep does not double in cost.

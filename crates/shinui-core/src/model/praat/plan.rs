@@ -412,6 +412,10 @@ pub fn plan_praat_job_with(
     let mut open_group: Option<(String, usize)> = None;
     for (i, value) in values.iter().enumerate() {
         let param = &def.params[i];
+        // A row of the app's own: no form slot; `{row:Name}` in the source edits reads it.
+        if param.praat_app_row {
+            continue;
+        }
         if let (Some(group), Some(key)) = (&param.key_value_group, &param.key_value_key) {
             let ParamValue::Number(number) = value else {
                 return Err(PraatPlanError::ParamTypeMismatch { param: param.name.clone() });
@@ -627,7 +631,27 @@ pub fn plan_praat_job_with(
         side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()).or_else(|| def.praat_kept_file.as_ref().map(|(n, _)| n.clone())),
         staged,
         extra_sounds,
-        source_edits: def.praat_source_edits.clone(),
+        // `{row:Name}`: that row's value (a toggle 1/0, a choice's 1-based option, a number).
+        source_edits: def
+            .praat_source_edits
+            .iter()
+            .map(|(old, new)| {
+                let mut new = new.clone();
+                for (p, v) in def.params.iter().zip(values) {
+                    let slot = format!("{{row:{}}}", p.name);
+                    if new.contains(&slot) {
+                        let text = match v {
+                            ParamValue::Toggle(t) => u8::from(*t).to_string(),
+                            ParamValue::Choice(c) => (c + 1).to_string(),
+                            ParamValue::Number(n) => praat_number(*n),
+                            _ => String::new(),
+                        };
+                        new = new.replace(&slot, &text);
+                    }
+                }
+                (old.clone(), new)
+            })
+            .collect(),
         gui_driver,
         photo_input,
         script_path,
@@ -680,6 +704,7 @@ pub fn draws_picture(def: &ProcessDef, values: &[ParamValue]) -> bool {
         matches!(param.kind, ParamKind::Toggle { .. })
             && matches!(value, ParamValue::Toggle(true))
             && is_picture_toggle_name(&param.name)
+            && !param.praat_page_toggle
     })
 }
 
@@ -768,6 +793,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,

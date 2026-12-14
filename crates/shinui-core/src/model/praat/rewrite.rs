@@ -1232,6 +1232,8 @@ mod tests {
                     // Read by the panel, not the script (Wave Gesture Path Performer's Auto_play:
                     // shinui plays the take).
                     || def.praat_run_only.as_ref().and_then(|r| r.play_toggle.as_deref()) == Some(param.name.as_str())
+                    // A row of shinui's own, read through `{row:Name}` (Bolero's repetitions).
+                    || param.praat_app_row
                 {
                     continue;
                 }

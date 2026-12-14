@@ -967,6 +967,15 @@ pub struct ParamDef {
     /// Device row (decided 2026-12-13).
     #[serde(default)]
     pub audio_devices: Option<String>,
+    /// A toggle that opens a settings page (Advanced_settings, Show parameters, Edit_details …;
+    /// decided 2026-12-14). Never a drawing switch, whatever its name.
+    #[serde(default)]
+    pub praat_page_toggle: bool,
+    /// A main row of the app's own, not a form field: skipped on the argument list, its value
+    /// reaches the run copy through `{row:Name}` in a source edit (Bolero's repetitions, decided
+    /// 2026-12-14).
+    #[serde(default)]
+    pub praat_app_row: bool,
     /// Shown while any one of these groups holds; a group holds when each named choice has one
     /// of the listed 1-based options (Kotoński's pages by engine, decided 2026-12-11).
     #[serde(default)]
@@ -2155,6 +2164,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2272,6 +2283,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2302,6 +2315,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2415,6 +2430,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2559,6 +2576,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2684,6 +2703,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,
@@ -2796,6 +2817,8 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            praat_page_toggle: false,
+            praat_app_row: false,
             shown_any: Vec::new(),
             label: None,
             praat_option_values: None,

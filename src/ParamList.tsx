@@ -107,6 +107,8 @@ export function shownNow(ctx: ParamListCtx, p: ParamDef): boolean {
   const any = (p as unknown as { shown_any?: [string, number[]][][] }).shown_any ?? [];
   if (any.length > 0) {
     const pick = (name: string) => {
+      // "@inputs": how many Sounds the run reads (Stereo_Mixer's gains 5-8 page, 2026-12-14).
+      if (name === "@inputs") return ctx.inputCount();
       const j = ctx.def().params.findIndex((q) => q.name === name);
       const v = j >= 0 ? (ctx.values[j] as { Choice?: number; Toggle?: boolean } | undefined) : undefined;
       // A toggle as 1 (on) or 0 (off), as in `shown_when`.

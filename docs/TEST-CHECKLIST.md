@@ -279,6 +279,19 @@ in the gui_blocking review and planned to refine while testing.
   Roll = volume" under the rows. **Listen.** **(P)**
 - A generator (e.g. Rhythmic Imprinting with Generate only, or VoidMosaic): after Apply opens
   its file, the panel's rows keep your settings.
+- Page toggles (90 processes: Advanced_settings, Show parameters, Edit_details …): the toggle is
+  a row again, with the script's default (most off). Its page shows only while it is ticked,
+  e.g. Basic Mirror: Edit_details on → the Details page; off → gone, and the result is the
+  script's own defaults. Where the script opens the page for another reason it shows then too:
+  Creative Convolution / Velvet Reverb / FDN / Anti-Similarity / Fractal Hologram / CorpusMosaic
+  with Preset Custom, Mastering Maximizer with Mode Custom, Artificial Room with Room_preset
+  Custom, Spatial Dramaturgy's Mapping with Spatial strategy Custom mapping, Bolero's Advanced
+  with Playback_preset "Custom - Advanced Settings" and its Offline page with Offline_duration
+  not Natural. Stereo_Mixer's gains 5-8 page: Preset Custom, more than 4 inputs and the
+  toggle. HierarchicalRecomposition's preset page: a preset other than Custom and the toggle.
+  Spectral Inharmonicity's Bell options: Bell Analysis and the toggle. Kotoński: its engine
+  pages need Advanced_settings too. A "Show…" toggle never draws a picture. Bolero's "Open the
+  repetitions as files" is on its main rows.
 - Corpus Concatenative Codec's Contour file picker lists .txt files ("All files" as the second
   choice).
 - LatentSTFTDecoder: no Details page at first. Edit details on → "Details - Latent STFT
