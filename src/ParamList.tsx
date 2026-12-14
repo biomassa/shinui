@@ -152,7 +152,17 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   const ctx = props.ctx;
   const def = () => ctx.def();
   const values = ctx.values;
-  const setValue = (i: number, v: ParamValue) => ctx.setValue(i, v);
+  const setValue = (i: number, v: ParamValue) => {
+    // Ticking a page toggle opens the pages it brings in (decided 2026-12-14).
+    const opens = (def()?.params[i] as unknown as { praat_page_toggle?: boolean } | undefined)?.praat_page_toggle && (v as { Toggle?: boolean }).Toggle === true;
+    const pages = () => [...new Set((def()?.params ?? []).map((_, j) => pageOf(j)).filter((b): b is number => b !== null))];
+    const before = opens ? new Set(pages().filter(pageVisible)) : null;
+    ctx.setValue(i, v);
+    if (before) {
+      const shown = pages().filter((b) => !before.has(b) && pageVisible(b));
+      if (shown.length) setOpenPages((s) => new Set([...s, ...shown]));
+    }
+  };
   const inputCount = () => ctx.inputCount();
   const ed = () => ctx.editors;
   const curveOf = (i: number) => ctx.curveOf(i);

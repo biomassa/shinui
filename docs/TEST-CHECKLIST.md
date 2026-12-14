@@ -281,7 +281,7 @@ in the gui_blocking review and planned to refine while testing.
   its file, the panel's rows keep your settings.
 - Page toggles (90 processes: Advanced_settings, Show parameters, Edit_details …): the toggle is
   a row again, with the script's default (most off). Its page shows only while it is ticked,
-  e.g. Basic Mirror: Edit_details on → the Details page; off → gone, and the result is the
+  e.g. Basic Mirror: Edit_details on → the Details page, already open; off → gone, and the result is the
   script's own defaults. Where the script opens the page for another reason it shows then too:
   Creative Convolution / Velvet Reverb / FDN / Anti-Similarity / Fractal Hologram / CorpusMosaic
   with Preset Custom, Mastering Maximizer with Mode Custom, Artificial Room with Room_preset

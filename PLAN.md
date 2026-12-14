@@ -1284,7 +1284,8 @@ Sub-steps:
       error. A page toggle is never a drawing switch (`praat_page_toggle`). Bolero's "Open
       the repetitions as files" moved to the main rows (`praat_app_row`, value through
       `{row:Name}` in a source edit). Sweep `SHINUI_PRAAT_PAGES_SMOKE=1`: every one with
-      toggles off and on.
+      toggles off and on. Ticking a page toggle opens the pages it brings in (user,
+      2026-12-14).
 
 ### M2″. Full praatAudioTools coverage (user, 2026-12-07)
 The user wants **everything the author ships** to be usable from shinui. That includes the
