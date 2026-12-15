@@ -480,6 +480,7 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] The toolbar shows Input · Output · Analyse · Resynthesise · Envelope · Picture · Mixer · Crossfade after Save, coloured by what they put out; tooltip "Drag onto the canvas, or click to add".
 - [ ] Click a chip → the node appears in the middle of the view; drag a chip → it lands where you drop it.
 - [ ] The sidebar still has its Utility group.
+- [ ] On a narrow window the toolbar wraps onto a second line (Cache and Clear cache stay reachable).
 
 ## 16. General
 - [ ] Submenus open by click and by the Right key.

@@ -1493,6 +1493,7 @@ its name when both don't fit; segmented buttons wrap their text.
     Crossfade) as chips in the toolbar row after Save, coloured by output type, no label;
     tooltip "Drag onto the canvas, or click to add"; click adds in the middle of the view. The
     sidebar keeps its Utility group too.
+    The toolbar wraps onto a second line when the window is too narrow (decided the same day).
 - [x] Editor shortcuts panel (user, 2026-12-15): docked above the status bar; one line of the
   shortcuts for what has focus, in short words; "All shortcuts" expands it to the full list
   grouped by menu ("Less" collapses; heading "Keyboard shortcuts"). View ▸ Shortcuts panel and
