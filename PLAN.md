@@ -758,7 +758,7 @@ Sub-steps:
 - [ ] ~~Pilot: Spectral Painter~~ (2026-12-07: not a drawing script; the excluded
       `Spectral Painter.praat` is v0.2 of `Spectral_Painter.praat` v0.7, already in the
       catalog; stays excluded, the report says why).
-- [ ] Pilot: **Draw Intensity Envelope** (decided 2026-12-07, mockup
+- [x] Pilot: **Draw Intensity Envelope** (decided 2026-12-07, mockup
       `shinui_draw_intensity_envelope_options`). The script's Demo-window loop (marked
       `# >>> INPUT LOOP` / `# <<< INPUT LOOP`, as in UPIC, Spatial Trajectory Painter and
       Peephole Montage) is replaced by the points drawn in shinui. Panel: "Gain envelope (dB)"
@@ -830,7 +830,7 @@ Sub-steps:
       Output_name locked), wrap-around lanes and the map in LanesEditor, stereo-monitor gains
       on preview playback (`play_result` mix). Real-Praat test: 8-ch line 1 → 8, 1st-order
       ambiX. Checked on Xvfb: both representations, fields switching, map, wrap, preview.
-- [ ] Draw_Intensity_Envelope
+- [x] Draw_Intensity_Envelope
 - [x] Pitch_Contour_Graphic_Score (decided 2026-12-10, user; excluded for now later the same day, score-related): not a drawing script; a paginated
       score picture. Shown in shinui's picture viewer over the waveform with its own page
       browser (Previous / Next, "Page n of N", Export all…, Close): the script runs once with
@@ -894,7 +894,7 @@ Sub-steps:
       CDP_Composition_1-3 and rebuild them as shinui presets (format still to ask: node-window
       patch or chain preset); keep Intensity_Driven_Temporal_Walk, Spectral_Anticipation,
       Spectral_Hysteresis (Praat analysis driving CDP). Exclude only once the presets exist.
-- [ ] gui_blocking review, one script at a time (started 2026-12-10, user):
+- [x] gui_blocking review, one script at a time (started 2026-12-10, user):
   The user answers quickly in this review and will refine while testing (2026-12-10): these
   decisions are provisional.
   Keep `docs/TEST-CHECKLIST.md` current: the user wants the full list of features to test
