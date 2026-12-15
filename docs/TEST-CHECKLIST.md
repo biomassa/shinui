@@ -463,5 +463,36 @@ in the gui_blocking review and planned to refine while testing.
 ## 15. Node window
 - [ ] The hands-on review of the node window as a whole is still open (PLAN.md).
 
+### Right-click menus, ports and utility chips (2026-12-15)
+- [ ] Right-click a process node → Edit all…, Help (F1), Bypass (B), Listen here, Duplicate (Ctrl+D), Disconnect all, Delete node (Del, in red).
+- [ ] Right-click an Input / Output / Envelope node → only the items that apply (no Edit all, Help, Bypass; no Listen here on an Envelope).
+- [ ] Right-click a node outside the selection → it becomes the selection; inside a selection → Bypass, Duplicate and Delete node act on the whole selection.
+- [ ] Bypass and Listen here show a tick when on.
+- [ ] Help → a panel beside the node: the process's description, then each setting with its own description; drag its title bar; × or Esc closes it.
+- [ ] F1 with one process node selected opens Help.
+- [ ] Duplicate → copies 40 px down-right, with the cables among them and their own curves; a setting driven by an Envelope node that wasn't copied goes back to its value. One Ctrl+Z undoes it.
+- [ ] Disconnect all → every cable to and from the node goes; settings its envelopes drove keep their values. Greyed with no cables.
+- [ ] Right-click a setting's envelope inlet → Create envelope, Draw its own curve, Disconnect.
+- [ ] Create envelope → an Envelope node left of the node, cabled into the setting, flat at the setting's value (the render doesn't change). A second one on the same node goes below the first. One Ctrl+Z undoes it.
+- [ ] Draw its own curve → the larger curve editor for the setting's own curve.
+- [ ] Disconnect → the cable or own curve goes, the setting keeps its value; greyed when nothing drives it.
+- [ ] Ports and envelope inlets are 16 px dots and catch the mouse a few pixels around them; cables still meet the dots' centres.
+- [ ] The toolbar shows Input · Output · Analyse · Resynthesise · Envelope · Picture · Mixer · Crossfade after Save, coloured by what they put out; tooltip "Drag onto the canvas, or click to add".
+- [ ] Click a chip → the node appears in the middle of the view; drag a chip → it lands where you drop it.
+- [ ] The sidebar still has its Utility group.
+
 ## 16. General
 - [ ] Submenus open by click and by the Right key.
+
+### Shortcuts panel (2026-12-15)
+- [ ] On first start the panel shows above the status bar: one line of keys in short words.
+- [ ] Click the waveform → "Space play · ←→ move · ↑↓ zoom · Shift+←→ select · M marker · [ ] jump · H head/tail · T transients · Z snap · L loop · Ctrl+X/C/V cut/copy/paste · Ctrl+Z undo · Ctrl+K processes".
+- [ ] Click in BROWSE → "↑↓ move · Enter open · Backspace up · A audition · F2 rename · Del trash · type to filter".
+- [ ] Click in OPEN → "↑↓ switch · F2 rename · Del trash · Ctrl+S save · Ctrl+W close".
+- [ ] Open a pitch curve → "drag move · double-click add · right-click remove · Del delete point · Ctrl+Z undo · Esc done".
+- [ ] Click in a process panel → "Space preview · Esc close · Ctrl+K processes".
+- [ ] Reassign a key in Settings ▸ Keys (e.g. Play / stop) → the line shows the new key.
+- [ ] "All shortcuts" → the full list (by menu, Other keys, Mouse, In panels) under "Keyboard shortcuts"; "Less" → back to one line.
+- [ ] Ctrl+/ and View ▸ Shortcuts panel hide and show it; × hides it.
+- [ ] Help ▸ Keyboard shortcuts opens it expanded.
+- [ ] On/off and expanded survive a restart.

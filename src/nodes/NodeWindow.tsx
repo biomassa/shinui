@@ -12,7 +12,8 @@ import { Headphones, Maximize2, Play, Search, Square } from "lucide-solid";
 import * as api from "../api";
 import type { BufferInfo, EngineEvent, ParamValue, ProcessDef, ProcessSummary } from "../api";
 import { allProcesses, BACKEND_LABEL, loadProcesses, search } from "../processes";
-import ParamList, { nodeParams, visibleParams } from "../ParamList";
+import ParamList, { labelOf, nodeParams, visibleParams } from "../ParamList";
+import RowMenu, { type RowMenuItem } from "../RowMenu";
 import CurveEditor from "./CurveEditor";
 import MarkerLane from "./MarkerLane";
 import BarField, { EnvBar } from "../BarField";
@@ -714,6 +715,44 @@ export default function NodeWindow() {
     );
     openCurve({ own: [id, i] });
   }
+  /** Right-click an envelope inlet ▸ Create envelope: an Envelope node left of the node, cabled
+   * into the setting, flat at the setting's current value (decided 2026-12-15). One undo step. */
+  function createEnvelope(id: number, i: number) {
+    const n = node(id);
+    if (n?.kind.type !== "process") return;
+    const [lo, hi] = rangeOf(id, i);
+    const r = (n.kind.values[i] as { EnvelopeRef?: EnvRef })?.EnvelopeRef;
+    const x = r ? (r.restore ?? lo) : numberOf(n.kind.values[i], lo);
+    const y = Math.min(1, Math.max(0, (x - lo) / (hi - lo || 1)));
+    const m = nextId(patch);
+    const stacked = patch.edges.filter((e) => e.to === id && e.param !== undefined && node(e.from)?.kind.type === "envelope").length;
+    remember();
+    setPatch(
+      produce((p) => {
+        releaseSetting(p, id, i);
+        p.edges = p.edges.filter((e) => !(e.to === id && e.param === i));
+        p.nodes.push({ id: m, kind: { type: "envelope", points: [[0, y], [1, y]] }, bypass: false, pos: [n.pos[0] - NODE_W - 80, n.pos[1] + stacked * 150] });
+        const q = p.nodes.find((z) => z.id === id);
+        if (q?.kind.type !== "process") return;
+        q.kind.values[i] = { EnvelopeRef: { name: envName(m), min: lo, max: hi, invert: false, restore: x } };
+        p.edges.push({ from: m, to: id, inlet: 0, param: i });
+      }),
+    );
+    setSelected(new Set([m]));
+    setSelectedEdge(null);
+  }
+  /** Right-click an envelope inlet ▸ Disconnect: the cable or the setting's own curve goes. */
+  function disconnectSetting(id: number, i: number) {
+    remember();
+    setPatch(
+      produce((p) => {
+        releaseSetting(p, id, i);
+        p.edges = p.edges.filter((e) => !(e.to === id && e.param === i));
+      }),
+    );
+    const c = curveEdit();
+    if (c && "own" in c.what && c.what.own[0] === id && c.what.own[1] === i) setCurveEdit(null);
+  }
   function unautomateOwn(id: number, i: number) {
     remember();
     setPatch(produce((p) => releaseSetting(p, id, i)));
@@ -1161,6 +1200,65 @@ export default function NodeWindow() {
     const px = e.clientX - r.left;
     const py = e.clientY - r.top;
     setView({ zoom, x: px - ((px - v.x) * zoom) / v.zoom, y: py - ((py - v.y) * zoom) / v.zoom });
+  }
+
+  /** Duplicate (Ctrl+D): copies of the selected nodes beside them, with the cables among them and
+   * their own curves; a setting driven by an Envelope node left behind goes back to its value. */
+  function duplicateSelection() {
+    const sel = selected();
+    const src = patch.nodes.filter((n) => sel.has(n.id));
+    if (!src.length) return;
+    let next = nextId(patch);
+    const ids = new Map<number, number>();
+    for (const n of src) ids.set(n.id, next++);
+    const own = (name: string) => /^own(\d+)_(\d+)$/.exec(name);
+    const nodes: PNode[] = src.map((n) => {
+      const kind = structuredClone(unwrap(n.kind)) as Kind;
+      if (kind.type === "process")
+        kind.values = kind.values.map((v) => {
+          const r = (v as { EnvelopeRef?: EnvRef }).EnvelopeRef;
+          if (!r) return v;
+          const o = own(r.name);
+          if (o) return { EnvelopeRef: { ...r, name: ownName(ids.get(Number(o[1])) ?? Number(o[1]), Number(o[2])) } } as ParamValue;
+          const env = /^env(\d+)$/.exec(r.name);
+          if (env && ids.has(Number(env[1]))) return { EnvelopeRef: { ...r, name: envName(ids.get(Number(env[1]))!) } } as ParamValue;
+          return { Number: r.restore ?? r.min } as ParamValue;
+        });
+      return { ...structuredClone(unwrap(n)), id: ids.get(n.id)!, kind, pos: [n.pos[0] + 40, n.pos[1] + 40] as [number, number] };
+    });
+    const edges = patch.edges.filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => ({ ...e, from: ids.get(e.from)!, to: ids.get(e.to)! }));
+    const curves = patch.envelopes.envelopes
+      .filter((c) => {
+        const o = own(c.name);
+        return !!o && ids.has(Number(o[1]));
+      })
+      .map((c) => {
+        const o = own(c.name)!;
+        return { ...structuredClone(unwrap(c)), name: ownName(ids.get(Number(o[1]))!, Number(o[2])) };
+      });
+    remember();
+    setPatch(
+      produce((p) => {
+        p.nodes.push(...nodes);
+        p.edges.push(...edges);
+        p.envelopes.envelopes.push(...curves);
+      }),
+    );
+    setSelected(new Set(nodes.map((n) => n.id)));
+    setSelectedEdge(null);
+  }
+  /** Disconnect all: every cable to and from the node; settings its envelopes drove keep their values. */
+  function disconnectAll(id: number) {
+    if (!patch.edges.some((e) => e.from === id || e.to === id)) return;
+    remember();
+    setPatch(
+      produce((p) => {
+        const gone = p.edges.filter((e) => e.from === id || e.to === id);
+        for (const e of gone) if (e.param !== undefined) releaseSetting(p, e.to, e.param);
+        p.edges = p.edges.filter((e) => !gone.includes(e));
+      }),
+    );
+    setSelectedEdge(null);
   }
 
   function onNodeDown(e: MouseEvent, id: number) {
@@ -1759,6 +1857,13 @@ export default function NodeWindow() {
       enabled: () => [...selected()].some((id) => node(id)?.kind.type === "process"),
     },
     remove: { label: "Delete", keys: ["Del", "Backspace"], run: () => removeSelection(), enabled: () => selected().size > 0 || selectedEdge() !== null },
+    duplicate: { label: "Duplicate", keys: ["Ctrl+D"], run: () => duplicateSelection(), enabled: () => selected().size > 0 },
+    help: {
+      label: "Help",
+      keys: ["F1"],
+      run: () => openHelp([...selected()][0]),
+      enabled: () => selected().size === 1 && node([...selected()][0])?.kind.type === "process",
+    },
     selectAll: {
       label: "Select all",
       keys: ["Ctrl+A"],
@@ -1803,6 +1908,7 @@ export default function NodeWindow() {
         else if (finder()) setFinder(null);
         else if (timeEdit()) setTimeEdit(null);
         else if (curveEdit()) setCurveEdit(null);
+        else if (help()) setHelp(null);
         else if (editAll()) setEditAll(null);
         else if (!typingIn(e)) {
           setSelected(new Set<number>());
@@ -2051,6 +2157,17 @@ export default function NodeWindow() {
     { label: "Envelope", item: { utility: "envelope" } },
     { label: "Picture", item: { utility: "picture" } },
   ];
+  /** A utility chip's colour: the type of what the node puts out. */
+  const chipColor = (item: DragItem) =>
+    "utility" in item
+      ? item.utility === "analyse"
+        ? TYPE_COLOR.spectral
+        : item.utility === "envelope"
+          ? TYPE_COLOR.envelope
+          : item.utility === "picture"
+            ? PICTURE_COLOR
+            : TYPE_COLOR.audio
+      : TYPE_COLOR.audio;
   const utilityRows = () => [...UTILITY, ...natives().map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
   const PITCH: { label: string; item: DragItem }[] = [
     { label: "Extract Pitch", item: { utility: "extract_pitch" } },
@@ -2459,6 +2576,7 @@ export default function NodeWindow() {
               data-env-node={n.id}
               data-env-param={i}
               onMouseDown={(e) => grabEnvPort(e, n.id, i)}
+              onContextMenu={(e) => onEnvPortContext(e, n.id, i)}
             />
           ),
       },
@@ -2483,6 +2601,78 @@ export default function NodeWindow() {
     const card = (e.currentTarget as HTMLElement).closest(".nw-node")!.getBoundingClientRect();
     const x = Math.min(card.right - r.left + 12, r.width - 340);
     setEditAll({ id, x: Math.max(8, x), y: Math.max(8, Math.min(card.top - r.top, r.height - 200)) });
+  }
+  /** Where a floating panel opens beside a node (Edit all, Help). */
+  function besideNode(id: number): { x: number; y: number } | null {
+    const el = canvas?.querySelector(`.nw-node[data-id="${id}"]`);
+    if (!el) return null;
+    const r = canvas.getBoundingClientRect();
+    const card = el.getBoundingClientRect();
+    const x = Math.min(card.right - r.left + 12, r.width - 340);
+    return { x: Math.max(8, x), y: Math.max(8, Math.min(card.top - r.top, r.height - 200)) };
+  }
+  function openEditAllFor(id: number) {
+    const at = besideNode(id);
+    if (at) setEditAll({ id, ...at });
+  }
+  // Help (decided 2026-12-15): a floating panel like Edit all with the description and each setting's.
+  const [help, setHelp] = createSignal<{ id: number; x: number; y: number } | null>(null);
+  function openHelp(id: number) {
+    const at = besideNode(id);
+    if (at && node(id)?.kind.type === "process") setHelp({ id, ...at });
+  }
+  createEffect(() => {
+    const h = help();
+    if (h && !node(h.id)) setHelp(null);
+  });
+  // Right-click menus (decided 2026-12-15): on a node, and on a setting's envelope inlet.
+  const [nodeMenu, setNodeMenu] = createSignal<{ x: number; y: number; id: number } | null>(null);
+  const [envMenu, setEnvMenu] = createSignal<{ x: number; y: number; id: number; i: number } | null>(null);
+  function onNodeContext(e: MouseEvent, id: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selected().has(id)) {
+      setSelected(new Set([id]));
+      setSelectedEdge(null);
+    }
+    setEnvMenu(null);
+    setNodeMenu({ x: e.clientX, y: e.clientY, id });
+  }
+  function nodeMenuItems(id: number): RowMenuItem[] {
+    const n = node(id);
+    if (!n) return [];
+    const proc = n.kind.type === "process";
+    const cabled = patch.edges.some((e) => e.from === id || e.to === id);
+    return [
+      ...(proc
+        ? [
+            { label: "Edit all…", disabled: !procDef(n), run: () => openEditAllFor(id) },
+            { label: "Help", keys: "F1", disabled: !procDef(n), run: () => openHelp(id) },
+            { label: "Bypass", keys: "B", checked: n.bypass, run: () => toggleBypass([...selected()]) },
+          ]
+        : []),
+      ...(n.kind.type !== "envelope" && sounds(n) ? [{ label: "Listen here", checked: listening() === id, run: () => toggleListen(id) }] : []),
+      { label: "Duplicate", keys: "Ctrl+D", run: () => duplicateSelection() },
+      { label: "Disconnect all", disabled: !cabled, run: () => disconnectAll(id) },
+      { label: "Delete node", keys: "Del", danger: true, run: () => removeSelection() },
+    ];
+  }
+  function onEnvPortContext(e: MouseEvent, id: number, i: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    setNodeMenu(null);
+    setEnvMenu({ x: e.clientX, y: e.clientY, id, i });
+  }
+  function envMenuItems(id: number, i: number): RowMenuItem[] {
+    const n = node(id);
+    if (n?.kind.type !== "process") return [];
+    const driven = !!(n.kind.values[i] as { EnvelopeRef?: EnvRef })?.EnvelopeRef || patch.edges.some((e) => e.to === id && e.param === i);
+    const ownCurve = (n.kind.values[i] as { EnvelopeRef?: EnvRef })?.EnvelopeRef?.name === ownName(id, i);
+    return [
+      { label: "Create envelope", run: () => createEnvelope(id, i) },
+      { label: "Draw its own curve", run: () => (ownCurve ? openCurve({ own: [id, i] }) : automateOwn(id, i)) },
+      { label: "Disconnect", disabled: !driven, run: () => disconnectSetting(id, i) },
+    ];
   }
   function dragPanel<T extends { x: number; y: number }>(e: MouseEvent, get: () => T | null, set: (f: (g: T | null) => T | null) => void) {
     const f = get();
@@ -2710,6 +2900,27 @@ export default function NodeWindow() {
           Save
         </button>
         <span class="nw-sep" />
+        {/* The utility nodes, always at hand (decided 2026-12-15): drag onto the canvas, or click
+            to add one in the middle of the view. */}
+        <For each={utilityRows()}>
+          {(u) => (
+            <button
+              class="nw-chip"
+              style={{ color: chipColor(u.item), "border-color": chipColor(u.item) }}
+              title="Drag onto the canvas, or click to add"
+              draggable={true}
+              onDragStart={(e) => dragStart(e, u.item)}
+              onClick={() => {
+                const r = canvas.getBoundingClientRect();
+                const [x, y] = toCanvas(r.left + r.width / 2, r.top + r.height / 2);
+                void addNode(u.item, x, y);
+              }}
+            >
+              {u.label}
+            </button>
+          )}
+        </For>
+        <span class="nw-sep" />
         <span class="nw-name">
           {name()}
           <Show when={dirty()}>
@@ -2930,6 +3141,7 @@ export default function NodeWindow() {
                       ...(live().kind.type === "picture" ? { width: `${(live().kind as { w: number }).w + 20}px` } : {}),
                     }}
                     onMouseDown={(e) => onNodeDown(e, n.id)}
+                    onContextMenu={(e) => onNodeContext(e, n.id)}
                   >
                     <div class="nw-head">
                       <span class="nw-stripe" style={{ background: tag(live())[1] }} />
@@ -3099,18 +3311,18 @@ export default function NodeWindow() {
                           class="nw-port in"
                           data-inlet={i()}
                           data-node={n.id}
-                          style={{ top: `${PORT_Y0 + PORT_DY * i() - 5}px`, "border-color": t === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[t] }}
+                          style={{ top: `${PORT_Y0 + PORT_DY * i() - 8}px`, "border-color": t === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[t] }}
                           classList={{ free: !patch.edges.some((e) => e.to === n.id && e.inlet === i() && e.param === undefined) }}
                           onMouseDown={(e) => grabInlet(e, n.id, i())}
                         />
                       )}
                     </For>
                     <Show when={outletType(live())}>
-                      <span class="nw-port out" style={{ top: `${PORT_Y0 - 5}px`, background: TYPE_COLOR[outletType(live())!] }} onMouseDown={(e) => startWire(e, n.id)} />
+                      <span class="nw-port out" style={{ top: `${PORT_Y0 - 8}px`, background: TYPE_COLOR[outletType(live())!] }} onMouseDown={(e) => startWire(e, n.id)} />
                     </Show>
                     {/* A drawing-capable Praat node's picture outlet; cabling it turns drawing on. */}
                     <Show when={pictureToggles(live()).length}>
-                      <span class="nw-port out" title="Picture" style={{ top: `${PORT_Y0 + PORT_DY - 5}px`, background: PICTURE_COLOR }} onMouseDown={(e) => startWire(e, n.id, true)} />
+                      <span class="nw-port out" title="Picture" style={{ top: `${PORT_Y0 + PORT_DY - 8}px`, background: PICTURE_COLOR }} onMouseDown={(e) => startWire(e, n.id, true)} />
                     </Show>
                     <Show when={live().kind.type === "picture"}>
                       <span class="nw-resize" title="Resize" onMouseDown={(e) => resizePicture(e, n.id)} />
@@ -3300,6 +3512,43 @@ export default function NodeWindow() {
               );
             }}
           </Show>
+
+          <Show when={help()}>
+            {(f) => {
+              const n = () => node(f().id);
+              const d = () => (n() ? procDef(n()!) : undefined);
+              return (
+                <Show when={n() && d()}>
+                  <div class="nw-editall nw-help" style={{ left: `${f().x}px`, top: `${f().y}px`, "--top": `${f().y}px` }} onMouseDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+                    <div class="nw-editall-head" onMouseDown={(e) => dragPanel(e, help, setHelp)}>
+                      <span>{title(n()!)}</span>
+                      <button class="nw-x" aria-label="Close" onMouseDown={(e) => e.stopPropagation()} onClick={() => setHelp(null)}>
+                        ×
+                      </button>
+                    </div>
+                    <div class="nw-editall-body">
+                      <p class="nw-help-desc">{d()!.description}</p>
+                      <For each={visibleParams(ctxFor(n()!, true))}>
+                        {(i) => (
+                          <div class="nw-help-param">
+                            <div class="nw-help-name">{labelOf(d()!.params[i])}</div>
+                            <Show when={d()!.params[i].description}>
+                              <div class="nw-help-text">{d()!.params[i].description}</div>
+                            </Show>
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  </div>
+                </Show>
+              );
+            }}
+          </Show>
+          {/* Inside the canvas: a press on a menu item mustn't reach it and clear the selection. */}
+          <div onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+            <Show when={nodeMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={nodeMenuItems(m().id)} onClose={() => setNodeMenu(null)} />}</Show>
+            <Show when={envMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={envMenuItems(m().id, m().i)} onClose={() => setEnvMenu(null)} />}</Show>
+          </div>
 
           <div class="nw-legend">
             <span>

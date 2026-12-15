@@ -1481,6 +1481,29 @@ its name when both don't fit; segmented buttons wrap their text.
       bypass, re-roll, cache status
 - [ ] Hands-on review with the user → iterate on the interface (the user may want tidier
       cable routing later)
+- [x] Node window feedback (user, 2026-12-15), decided with mockups the same day:
+  - Right-click a process node: Edit all…, Help (F1), Bypass (B), Delete node (Del), Duplicate
+    (Ctrl+D), Listen here, Disconnect all.
+  - Help: a floating panel like Edit all with the process's full description, then each setting
+    with its own description.
+  - Right-click a setting's envelope inlet: Create envelope (an Envelope node left of the node,
+    cabled in, flat at the setting's current value), Draw its own curve, Disconnect.
+  - Ports and envelope inlets: 16 px dots with a 26 px hit area (were 10 px / 8 px).
+  - The 8 utility nodes (Input, Output, Analyse, Resynthesise, Envelope, Picture, Mixer,
+    Crossfade) as chips in the toolbar row after Save, coloured by output type, no label;
+    tooltip "Drag onto the canvas, or click to add"; click adds in the middle of the view. The
+    sidebar keeps its Utility group too.
+- [x] Editor shortcuts panel (user, 2026-12-15): docked above the status bar; one line of the
+  shortcuts for what has focus, in short words; "All shortcuts" expands it to the full list
+  grouped by menu ("Less" collapses; heading "Keyboard shortcuts"). View ▸ Shortcuts panel and
+  Ctrl+/ toggle it; Help ▸ Keyboard shortcuts opens it expanded; the popup goes. On at first;
+  on/off and expanded are remembered. Lines: Waveform: Space play · ←→ move · ↑↓ zoom ·
+  Shift+←→ select · M marker · [ ] jump · H head/tail · T transients · Z snap · L loop ·
+  Ctrl+X/C/V cut/copy/paste · Ctrl+Z undo · Ctrl+K processes. BROWSE: ↑↓ move · Enter open ·
+  Backspace up · A audition · F2 rename · Del trash · type to filter. OPEN: ↑↓ switch · F2
+  rename · Del trash · Ctrl+S save · Ctrl+W close. Curve editor: drag move · double-click add ·
+  right-click remove · Del delete point · Ctrl+Z undo · Esc done. Process panel: Space preview ·
+  Esc close · Ctrl+K processes. Keys follow Settings ▸ Keys.
 
 ### Later
 - Large-file streaming (core support exists), markers/cue points, export (FLAC/MP3),

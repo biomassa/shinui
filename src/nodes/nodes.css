@@ -3,7 +3,8 @@
 .nw .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
 
 .nw-top {
-  display: flex; align-items: center; gap: 8px; height: 48px; flex: none; padding: 0 12px;
+  /* Wraps onto a second line when the window is too narrow for the utility chips (decided 2026-12-15). */
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; flex: none; padding: 7px 12px;
   background: var(--mantle); border-bottom: 1px solid var(--surface0);
 }
 .nw-name { font-size: 14px; font-weight: 600; }
@@ -112,13 +113,15 @@
 .nw-status.big { font-size: 12px; gap: 8px; }
 .nw-dot { width: 7px; height: 7px; border-radius: 4px; flex: none; }
 
+/* Ports: 16 px dots with a 26 px hit area around them (decided 2026-12-15; were 10 px). */
 .nw-port {
-  position: absolute; width: 10px; height: 10px; border-radius: 50%; cursor: crosshair; z-index: 2;
+  position: absolute; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; cursor: crosshair; z-index: 2;
 }
-.nw-port.in { left: -6px; background: var(--base); border: 2px solid; }
+.nw-port::before, .nw-env-port::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+.nw-port.in { left: -9px; background: var(--base); border: 2px solid; }
 /* "free", not "empty": styles.css has a global .empty (the editor's drop hint) with pointer-events: none. */
 /* Free inlets are rings in their kind's colour (blue audio, peach spectral; user, 2026-12-08). */
-.nw-port.out { right: -6px; }
+.nw-port.out { right: -9px; }
 .nw-port:hover { transform: scale(1.3); }
 
 .nw-badge-bang {
@@ -179,7 +182,7 @@
 .nw-badge.spectral { color: var(--peach); opacity: 0.85; }
 /* Envelope inlets on setting rows (M3, decided 2026-12-08): at the node's left edge. */
 .nw-env-port {
-  position: absolute; left: -15px; top: 9px; width: 8px; height: 8px; border-radius: 50%; z-index: 2; cursor: crosshair;
+  position: absolute; left: -17px; top: 7px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; z-index: 2; cursor: crosshair;
   background: var(--base); border: 2px solid #f9e2af;
 }
 /* A free envelope inlet: a yellow ring like the envelope colour. */
@@ -260,3 +263,14 @@
 .nw-picture-empty { font-size: 12px; color: var(--overlay1); }
 .nw-resize { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; cursor: nwse-resize;
   background: linear-gradient(135deg, transparent 50%, var(--overlay0) 50%, transparent 60%, transparent 70%, var(--overlay0) 70%, transparent 80%); }
+
+/* The utility nodes in the toolbar (decided 2026-12-15): chips coloured by what they put out. */
+.nw-chip {
+  background: none; border: 1px solid; border-radius: 12px; padding: 2px 9px; font: inherit; font-size: 12px; cursor: grab; white-space: nowrap;
+}
+.nw-chip:hover { background: var(--surface0); }
+/* Help: the description, then each setting with its own. */
+.nw-help-desc { margin: 0 0 10px; white-space: pre-wrap; }
+.nw-help-param { padding: 6px 0; border-top: 1px solid var(--surface0); }
+.nw-help-name { font-weight: 600; }
+.nw-help-text { color: var(--subtext0); white-space: pre-wrap; }

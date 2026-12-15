@@ -1,9 +1,16 @@
 // A right-click menu for a sidebar row (M1′ K): closes on a pick, a click elsewhere or Esc.
-import { For, onCleanup, onMount } from "solid-js";
+import { For, onCleanup, onMount, Show } from "solid-js";
+import { Check } from "lucide-solid";
 
 export interface RowMenuItem {
   label: string;
   disabled?: boolean;
+  /** Shown at the right, as in the menu bar. */
+  keys?: string;
+  /** A tick in front, for an on/off item. */
+  checked?: boolean;
+  /** Destructive: drawn in red. */
+  danger?: boolean;
   run: () => void;
 }
 
@@ -37,15 +44,20 @@ export default function RowMenu(props: { x: number; y: number; items: RowMenuIte
         {(it) => (
           <button
             class="menu-item"
+            classList={{ danger: !!it.danger }}
             disabled={it.disabled}
             onClick={() => {
               it.run();
               props.onClose();
             }}
           >
-            <span class="menu-check" />
+            <span class="menu-check">
+              <Show when={it.checked}>
+                <Check size={14} />
+              </Show>
+            </span>
             <span class="menu-label">{it.label}</span>
-            <span class="menu-keys" />
+            <span class="menu-keys">{it.keys ?? ""}</span>
           </button>
         )}
       </For>

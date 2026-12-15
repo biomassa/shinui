@@ -779,3 +779,21 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 
 .folder-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
 .folder-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--subtext0); direction: rtl; text-align: left; }
+/* A destructive item in a right-click menu (Delete node). */
+.menu-item.danger .menu-label { color: #f38ba8; }
+
+/* The shortcuts panel above the status bar (decided 2026-12-15): one line for what has focus,
+   or the full list ("All shortcuts"). */
+.keys-panel { flex: none; border-top: 1px solid var(--surface1); background: var(--mantle, #181825); font-size: 12px; color: var(--subtext0); }
+.keys-line { display: flex; align-items: flex-start; gap: 10px; padding: 5px 12px; }
+.keys-items { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 2px; }
+.keys-item .menu-keys { color: var(--yellow, #f9e2af); margin-right: 2px; }
+.keys-flex { flex: 1; }
+.keys-toggle { background: none; border: 1px solid var(--surface1); border-radius: 6px; color: var(--text); font: inherit; padding: 1px 10px; cursor: pointer; }
+.keys-toggle:hover { background: var(--surface0); }
+.keys-x { background: none; border: none; color: var(--subtext0); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.keys-x:hover { color: var(--text); }
+.keys-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px 0; }
+.keys-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.keys-panel.full { max-height: 40vh; display: flex; flex-direction: column; }
+.keys-body.shortcuts { max-width: none; max-height: none; border: none; border-radius: 0; background: none; overflow: auto; padding: 8px 12px 12px; box-shadow: none; }

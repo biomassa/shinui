@@ -83,7 +83,6 @@ export default function App() {
   const file = createMemo(() => buffers().find((b) => b.buffer === active()) ?? null);
   const views = new Map<BufferId, ViewState>();
   const [sidebar, setSidebar] = createSignal(true);
-  const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   const [sidebarTab, setSidebarTab] = createSignal<"files" | "browse" | "processes">("files");
   const [selectedProcess, setSelectedProcess] = createSignal<string | null>(null);
   // ---- pitch curves and formant data (M1′ L, decided 2026-12-10) ----
@@ -190,6 +189,10 @@ export default function App() {
     return [get, (v: boolean) => { localStorage.setItem(`shinui.${key}`, v ? "1" : "0"); set(v); }] as const;
   }
   const [showRuler, setShowRuler] = remembered("timeRuler", true);
+  // The shortcuts panel above the status bar (decided 2026-12-15): on at first; on/off and
+  // expanded are remembered.
+  const [shortcutsPanel, setShortcutsPanel] = remembered("shortcutsPanel", true);
+  const [shortcutsFull, setShortcutsFull] = remembered("shortcutsFull", false);
   const [gradient, setGradient] = remembered("gradient", true);
   const [snap, setSnap] = remembered("snapZero", false);
   const [loop, setLoop] = remembered("loop", false);
@@ -563,13 +566,6 @@ export default function App() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (paletteOpen()) return;
-      if (shortcutsOpen()) {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          setShortcutsOpen(false);
-        }
-        return;
-      }
       for (const [id, c] of Object.entries(commands)) {
         if (c.keys?.some((k) => matches(k, e))) {
           e.preventDefault();
@@ -1997,13 +1993,89 @@ export default function App() {
     goEnd: { label: "Go to end", keys: ["End"], run: () => goTo(file()?.frames ?? 0), enabled: hasFile },
     nextFile: { label: "Next file", keys: ["Ctrl+Tab"], run: () => cycleFile(1), enabled: () => buffers().length > 1 },
     prevFile: { label: "Previous file", keys: ["Ctrl+Shift+Tab"], run: () => cycleFile(-1), enabled: () => buffers().length > 1 },
-    shortcuts: { label: "Keyboard shortcuts", keys: ["Ctrl+/"], run: () => setShortcutsOpen(true) },
+    shortcuts: {
+      label: "Keyboard shortcuts",
+      run: () => {
+        setShortcutsPanel(true);
+        setShortcutsFull(true);
+      },
+    },
+    shortcutsPanel: { label: "Shortcuts panel", keys: ["Ctrl+/"], run: () => setShortcutsPanel(!shortcutsPanel()), checked: shortcutsPanel },
     ...builtinCommands(),
     browse: { label: "Browse processes…", keys: ["Ctrl+K"], run: () => setPaletteOpen(true) },
     nodeWindow: { label: "Node window", keys: ["Ctrl+Shift+N"], run: () => void openNodeWindow() },
     about: { label: "About shinui", run: () => void about() },
   };
 
+  // The one-line shortcuts panel (decided 2026-12-15): the keys for what has focus, in short
+  // words. A key read from a command follows Settings ▸ Keys.
+  const [focusArea, setFocusArea] = createSignal<"wave" | "side" | "panel">("wave");
+  onMount(() => {
+    const where = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      setFocusArea(t?.closest?.("aside.files") ? "side" : t?.closest?.(".panel") ? "panel" : t?.closest?.(".keys-panel, .menubar, .menu-pop") ? focusArea() : "wave");
+    };
+    document.addEventListener("focusin", where);
+    document.addEventListener("mousedown", where, true);
+    onCleanup(() => {
+      document.removeEventListener("focusin", where);
+      document.removeEventListener("mousedown", where, true);
+    });
+  });
+  const keyOf = (id: string, fallback: string) => {
+    const k = commands[id]?.keys?.[0];
+    return k ? showKey(k).replace("Left", "←").replace("Right", "→").replace("Up", "↑").replace("Down", "↓") : fallback;
+  };
+  const keyLine = (): [string, string][] => {
+    if (selectedData() !== null)
+      return [
+        ["drag", "move"],
+        ["double-click", "add"],
+        ["right-click", "remove"],
+        ["Del", "delete point"],
+        [keyOf("undo", "Ctrl+Z"), "undo"],
+        ["Esc", "done"],
+      ];
+    if (focusArea() === "side" && sidebarTab() === "browse")
+      return [
+        ["↑↓", "move"],
+        ["Enter", "open"],
+        ["Backspace", "up"],
+        ["A", "audition"],
+        ["F2", "rename"],
+        ["Del", "trash"],
+        ["type", "to filter"],
+      ];
+    if (focusArea() === "side" && sidebarTab() === "files")
+      return [
+        ["↑↓", "switch"],
+        ["F2", "rename"],
+        ["Del", "trash"],
+        [keyOf("save", "Ctrl+S"), "save"],
+        [keyOf("close", "Ctrl+W"), "close"],
+      ];
+    if (focusArea() === "panel")
+      return [
+        [keyOf("playStop", "Space"), "preview"],
+        ["Esc", "close"],
+        [keyOf("browse", "Ctrl+K"), "processes"],
+      ];
+    return [
+      [keyOf("playStop", "Space"), "play"],
+      ["←→", "move"],
+      ["↑↓", "zoom"],
+      ["Shift+←→", "select"],
+      [keyOf("mInsert", "M"), "marker"],
+      ["[ ]", "jump"],
+      [keyOf("htInsert", "H"), "head/tail"],
+      [keyOf("mTransients", "T"), "transients"],
+      [keyOf("snapZero", "Z"), "snap"],
+      [keyOf("loop", "L"), "loop"],
+      ["Ctrl+X/C/V", "cut/copy/paste"],
+      [keyOf("undo", "Ctrl+Z"), "undo"],
+      [keyOf("browse", "Ctrl+K"), "processes"],
+    ];
+  };
   // Menus as in the mockup (2026-12-07). Items appear only once they work; Process comes with M2.
   // Your own key assignments (Settings ▸ Keys) override the defaults.
   const defaultKeys: Record<string, string[]> = {};
@@ -2075,6 +2147,7 @@ export default function App() {
         { command: "gradient" },
         { separator: true },
         { command: "sidebar" },
+        { command: "shortcutsPanel" },
       ],
     },
     {
@@ -2778,6 +2851,108 @@ export default function App() {
       </Show>
       </div>
 
+      <Show when={shortcutsPanel()}>
+        <div class="keys-panel" classList={{ full: shortcutsFull() }} role="region" aria-label="Keyboard shortcuts">
+          <Show
+            when={shortcutsFull()}
+            fallback={
+              <div class="keys-line">
+                <span class="keys-items">
+                  <For each={keyLine()}>
+                    {([k, w]) => (
+                      <span class="keys-item">
+                        <span class="menu-keys">{k}</span> {w}
+                      </span>
+                    )}
+                  </For>
+                </span>
+                <button class="keys-toggle" onClick={() => setShortcutsFull(true)}>All shortcuts</button>
+                <button class="keys-x" aria-label="Hide the shortcuts panel" title="Hide (Ctrl+/)" onClick={() => setShortcutsPanel(false)}>×</button>
+              </div>
+            }
+          >
+            <div class="keys-head">
+              <h2>Keyboard shortcuts</h2>
+              <span class="keys-flex" />
+              <button class="keys-toggle" onClick={() => setShortcutsFull(false)}>Less</button>
+              <button class="keys-x" aria-label="Hide the shortcuts panel" title="Hide (Ctrl+/)" onClick={() => setShortcutsPanel(false)}>×</button>
+            </div>
+            <div class="keys-body shortcuts">
+        <div class="shortcuts-grid">
+          <For each={menus}>
+            {(m) => (
+              <section>
+                <h3>{m.label}</h3>
+                <For each={m.items.flatMap((it) => ("command" in it && (commands[it.command]?.keys?.length ?? 0) > 0 ? [commands[it.command]] : []))}>
+                  {(c) => (
+                    <div class="shortcut-row">
+                      <span>{c.listLabel ?? c.label}</span>
+                      <span class="menu-keys">{c.keys!.map(showKey).join(", ")}</span>
+                    </div>
+                  )}
+                </For>
+              </section>
+            )}
+          </For>
+        </div>
+        <div class="shortcuts-grid">
+          <section>
+            <h3>Other keys</h3>
+            <For each={Object.values(commands).filter((c) => (c.keys?.length ?? 0) > 0 && !menus.some((m) => m.items.some((it) => "command" in it && commands[it.command] === c)))}>
+              {(c) => (
+                <div class="shortcut-row">
+                  <span>{c.label}</span>
+                  <span class="menu-keys">{c.keys!.map(showKey).join(", ")}</span>
+                </div>
+              )}
+            </For>
+          </section>
+          <section>
+            <h3>Mouse</h3>
+            <For
+              each={[
+                ["Select", "Drag"],
+                ["Extend the selection", "Shift+click"],
+                ["Select between markers", "Double-click"],
+                ["Move a marker", "Drag its flag or line"],
+                ["Rename a marker", "Double-click its flag"],
+                ["Marker menu", "Right-click its flag"],
+                ["Zoom", "Wheel"],
+                ["Scroll in time", "Shift+wheel"],
+                ["Scroll the channels", "Ctrl+wheel"],
+                ["Amplitude zoom", "Alt+wheel"],
+              ]}
+            >
+              {([what, how]) => (
+                <div class="shortcut-row">
+                  <span>{what}</span>
+                  <span class="menu-keys">{how}</span>
+                </div>
+              )}
+            </For>
+          </section>
+          <section>
+            <h3>In panels</h3>
+            <For
+              each={[
+                ["Confirm", "Enter"],
+                ["Close / cancel", "Esc"],
+                ["Reset a number to its default", "Ctrl+click"],
+              ]}
+            >
+              {([what, how]) => (
+                <div class="shortcut-row">
+                  <span>{what}</span>
+                  <span class="menu-keys">{how}</span>
+                </div>
+              )}
+            </For>
+          </section>
+        </div>
+            </div>
+          </Show>
+        </div>
+      </Show>
       <footer class="status">
         <Show when={file()}>
           {(f) => (
@@ -2816,85 +2991,6 @@ export default function App() {
       <Cards onOpened={(b) => void api.listBuffers().then((l) => { setBuffers(l); void switchTo(b); })} extra={recCards()} />
       <Show when={paletteOpen()}>
         <Palette onPick={(k) => void pickProcess(k)} onClose={() => setPaletteOpen(false)} />
-      </Show>
-      <Show when={shortcutsOpen()}>
-        <div class="overlay-backdrop" onMouseDown={() => setShortcutsOpen(false)}>
-          <div class="shortcuts" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
-            <h2>Keyboard shortcuts</h2>
-            <div class="shortcuts-grid">
-              <For each={menus}>
-                {(m) => (
-                  <section>
-                    <h3>{m.label}</h3>
-                    <For each={m.items.flatMap((it) => ("command" in it && (commands[it.command]?.keys?.length ?? 0) > 0 ? [commands[it.command]] : []))}>
-                      {(c) => (
-                        <div class="shortcut-row">
-                          <span>{c.listLabel ?? c.label}</span>
-                          <span class="menu-keys">{c.keys!.map(showKey).join(", ")}</span>
-                        </div>
-                      )}
-                    </For>
-                  </section>
-                )}
-              </For>
-            </div>
-            <div class="shortcuts-grid">
-              <section>
-                <h3>Other keys</h3>
-                <For each={Object.values(commands).filter((c) => (c.keys?.length ?? 0) > 0 && !menus.some((m) => m.items.some((it) => "command" in it && commands[it.command] === c)))}>
-                  {(c) => (
-                    <div class="shortcut-row">
-                      <span>{c.label}</span>
-                      <span class="menu-keys">{c.keys!.map(showKey).join(", ")}</span>
-                    </div>
-                  )}
-                </For>
-              </section>
-              <section>
-                <h3>Mouse</h3>
-                <For
-                  each={[
-                    ["Select", "Drag"],
-                    ["Extend the selection", "Shift+click"],
-                    ["Select between markers", "Double-click"],
-                    ["Move a marker", "Drag its flag or line"],
-                    ["Rename a marker", "Double-click its flag"],
-                    ["Marker menu", "Right-click its flag"],
-                    ["Zoom", "Wheel"],
-                    ["Scroll in time", "Shift+wheel"],
-                    ["Scroll the channels", "Ctrl+wheel"],
-                    ["Amplitude zoom", "Alt+wheel"],
-                  ]}
-                >
-                  {([what, how]) => (
-                    <div class="shortcut-row">
-                      <span>{what}</span>
-                      <span class="menu-keys">{how}</span>
-                    </div>
-                  )}
-                </For>
-              </section>
-              <section>
-                <h3>In panels</h3>
-                <For
-                  each={[
-                    ["Confirm", "Enter"],
-                    ["Close / cancel", "Esc"],
-                    ["Reset a number to its default", "Ctrl+click"],
-                  ]}
-                >
-                  {([what, how]) => (
-                    <div class="shortcut-row">
-                      <span>{what}</span>
-                      <span class="menu-keys">{how}</span>
-                    </div>
-                  )}
-                </For>
-              </section>
-            </div>
-            <button class="shortcuts-close" onClick={() => setShortcutsOpen(false)}>Close</button>
-          </div>
-        </div>
       </Show>
     </div>
   );
