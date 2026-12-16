@@ -4,7 +4,7 @@
 // looped, with A/B against the dry selection), Apply to Selection / New buffer, Apply.
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { message, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { message, open as openDialog, save as saveDialog } from "./dialog";
 import { ChevronDown, ChevronRight, Play, Square, X } from "lucide-solid";
 import * as rec from "./recorder";
 import * as api from "./api";
@@ -30,6 +30,10 @@ const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
 const OVERLAPS = [1, 2, 3, 4];
 const PREVIEW_DELAY_MS = 400;
 const DEST_KEY = "shinui.applyTo";
+/** A row that picks an output device (PlayMultichannel's Device, `audio_devices`). */
+const deviceRow = (p: unknown) => !!(p as { audio_devices?: string | null }).audio_devices;
+const newVariation = () => Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
+const deviceStoreKey = (process: string, param: string) => `shinui.device.${process}.${param}`;
 
 type Status = { kind: "idle" } | { kind: "rendering" } | { kind: "ready"; key: string } | { kind: "failed"; reason: string };
 
@@ -161,6 +165,8 @@ export default function ProcessPanel(props: {
   // Load the form whenever the process or the buffer changes. By id: the App replaces the buffer's
   // info object after every splice, undo or redo, and reloading on that wiped every setting back
   // to its default after each Apply.
+  /** A seed-0 process's current variation (`ApplyArgs.variation`). */
+  let variation = newVariation();
   const bufferId = createMemo(() => props.buffer?.buffer ?? null);
   let loadedKey: string | null = null;
   createEffect(
@@ -169,6 +175,8 @@ export default function ProcessPanel(props: {
       // or a generated file opening, decided 2026-12-13).
       const cur = def() as unknown as { key?: string; input?: string; praat_input_when?: unknown; praat_input_any?: unknown[] } | null;
       if (key === loadedKey && cur?.key === key && cur.input === "none" && !cur.praat_input_when && !cur.praat_input_any?.length) return;
+      // The same for one whose rows now read no audio (Rhythmic Imprinting with Generate only).
+      if (key === loadedKey && cur?.key === key && inputWhen() === false) return;
       loadedKey = key;
       setStatus({ kind: "idle" });
       setPlayOnReady(false);
@@ -179,6 +187,11 @@ export default function ProcessPanel(props: {
       setDefaults(form.values);
       setValues(reconcile(structuredClone(form.values)));
       applyLinkedRows(form.def, null);
+      // A device row (PlayMultichannel) gets the device chosen last, kept across restarts.
+      form.def.params.forEach((p, i) => {
+        const kept = deviceRow(p) ? localStorage.getItem(deviceStoreKey(key, p.name)) : null;
+        if (kept !== null) setValues(i, reconcile({ Text: kept }));
+      });
       formDuration = props.duration;
       void seedPitchTracks(key, buffer ?? null, form.def);
       setPresetName(null);
@@ -362,11 +375,16 @@ export default function ProcessPanel(props: {
 
   function setValue(i: number, v: ParamValue) {
     setValues(i, reconcile(v)); // replace whole: a store set merges objects, which would mix kinds
+    const dp = def()?.params[i];
+    const text = (v as { Text?: string }).Text;
+    if (dp && deviceRow(dp) && text !== undefined) localStorage.setItem(deviceStoreKey(props.processKey, dp.name), text);
     setPresetName(null);
-    // A hand edit means the script must use the values, not one of its own presets.
+    // A hand edit means the script must use the values, not one of its own presets. Not a page
+    // toggle: it only shows a page, and Custom would keep that page open (2026-12-15).
     const d = def();
     const pp = presetParam();
-    if (d && pp !== null && i !== pp) setValues(pp, { Choice: d.preset_custom_option });
+    const pageToggle = !!(dp as unknown as { praat_page_toggle?: boolean } | undefined)?.praat_page_toggle;
+    if (d && pp !== null && i !== pp && !pageToggle) setValues(pp, { Choice: d.preset_custom_option });
     if (d) applyLinkedRows(d, i);
     if (d) presetMenusAfter(i);
   }
@@ -532,7 +550,11 @@ export default function ProcessPanel(props: {
     if (inputWhen() && !props.buffer) out.push("Open a file to use as source.");
     d.params.forEach((p, i) => {
       const k = p as unknown as { kind: string; min?: number; separator?: string; note?: string; required_when?: [string, string] | null };
-      const text = ((values[i] as { Text?: string; FilePath?: string } | undefined)?.Text ?? (values[i] as { FilePath?: string } | undefined)?.FilePath ?? "").trim();
+      // A row on a closed page: the script does not read it and uses its own default instead.
+      const pb = (p as unknown as { praat_pause_block?: number | null }).praat_pause_block;
+      const onClosedPage = pb !== null && pb !== undefined && !shownNow({ def: () => d, values, inputCount } as unknown as ParamListCtx, p);
+      const val = (onClosedPage ? defaults()[i] : values[i]) as { Text?: string; FilePath?: string } | undefined;
+      const text = (val?.Text ?? val?.FilePath ?? "").trim();
       if (k.kind === "folder_list") {
         const n = text.split(k.separator ?? ";").filter((f) => f.trim() !== "").length;
         if (n < (k.min ?? 0) && k.note) out.push(k.note);
@@ -542,11 +564,13 @@ export default function ProcessPanel(props: {
         // condition group holds and the row is shown (Corpus Concatenative Codec).
         const t = d.params.findIndex((q) => q.name === k.required_when![0]);
         const cond = (p as unknown as { required_if?: [string, number[]][][] }).required_if ?? [];
-        const on = k.required_when[0] === "" ? cond.length === 0 || (groupsHold(cond) && shownNow({ def: () => d, values } as unknown as ParamListCtx, p)) : (values[t] as { Toggle?: boolean } | undefined)?.Toggle;
-        // Not for a row on a page that is closed: the script does not read it (2026-12-14).
-        const pb = (p as unknown as { praat_pause_block?: number | null }).praat_pause_block;
-        const onClosedPage = pb !== null && pb !== undefined && !shownNow({ def: () => d, values, inputCount } as unknown as ParamListCtx, p);
-        if (on && !onClosedPage) out.push(k.required_when[1]);
+        // A toggle on a closed page counts with its default too.
+        const tb = t >= 0 ? (d.params[t] as unknown as { praat_pause_block?: number | null }).praat_pause_block : null;
+        const toggleClosed = tb !== null && tb !== undefined && !shownNow({ def: () => d, values, inputCount } as unknown as ParamListCtx, d.params[t]);
+        const on = k.required_when[0] === "" ? cond.length === 0 || (groupsHold(cond) && shownNow({ def: () => d, values } as unknown as ParamListCtx, p)) : ((toggleClosed ? defaults()[t] : values[t]) as { Toggle?: boolean } | undefined)?.Toggle;
+        // Gestural Interplay's Output folder on its closed page: the script gets an empty folder
+        // while Export_files (a main row) is on, so the note shows (decided 2026-12-15).
+        if (on) out.push(k.required_when[1]);
       }
     });
     // A mono-only mode with a selection of more channels (Corpus Concatenative Codec).
@@ -597,6 +621,7 @@ export default function ProcessPanel(props: {
       formantData: formantData(),
       // tui-wave's undo labels: "CDP: <title>", "Praat: <title>", "Airwindows: <title>".
       undoLabel: `${backend}: ${d.title}`,
+      variation,
     };
   }
 
@@ -1130,7 +1155,11 @@ export default function ProcessPanel(props: {
         previewJob = job;
         runOnlyValues = runOnly() ? JSON.stringify(values) : null;
         setStatus({ kind: "rendering" });
-      } else applyJobs.add(job);
+      } else {
+        applyJobs.add(job);
+        // The next Apply of a seed-0 process gives a new variation.
+        variation = newVariation();
+      }
       track(job, d.title, readsAudio() ? props.buffer?.name ?? "" : "", preview);
       // Each drawn arc as its own new file, "<result name> – arc N" (decided 2026-12-08).
       if (!preview && arcsKind() && keepArcs()) {
@@ -1171,6 +1200,8 @@ export default function ProcessPanel(props: {
           setReport(null);
           return;
         }
+        // A seed at 0: each new preview is a new variation; Apply then reuses it (2026-12-15).
+        variation = newVariation();
         timer = setTimeout(() => void run(true), PREVIEW_DELAY_MS);
       },
     ),
@@ -1290,6 +1321,9 @@ export default function ProcessPanel(props: {
     <aside
       class="panel"
       classList={{ collapsed: collapsed() }}
+      // Focusable, so a click anywhere in the panel gives it the keys: Space previews, as the
+      // shortcuts line says, instead of playing the file (fixed 2026-12-15).
+      tabIndex={-1}
       onKeyDown={(e) => {
         const t = e.target as HTMLElement;
         if (e.key === " " && !["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(t.tagName)) {

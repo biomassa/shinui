@@ -1563,7 +1563,7 @@ endif
     /// mean nothing that would have run is lost.
     #[test]
     fn an_unreferenced_block_is_removed_rather_than_left_in_place() {
-        let path = checkout().join("Reverb/Universal Convolution Generator.praat");
+        let path = checkout().join("Reverb/Universal_Convolution_Generator.praat");
         let Ok(source) = std::fs::read_to_string(&path) else { return };
         let mut blocks = BTreeMap::new();
         blocks.insert(0, vec![Assignment::Choice { label: "Algorithm".into(), index: 1, text: "Accelerando".into() }]);

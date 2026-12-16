@@ -2,7 +2,7 @@
 // "Preset: Default" with Factory / Yours groups, Save, and for one of yours Rename and Delete.
 // Saving over a name of yours asks "Replace “<name>”?" Replace / Cancel.
 import { createSignal, Show } from "solid-js";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "./dialog";
 import ChoiceField from "./ChoiceField";
 
 export interface PresetChoices {

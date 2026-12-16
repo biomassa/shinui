@@ -73,6 +73,8 @@ export interface Patch {
   edges: PEdge[];
   /** Curves of settings automated inside their node (∿), normalized 0–1 on both axes. */
   envelopes: { envelopes: BankCurve[] };
+  /** The window's current variation for seed-0 nodes; sent to the engine, never saved. */
+  variation?: number;
 }
 
 /** How a setting reads a curve: the engine's EnvelopeRef, plus the number to return to. */

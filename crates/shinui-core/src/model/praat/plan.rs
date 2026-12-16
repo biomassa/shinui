@@ -631,7 +631,8 @@ pub fn plan_praat_job_with(
         side_file: def.praat_side_file.as_ref().map(|(_, n)| n.clone()).or_else(|| def.praat_kept_file.as_ref().map(|(n, _)| n.clone())),
         staged,
         extra_sounds,
-        // `{row:Name}`: that row's value (a toggle 1/0, a choice's 1-based option, a number).
+        // `{row:Name}`: that row's value (a toggle 1/0, a choice's 1-based option, a number, or
+        // a text or path as a Praat string literal: Cellular Ensemble's Stems folder).
         source_edits: def
             .praat_source_edits
             .iter()
@@ -644,6 +645,7 @@ pub fn plan_praat_job_with(
                             ParamValue::Toggle(t) => u8::from(*t).to_string(),
                             ParamValue::Choice(c) => (c + 1).to_string(),
                             ParamValue::Number(n) => praat_number(*n),
+                            ParamValue::Text(s) | ParamValue::FilePath(s) => super::driver::praat_string_literal(s),
                             _ => String::new(),
                         };
                         new = new.replace(&slot, &text);
@@ -793,6 +795,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),
@@ -1454,7 +1457,7 @@ mod pause_hoist_tests {
     #[test]
     fn each_convolver_variant_pins_its_own_algorithm() {
         let Ok(source) =
-            std::fs::read_to_string(checkout().join("Reverb/Universal Convolution Generator.praat"))
+            std::fs::read_to_string(checkout().join("Reverb/Universal_Convolution_Generator.praat"))
         else {
             return;
         };

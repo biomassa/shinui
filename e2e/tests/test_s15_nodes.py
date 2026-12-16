@@ -1,0 +1,641 @@
+"""15. Node window: right-click menus, ports and utility chips (2026-12-15)."""
+import time
+
+import app
+from harness import Partial, check, eq, has
+
+SUB = "Right-click menus"
+PROFILE = "s15"
+MANUAL = {("15", "The hands-on review of the node window"): "a review with you, not a check"}
+
+
+def fresh_window(s):
+    """The node window, opened once per session; each test starts from a new empty patch."""
+    hs = [h for h in s.handles() if h != s.main]
+    if hs:
+        s.switch(hs[0])
+    else:
+        app.node_window(s)
+    s.clear_answers()
+    s.answer("Don't save")
+    s.by_text("New", ".nw-top .nw-btn", exact=True).click()
+    time.sleep(0.4)
+    s.clear_answers()
+    s.key("esc")
+
+
+def rclick_node(s, nid):
+    app.head(s, nid).rclick()
+    time.sleep(0.2)
+    return app.open_menu_items(s)
+
+
+def setup(s):
+    # A file first: a node window opened with no file open never picks up the active file
+    # (found 2026-12-15), and Create envelope renders.
+    import fixtures
+    s.switch_main()
+    # Noise too, for error_in_sidebar: a node window doesn't learn about files opened after it.
+    if not (fixtures.FIX / "noise.wav").exists():
+        fixtures.make_all(clean=False)
+    app.open_file(s, fixtures.FIX / "noise.wav")
+    app.open_file(s, fixtures.write_wav(fixtures.FIX / "ce-src.wav", fixtures.tone(2, 330, 1)))
+    fresh_window(s)
+
+
+@check("15", "Right-click a process node", SUB)
+def process_menu(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    items = rclick_node(s, m["id"])
+    eq([i["label"] for i in items], ["Edit all…", "Help", "Bypass", "Listen here", "Duplicate", "Disconnect all", "Delete node"], "labels")
+    keys = {i["label"]: i["keys"] for i in items}
+    eq(keys["Help"], "F1", "Help key")
+    eq(keys["Bypass"], "B", "Bypass key")
+    eq(keys["Duplicate"], "Ctrl+D", "Duplicate key")
+    eq(keys["Delete node"], "Del", "Delete key")
+    dn = [i for i in items if i["label"] == "Delete node"][0]
+    assert dn["danger"] and dn["color"] == "rgb(243, 139, 168)", f"Delete node not red: {dn}"
+    s.key("esc")
+
+
+@check("15", "Right-click an Input / Output / Envelope node", SUB)
+def other_menus(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    env = app.add_chip(s, "Envelope", 0, 200)
+    for title, nid in (("Input", ns["Input"]), ("Output", ns["Output"]), ("Envelope", env["id"])):
+        labels = [i["label"] for i in rclick_node(s, nid)]
+        s.key("esc")
+        for bad in ("Edit all…", "Help", "Bypass"):
+            assert bad not in labels, f"{title} menu has {bad}: {labels}"
+        if title == "Envelope":
+            assert "Listen here" not in labels, f"Envelope menu has Listen here: {labels}"
+        for good in ("Duplicate", "Disconnect all", "Delete node"):
+            assert good in labels, f"{title} menu lacks {good}: {labels}"
+    # Input sounds, so it offers Listen here
+    has([i["label"] for i in rclick_node(s, ns["Input"])], "Listen here", "Input menu")
+    s.key("esc")
+
+
+@check("15", "Right-click a node outside the selection", SUB)
+def selection_rules(s):
+    fresh_window(s)
+    a = app.add_chip(s, "Mixer", -300, 0)
+    b = app.add_chip(s, "Crossfade", 200, 0)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    # select a only, then right-click b (outside) → b alone is selected
+    app.head(s, a["id"]).click()
+    rclick_node(s, b["id"])
+    sel = [n["id"] for n in app.nodes(s) if n["sel"]]
+    eq(sel, [b["id"]], "selection after right-click outside it")
+    s.key("esc")
+    # select both (shift-click), right-click a → Bypass acts on both
+    app.head(s, a["id"]).click()
+    app.head(s, b["id"]).click(mods="shift")
+    rclick_node(s, a["id"])
+    eq(sorted(n["id"] for n in app.nodes(s) if n["sel"]), sorted([a["id"], b["id"]]), "selection kept")
+    app.click_menu_label(s, "Bypass")
+    byp = {n["id"]: n["bypass"] for n in app.nodes(s)}
+    assert byp[a["id"]] and byp[b["id"]], f"Bypass didn't act on both: {byp}"
+    # Duplicate on both
+    n0 = len(app.nodes(s))
+    rclick_node(s, b["id"])
+    app.click_menu_label(s, "Duplicate")
+    eq(len(app.nodes(s)), n0 + 2, "node count after Duplicate of 2")
+    # Delete node on the (new) selection of two copies
+    sel = [n["id"] for n in app.nodes(s) if n["sel"]]
+    eq(len(sel), 2, "copies selected")
+    # copies are drawn under their originals: right-click the strip that shows past the original
+    w = app.head(s, sel[0]).rect["width"]
+    app.head(s, sel[0]).rclick(dx=int(w / 2 - 12))
+    time.sleep(0.2)
+    eq(sorted(n["id"] for n in app.nodes(s) if n["sel"]), sorted(sel), "copies still selected after right-click")
+    app.click_menu_label(s, "Delete node")
+    eq(len(app.nodes(s)), n0, "node count after Delete node on 2")
+    assert ns["Input"] in [n["id"] for n in app.nodes(s)]
+
+
+@check("15", "Bypass and Listen here show a tick", SUB)
+def ticks(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    it = {i["label"]: i for i in rclick_node(s, m["id"])}
+    assert not it["Bypass"]["checked"] and not it["Listen here"]["checked"], "ticked before"
+    app.click_menu_label(s, "Bypass")
+    it = {i["label"]: i for i in rclick_node(s, m["id"])}
+    assert it["Bypass"]["checked"], "Bypass not ticked after turning on"
+    app.click_menu_label(s, "Listen here")
+    it = {i["label"]: i for i in rclick_node(s, m["id"])}
+    assert it["Listen here"]["checked"], "Listen here not ticked after turning on"
+    s.key("esc")
+
+
+@check("15", "Help → a panel beside the node", SUB)
+def help_panel(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    rclick_node(s, m["id"])
+    app.click_menu_label(s, "Help")
+    s.wait(lambda: s.exists(".nw-help"), 3, "no Help panel")
+    desc = s.text(".nw-help .nw-help-desc")
+    assert desc and len(desc) > 10, f"description: {desc!r}"
+    names = s.texts(".nw-help .nw-help-name")
+    texts = s.texts(".nw-help .nw-help-text")
+    assert len(names) >= 4 and len(texts) >= 4, f"settings: {names} / {texts}"
+    has(names, "Branch A gain", "settings listed")
+    # beside the node
+    hr = s.find(".nw-help").rect
+    nr = app.node_el(s, m["id"]).rect
+    cv = s.find(".nw-canvas").rect
+    right = hr["x"] >= nr["x"] + nr["width"] - 5 or hr["x"] + hr["width"] >= cv["x"] + cv["width"] - 12  # kept inside the view
+    assert abs(hr["y"] - nr["y"]) < 200 and (right or hr["x"] + hr["width"] <= nr["x"] + 5), f"not beside: help {hr} node {nr}"
+    # drag the title bar
+    head = s.find(".nw-help .nw-editall-head")
+    r0 = head.rect
+    s.drag((r0["x"] + 30, r0["y"] + r0["height"] / 2), (r0["x"] + 30 - 120, r0["y"] + r0["height"] / 2 + 60))
+    r1 = s.find(".nw-help").rect
+    assert abs((r1["x"] - hr["x"]) + 120) < 6 and abs((r1["y"] - hr["y"]) - 60) < 6, f"drag moved it by {r1['x']-hr['x']},{r1['y']-hr['y']}"
+    s.find(".nw-help .nw-x").click()
+    s.wait(lambda: not s.exists(".nw-help"), 2, "× didn't close Help")
+    rclick_node(s, m["id"])
+    app.click_menu_label(s, "Help")
+    s.wait(lambda: s.exists(".nw-help"), 3, "no Help panel the second time")
+    s.key("esc")
+    s.wait(lambda: not s.exists(".nw-help"), 2, "Esc didn't close Help")
+
+
+@check("15", "F1 with one process node selected", SUB)
+def f1(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    app.head(s, m["id"]).click()
+    s.key("f1")
+    s.wait(lambda: s.exists(".nw-help"), 3, "F1 opened no Help")
+    s.key("esc")
+
+
+@check("15", "Duplicate → copies 40 px down-right", SUB)
+def duplicate(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    env = app.add_chip(s, "Envelope", -300, 0)
+    # Envelope node drives Branch A gain (param 2)
+    app.wire(s, env["id"], f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]')
+    # Branch B gain (param 4) gets its own curve
+    s.find(f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="4"]').rclick()
+    app.click_menu_label(s, "Draw its own curve")
+    s.key("esc")
+    j0 = app.patch_json(s, "dup0")
+    nmix = [n for n in j0["nodes"] if n["id"] == m["id"]][0]
+    assert "EnvelopeRef" in nmix["kind"]["values"][2], f"envelope not cabled: {nmix['kind']['values'][2]}"
+    assert "EnvelopeRef" in nmix["kind"]["values"][4], f"own curve not set: {nmix['kind']['values'][4]}"
+    # select the Input and the Mixer, wire Input → Mixer, then duplicate those two only
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    app.wire(s, ns["Input"], f'.nw-node[data-id="{m["id"]}"] .nw-port.in[data-inlet="0"]')
+    app.head(s, ns["Input"]).click()
+    app.head(s, m["id"]).click(mods="shift")
+    j1 = app.patch_json(s, "dup1")
+    s.key("ctrl+d")
+    time.sleep(0.4)
+    j2 = app.patch_json(s, "dup2")
+    new = [n for n in j2["nodes"] if n["id"] not in {x["id"] for x in j1["nodes"]}]
+    eq(len(new), 2, "copies")
+    old = {n["id"]: n for n in j1["nodes"]}
+    by_kind = {n["kind"]["type"] + n["kind"].get("key", ""): n for n in new}
+    cin, cmix = by_kind["input"], by_kind["processnative_mixer"]
+    for c, o in ((cin, old[ns["Input"]]), (cmix, old[m["id"]])):
+        eq([c["pos"][0] - o["pos"][0], c["pos"][1] - o["pos"][1]], [40, 40], "offset")
+    # the cable among them was copied
+    assert any(e["from"] == cin["id"] and e["to"] == cmix["id"] for e in j2["edges"]), "cable between copies missing"
+    # own curve copied with its own name; envelope-driven setting back to a number
+    v = cmix["kind"]["values"]
+    assert "EnvelopeRef" in v[4] and v[4]["EnvelopeRef"]["name"] != nmix["kind"]["values"][4]["EnvelopeRef"]["name"], f"own curve: {v[4]}"
+    names = [e["name"] for e in j2["envelopes"]["envelopes"]]
+    has(names, v[4]["EnvelopeRef"]["name"], "copied own curve stored")
+    assert "Number" in v[2], f"setting driven by the uncopied Envelope node should be a value again: {v[2]}"
+    s.key("ctrl+z")
+    time.sleep(0.3)
+    j3 = app.patch_json(s, "dup3")
+    eq(len(j3["nodes"]), len(j1["nodes"]), "nodes after one Ctrl+Z")
+    eq(len(j3["edges"]), len(j1["edges"]), "edges after one Ctrl+Z")
+
+
+@check("15", "Disconnect all → every cable", SUB)
+def disconnect_all(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    it = {i["label"]: i for i in rclick_node(s, m["id"])}
+    assert not it["Disconnect all"]["enabled"], "Disconnect all enabled with no cables"
+    s.key("esc")
+    env = app.add_chip(s, "Envelope", -300, 60)
+    app.wire(s, ns["Input"], f'.nw-node[data-id="{m["id"]}"] .nw-port.in[data-inlet="0"]')
+    app.wire(s, m["id"], f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')
+    app.wire(s, env["id"], f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]')
+    j0 = app.patch_json(s, "dc0")
+    mine = [e for e in j0["edges"] if m["id"] in (e["from"], e["to"])]
+    eq(len(mine), 3, "cables on the Mixer before")
+    ref = [n for n in j0["nodes"] if n["id"] == m["id"]][0]["kind"]["values"][2]["EnvelopeRef"]
+    rclick_node(s, m["id"])
+    app.click_menu_label(s, "Disconnect all")
+    j1 = app.patch_json(s, "dc1")
+    eq([e for e in j1["edges"] if m["id"] in (e["from"], e["to"])], [], "cables on the Mixer after")
+    v = [n for n in j1["nodes"] if n["id"] == m["id"]][0]["kind"]["values"][2]
+    eq(v, {"Number": ref.get("restore", -6)}, "setting keeps its value")
+
+
+@check("15", "Right-click a setting's envelope inlet", SUB)
+def env_menu(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    s.find(f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]').rclick()
+    time.sleep(0.2)
+    eq([i["label"] for i in app.open_menu_items(s)], ["Create envelope", "Draw its own curve", "Disconnect"], "labels")
+    s.key("esc")
+
+
+def _render_audio(s, src, name):
+    """Renders with `src` the active file (a render opens its result, which "Active file" Inputs
+    would follow), saves the result it opened as fixtures/<name>.wav; returns its sample data."""
+    import hashlib
+    import fixtures
+    import helpers_s01_04 as h4
+    s.switch_main()
+    row = s.js("return [...document.querySelectorAll('aside.files .files-list .file-title')].find(e=>e.innerText.trim()===arguments[0])||null", src.name)
+    if row is None:
+        app.open_file(s, src)
+    else:
+        row.click()
+        time.sleep(0.5)
+    n0 = len(s.texts("aside.files .files-list .file-title"))
+    s.switch([x for x in s.handles() if x != s.main][0])
+    s.by_text("Render", ".nw-top .nw-render").click()
+    time.sleep(1.5)
+    s.wait(lambda: not s.exists(".nw-progress:not(.idle)") and not s.js(
+        "return [...document.querySelectorAll('.nw-top button')].some(b=>b.innerText.trim()==='Stop'&&!b.disabled)"),
+        150, "render didn't finish")
+    time.sleep(1)
+    s.switch_main()
+    s.wait(lambda: len(s.texts("aside.files .files-list .file-title")) > n0, 60, "the render opened no file")
+    target = fixtures.FIX / f"{name}.wav"
+    target.unlink(missing_ok=True)
+    app.focus_wave(s)
+    s.answer(str(target))
+    s.key("ctrl+shift+s")
+    h4.modal(s, "Save As")
+    h4.modal_button(s, "Save", "Save As").click()
+    s.wait(lambda: target.exists() and target.stat().st_size > 44, 10, "the render was not saved")
+    time.sleep(0.5)
+    s.clear_answers()
+    s.switch([x for x in s.handles() if x != s.main][0])
+    data = target.read_bytes()
+    return hashlib.sha1(data[data.find(b"data"):]).hexdigest()
+
+
+@check("15", "Create envelope → an Envelope node left of the node", SUB, timeout=300)
+def create_envelope(s):
+    import fixtures
+    src = fixtures.FIX / "ce-src.wav"
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    app.wire(s, ns["Input"], f'.nw-node[data-id="{m["id"]}"] .nw-port.in[data-inlet="0"]')
+    app.wire(s, ns["Input"], f'.nw-node[data-id="{m["id"]}"] .nw-port.in[data-inlet="1"]')
+    app.wire(s, m["id"], f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')
+    before = _render_audio(s, src, "ce-before")
+    j0 = app.patch_json(s, "ce0")
+    mix0 = [n for n in j0["nodes"] if n["id"] == m["id"]][0]
+    for param in (2, 4):
+        s.find(f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="{param}"]').rclick()
+        app.click_menu_label(s, "Create envelope")
+    j = app.patch_json(s, "ce1")
+    envs = [n for n in j["nodes"] if n["kind"]["type"] == "envelope"]
+    eq(len(envs), 2, "envelope nodes")
+    e1, e2 = envs
+    for e, param in ((e1, 2), (e2, 4)):
+        assert e["pos"][0] < mix0["pos"][0], f"not left of the node: {e['pos']} vs {mix0['pos']}"
+        assert any(x["from"] == e["id"] and x["to"] == m["id"] and x.get("param") == param for x in j["edges"]), f"not cabled into param {param}"
+        lo, hi = -60.0, 12.0
+        ref = [n for n in j["nodes"] if n["id"] == m["id"]][0]["kind"]["values"][param]["EnvelopeRef"]
+        lo, hi = ref["min"], ref["max"]
+        pts = e["kind"]["points"]
+        want = (-6 - lo) / (hi - lo)
+        ys = {round(p[1], 6) for p in pts}
+        eq(ys, {round(want, 6)}, f"flat at the value (param {param})")
+    assert e2["pos"][1] > e1["pos"][1], f"second not below the first: {e1['pos']} {e2['pos']}"
+    eq(_render_audio(s, src, "ce-after"), before, "the render after Create envelope (audio)")
+    s.key("ctrl+z")
+    time.sleep(0.3)
+    j2 = app.patch_json(s, "ce2")
+    eq(len([n for n in j2["nodes"] if n["kind"]["type"] == "envelope"]), 1, "envelope nodes after one Ctrl+Z")
+
+
+@check("15", "Draw its own curve → the larger curve editor", SUB)
+def own_curve(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    s.find(f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]').rclick()
+    app.click_menu_label(s, "Draw its own curve")
+    s.wait(lambda: s.exists(".nw-curve-panel"), 3, "no curve editor")
+    s.key("esc")
+
+
+@check("15", "Disconnect → the cable or own curve goes", SUB)
+def disconnect_one(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    port = f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]'
+    s.find(port).rclick()
+    it = {i["label"]: i for i in app.open_menu_items(s)}
+    assert not it["Disconnect"]["enabled"], "Disconnect enabled with nothing driving"
+    s.key("esc")
+    env = app.add_chip(s, "Envelope", -300, 0)
+    app.wire(s, env["id"], port)
+    s.find(port).rclick()
+    app.click_menu_label(s, "Disconnect")
+    j = app.patch_json(s, "d1")
+    assert not any(e["to"] == m["id"] and e.get("param") == 2 for e in j["edges"]), "cable still there"
+    eq([n for n in j["nodes"] if n["id"] == m["id"]][0]["kind"]["values"][2], {"Number": -6}, "value after cable Disconnect")
+    s.find(port).rclick()
+    app.click_menu_label(s, "Draw its own curve")
+    s.key("esc")
+    s.find(port).rclick()
+    app.click_menu_label(s, "Disconnect")
+    j = app.patch_json(s, "d2")
+    eq([n for n in j["nodes"] if n["id"] == m["id"]][0]["kind"]["values"][2], {"Number": -6}, "value after own-curve Disconnect")
+
+
+@check("15", "Ports and envelope inlets are 16 px dots", SUB)
+def ports(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    r = s.js("""const q=s=>document.querySelector(s);
+        const sz=e=>[e.offsetWidth,e.offsetHeight];
+        const out=q('.nw-node[data-id="%d"] .nw-port.out'), inl=q('.nw-node[data-id="%d"] .nw-port.in'),
+              env=q('.nw-env-port[data-env-node="%d"]');
+        const hit=(e,dx,dy)=>{const r=e.getBoundingClientRect();const x=r.left+r.width/2+dx,y=r.top+r.height/2+dy;
+              const h=document.elementFromPoint(x,y);return !!h&&(h===e||e.contains(h))};
+        return {out:sz(out),inl:sz(inl),env:sz(env),
+          round:getComputedStyle(out).borderRadius,
+          hits:[hit(out,12,0),hit(out,0,12),hit(inl,-12,0),hit(env,-12,0),hit(env,0,12)]};""" % (m["id"], m["id"], m["id"]))
+    eq(r["out"], [16, 16], "outlet size")
+    eq(r["inl"], [16, 16], "inlet size")
+    eq(r["env"], [16, 16], "envelope inlet size")
+    assert all(r["hits"]), f"4 px outside the dot doesn't catch the mouse: {r['hits']}"
+    # cables meet the dots' centres: the default Input → Output cable
+    c = s.js("""const p=document.querySelector('svg.nw-cables path.nw-cable'); const L=p.getTotalLength();
+        const a=p.getPointAtLength(0), b=p.getPointAtLength(L); const m=p.getScreenCTM();
+        const t=(pt)=>{const q=new DOMPoint(pt.x,pt.y).matrixTransform(m);return [q.x,q.y]};
+        const c=(e)=>{const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
+        return [t(a),t(b),c(document.querySelector('.nw-node[data-id="%d"] .nw-port.out')),
+                c(document.querySelector('.nw-node[data-id="%d"] .nw-port.in'))]""" % (ns["Input"], ns["Output"]))
+    a, b, po, pi = c
+    assert abs(a[0] - po[0]) < 1.5 and abs(a[1] - po[1]) < 1.5, f"cable start {a} vs outlet centre {po}"
+    assert abs(b[0] - pi[0]) < 1.5 and abs(b[1] - pi[1]) < 1.5, f"cable end {b} vs inlet centre {pi}"
+
+
+@check("15", "The toolbar shows Input · Output", SUB)
+def chips(s):
+    fresh_window(s)
+    r = s.js("""const t=document.querySelector('.nw-top'); const kids=[...t.children];
+        const save=kids.findIndex(e=>e.innerText.trim()==='Save');
+        const chips=[...t.querySelectorAll('.nw-chip')];
+        return {labels:chips.map(e=>e.innerText.trim()), titles:chips.map(e=>e.title),
+                colors:chips.map(e=>getComputedStyle(e).color), afterSave: kids.indexOf(chips[0])>save && save>=0}""")
+    eq(r["labels"], ["Input", "Output", "Analyse", "Resynthesise", "Envelope", "Picture", "Mixer", "Crossfade"], "chips")
+    assert r["afterSave"], "chips not after Save"
+    assert set(r["titles"]) == {"Drag onto the canvas, or click to add"}, f"tooltips {r['titles']}"
+    audio, spectral, env, pic = "rgb(137, 220, 235)", "rgb(250, 179, 135)", "rgb(249, 226, 175)", "rgb(180, 190, 254)"
+    eq(r["colors"], [audio, audio, spectral, audio, env, pic, audio, audio], "chip colours")
+
+
+@check("15", "Click a chip → the node appears in the middle", SUB)
+def chip_place(s):
+    fresh_window(s)
+    cv = s.find(".nw-canvas").rect
+    m = app.add_chip(s, "Mixer")
+    nr = app.node_el(s, m["id"]).rect
+    cx, cy = cv["x"] + cv["width"] / 2, cv["y"] + cv["height"] / 2
+    assert abs(nr["x"] + 130 - cx) < 3 and abs(nr["y"] + 20 - cy) < 3, f"node at {nr}, view centre {cx},{cy}"
+    before = {n["id"] for n in app.nodes(s)}
+    tx, ty = cv["x"] + 200, cv["y"] + 600
+    s.xdrag(s.by_text("Crossfade", ".nw-chip", exact=True), (tx, ty))
+    new = s.wait(lambda: [n for n in app.nodes(s) if n["id"] not in before] or None, 4, "drag added nothing")[0]
+    nr = app.node_el(s, new["id"]).rect
+    assert abs(nr["x"] + 130 - tx) < 4 and abs(nr["y"] + 20 - ty) < 4, f"dropped at {tx},{ty}; node at {nr}"
+
+
+@check("15", "The sidebar still has its Utility group", SUB)
+def sidebar_utility(s):
+    fresh_window(s)
+    g = s.js("return [...document.querySelectorAll('.nw-browser .nw-group')].find(e=>/^utility/i.test(e.innerText.trim()))")
+    assert g is not None, "no Utility group"
+    if not s.js("return [...document.querySelectorAll('.nw-browser .nw-item')].some(e=>e.innerText.trim()==='Mixer')"):
+        g.click()
+        time.sleep(0.2)
+    items = s.js("return [...document.querySelectorAll('.nw-browser .nw-item')].map(e=>e.innerText.trim())")
+    for x in ("Input", "Output", "Envelope", "Mixer"):
+        has(items, x, "Utility group rows")
+
+
+@check("15", "On a narrow window the toolbar wraps", SUB)
+def toolbar_wrap(s):
+    fresh_window(s)
+    s._cmd("POST", "/window/rect", {"width": 900, "height": 800})
+    time.sleep(0.6)
+    try:
+        r = s.js("""const t=document.querySelector('.nw-top'); const tr=t.getBoundingClientRect();
+            const cache=[...t.querySelectorAll('*')].filter(e=>e.children.length===0&&/^(Cache|Clear cache)/.test((e.innerText||'').trim()));
+            return {h:tr.height, w:innerWidth, cache:cache.map(e=>{const r=e.getBoundingClientRect();return [e.innerText.trim(),r.left,r.right,r.top,r.bottom]})}""")
+        assert r["h"] > 60, f"toolbar height {r['h']} (no second line)"
+        assert len(r["cache"]) >= 2, f"Cache / Clear cache not found: {r['cache']}"
+        for name, l, rr, t, b in r["cache"]:
+            assert 0 <= l and rr <= r["w"] and b > 0, f"{name} out of view: {l},{rr} in {r['w']}"
+    finally:
+        s._cmd("POST", "/window/rect", {"width": 1440, "height": 900})
+        time.sleep(0.3)
+
+
+# --- Seeds, envelope rows and errors (2026-12-15) ---------------------------------------------
+SEE = "Seeds, envelope rows and errors"
+
+
+def _need_render(s) -> int:
+    import re
+    m = re.search(r"(\d+) need render", s.text(".nw-top .nw-sub") or "")
+    return int(m.group(1)) if m else -1
+
+
+def _chain(s, query, label):
+    """Input → `label` (found by `query` in the node search) → Output; returns the node."""
+    import helpers_s12_13 as h12
+    fresh_window(s)
+    p = h12.nw_search_drag(s, query, label, h12.canvas_pt(s, 0.5, 0.5))
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    app.wire(s, ns["Input"], f'.nw-node[data-id="{p["id"]}"] .nw-port.in[data-inlet="0"]')
+    app.wire(s, p["id"], f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')
+    return p
+
+
+def _node_entries(s) -> set[str]:
+    d = s.prof / "cache" / "shinui" / "nodes"
+    return {x.name for x in d.iterdir() if x.is_dir() and not x.name.startswith(".")} if d.exists() else set()
+
+
+def _set_node_number(s, nid, row, value):
+    """Types a value into a node's number row (double-click its bar)."""
+    bar = s.js("""return [...document.querySelectorAll('.nw-node[data-id="'+arguments[0]+'"] .bar-field')]
+        .find(b=>b.getAttribute('aria-label')===arguments[1])||null""", nid, row)
+    assert bar is not None, f"node {nid} has no number row {row!r}"
+    bar.dclick()
+    inp = s.wait(lambda: s.js("return document.querySelector('.nw-node .bar-input')"), 3, "no input")
+    s.js("arguments[0].value=''", inp)
+    s.type(str(value))
+    s.key("enter")
+    time.sleep(0.5)
+
+
+@check("15", "A node with Random_seed 0 keeps its result", SEE, timeout=600)
+def seed_variation(s):
+    """Checked on the app's side: each Render at seed 0 renders the node anew (a new cache entry,
+    so a new variation), an edit elsewhere keeps its result, and a fixed seed is reused."""
+    import fixtures
+    src = fixtures.FIX / "ce-src.wav"
+    p = _chain(s, "stochastic caesura", "Stochastic Caesura")
+    e0 = _node_entries(s)
+    _render_audio(s, src, "seed-r1")
+    e1 = _node_entries(s)
+    assert len(e1 - e0) >= 1, "the first Render cached nothing"
+    time.sleep(1)
+    eq(_need_render(s), 0, "need render right after a Render")
+    # An edit elsewhere (an unconnected node) leaves the node's result as it is.
+    app.add_chip(s, "Mixer", dx=-300)
+    time.sleep(1.5)
+    eq(_need_render(s), 0, "need render after an edit elsewhere")
+    _render_audio(s, src, "seed-r2")
+    e2 = _node_entries(s)
+    assert len(e2 - e1) >= 1, "a second Render at seed 0 rendered nothing new: no new variation"
+    # A fixed seed: the second Render reuses the first. (Moved up so its seed row is in view.)
+    app.move_node(s, p["id"], 0, -380)
+    _set_node_number(s, p["id"], "Random_seed", 7)
+    _render_audio(s, src, "seed-f1")
+    e3 = _node_entries(s)
+    _render_audio(s, src, "seed-f2")
+    eq(_node_entries(s) - e3, set(), "new cache entries on a second Render with seed 7")
+
+
+@check("15", "Envelope rows (e.g. \"Rotation XY -10 → 10\")", SEE)
+def envelope_rows_pale(s):
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    s.find(f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]').rclick()
+    app.click_menu_label(s, "Create envelope")
+    time.sleep(0.5)
+    st = s.js("""const bar=document.querySelector('.nw-node[data-id="'+arguments[0]+'"] .env-bar'); if(!bar) return null;
+      const svg=bar.querySelector('.env-bar-curve'), name=bar.querySelector('.bar-name'), val=bar.querySelector('.bar-value');
+      const cs=e=>getComputedStyle(e);
+      const front=e=>{const pe=e.style.pointerEvents; e.style.pointerEvents='auto'; const r=e.getBoundingClientRect(); const h=document.elementFromPoint(r.x+r.width/2, r.y+r.height/2); e.style.pointerEvents=pe; return !!h&&(e===h||e.contains(h));};
+      return {opacity:cs(svg).opacity, zs:cs(svg).zIndex, zn:cs(name).zIndex, zv:cs(val).zIndex,
+              outline:cs(bar).outlineColor, nameFront:front(name), valFront:front(val),
+              svgFirst: bar.firstElementChild===svg}""", m["id"])
+    assert st is not None, "no envelope row on the node"
+    eq(float(st["opacity"]), 0.5, "curve opacity")
+    assert int(st["zs"]) < int(st["zn"]) and int(st["zs"]) < int(st["zv"]), f"curve not behind the text: {st}"
+    assert st["nameFront"] and st["valFront"], f"the text is not in front: {st}"
+    import re
+    a = re.findall(r"[\d.]+", st["outline"])
+    assert len(a) == 4 and abs(float(a[3]) - 0.5) < 0.01, f"outline not at 50%: {st['outline']}"
+
+
+@check("15", "A render error shows in a red box", SEE, timeout=400)
+def error_in_sidebar(s):
+    import fixtures
+    noise = fixtures.FIX / "noise.wav"
+    if not noise.exists():
+        fixtures.make_all(clean=False)
+    src = fixtures.FIX / "ce-src.wav"
+    p = _chain(s, "auto-harmonic", "Auto-Harmonic Layering")
+    # The noise file active (opened in setup): the pitch process finds no voiced pitch.
+    s.switch_main()
+    s.js("return [...document.querySelectorAll('aside.files .files-list .file-title')].find(e=>e.innerText.trim()===arguments[0])", noise.name).click()
+    time.sleep(0.8)
+    nw = [x for x in s.handles() if x != s.main][0]
+    s.switch(nw)
+    canvas0 = s.find(".nw-canvas").rect
+    s.by_text("Render", ".nw-top .nw-render").click()
+    box = s.wait(lambda: s.js("return document.querySelector('.nw-inspector .nw-error')"), 150, "no error box in the sidebar")
+    time.sleep(0.5)
+    txt = s.text(".nw-inspector .nw-error > span") or ""
+    assert txt.startswith("Render failed"), f"box text: {txt!r}"
+    first = s.js("const a=document.querySelector('.nw-inspector'); return a.firstElementChild&&a.firstElementChild.classList.contains('nw-error')")
+    assert first, "the error box is not at the top of the sidebar"
+    eq(s.js("return getComputedStyle(arguments[0]).borderTopColor", box), "rgb(243, 139, 168)", "red border")
+    top = s.text(".nw-top") or ""
+    assert "Render failed" not in top, f"the toolbar still shows the error: {top!r}"
+    canvas1 = s.find(".nw-canvas").rect
+    eq((canvas1["x"], canvas1["y"], canvas1["height"]), (canvas0["x"], canvas0["y"], canvas0["height"]), "canvas rect")
+    s.find(".nw-inspector .nw-error .nw-error-x").click()
+    time.sleep(0.3)
+    assert not s.exists(".nw-inspector .nw-error"), "× did not close the box"
+    # Again, then a render that works (a tone) clears it.
+    s.by_text("Render", ".nw-top .nw-render").click()
+    s.wait(lambda: s.exists(".nw-inspector .nw-error"), 150, "no error box the second time")
+    s.switch_main()
+    row = s.js("return [...document.querySelectorAll('aside.files .files-list .file-title')].find(e=>e.innerText.trim()===arguments[0])||null", src.name)
+    row.click()
+    time.sleep(0.5)
+    s.switch(nw)
+    s.by_text("Render", ".nw-top .nw-render").click()
+    time.sleep(1.0)
+    assert not s.exists(".nw-inspector .nw-error"), "a new render did not clear the box"
+
+
+@check("15", "Open the node window with nothing open, then open a file", SEE, timeout=240)
+def late_file(s):
+    """Its own session: the node window must open before any file (fixed 2026-12-15)."""
+    import fixtures
+    from wd import Session
+    a = Session("s15-late")
+    try:
+        a.switch_main()
+        win = app.node_window(a)
+        sub = lambda: a.js("return (document.querySelector('.nw-sub')||{}).innerText||''")
+        assert "Active:" not in sub(), f"Active before any file: {sub()!r}"
+        a.switch_main()
+        f = fixtures.write_wav(fixtures.FIX / "late.wav", fixtures.tone(1, 440, 1))
+        app.open_file(a, f)
+        a.switch(win)
+        a.wait(lambda: "Active: late" in sub(), 10, f"no Active line: {sub()!r}")
+        ns = {n["title"]: n["id"] for n in app.nodes(a)}
+        app.wire(a, ns["Input"], f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')
+        a.by_text("Render", ".nw-top .nw-render").click()
+        time.sleep(3)
+        err = a.js("return (document.querySelector('.nw-error')||{}).innerText||''")
+        assert "isn't open" not in err and not err.startswith("Render failed"), f"render: {err!r}"
+        a.switch_main()
+        names = a.js("return [...document.querySelectorAll('aside.files .files-list > *')].map(e=>e.innerText)")
+        assert len(names) >= 2, f"Render opened no file: {names}"
+    finally:
+        a.close()
+
+
+@check("15", "Close the node window (Ctrl+W) and open it again", SEE, timeout=120)
+def reopen(s):
+    from wd import Session
+    a = Session("s15-reopen")
+    try:
+        first = app.node_window(a)
+        a.answer("Don't save")
+        from wd import WDError
+        try:
+            a.key("ctrl+w")
+        except WDError:
+            pass  # the window closed between key down and key up
+        a.wait(lambda: first not in a.handles(), 10, "Ctrl+W left the node window open")
+        a.switch_main()
+        a.clear_answers()
+        app.node_window(a)
+    finally:
+        a.close()

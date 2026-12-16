@@ -54,6 +54,10 @@ pub struct ApplyRequest {
     /// A name for a result opened as a new file, instead of "<source> – <process>" (UPIC's kept
     /// arcs: "<result name> – arc N").
     pub result_name: Option<String>,
+    /// For a process whose values ask for a new variation each run (`ProcessDef::varies`): the
+    /// cache key's seed. The panel keeps one per preview, so Apply reuses the preview it heard
+    /// (decided 2026-12-15). `None` there: a new one each run.
+    pub variation: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -187,9 +191,13 @@ pub fn build_apply(
         values: req.values.clone(),
         // A process whose effect is outside its result gets a fresh key each run, so the cache
         // never stands in for it (PlayMultichannel, 2026-12-13). The seed reaches only the key.
-        seed: def.praat_uncached.then(|| {
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
-        }),
+        seed: if def.praat_uncached {
+            Some(fresh_seed())
+        } else if def.varies(&req.values) {
+            Some(req.variation.unwrap_or_else(fresh_seed))
+        } else {
+            None
+        },
         inlets,
         files: NodeFiles { photo: req.photo.clone() },
     }));
@@ -282,6 +290,7 @@ mod tests {
             extra_inputs: vec![],
             param_inputs: vec![],
             result_name: None,
+            variation: None,
             photo: None,
             pvoc: PvocSettings { points: 2048, overlap: 4 },
             snap_to_zero: false,
@@ -323,6 +332,7 @@ mod tests {
             extra_inputs: vec![],
             param_inputs: vec![],
             result_name: None,
+            variation: None,
             photo: None,
             pvoc: PvocSettings::default(),
             snap_to_zero: false,
@@ -334,4 +344,9 @@ mod tests {
         assert!(g.nodes().iter().any(|n| matches!(n.kind, NodeKind::Output(OutputDest::NewBuffer))));
         assert!(!g.nodes().iter().any(|n| matches!(n.kind, NodeKind::Input(_))));
     }
+}
+
+/// A cache seed no earlier run has used.
+pub fn fresh_seed() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
 }

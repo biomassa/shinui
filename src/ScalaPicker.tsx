@@ -2,7 +2,7 @@
 // the user's loaded .scl files (remembered across sessions; a missing file drops off), then
 // "Load .scl…" and "Remove from list".
 import { createResource, createSignal, For, Show } from "solid-js";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog } from "./dialog";
 import * as api from "./api";
 
 const LOADED_KEY = "shinui.scala.loaded";

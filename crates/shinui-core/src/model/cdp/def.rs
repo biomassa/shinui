@@ -967,6 +967,11 @@ pub struct ParamDef {
     /// Device row (decided 2026-12-13).
     #[serde(default)]
     pub audio_devices: Option<String>,
+    /// A seed for which 0 means "a new variation each run" (the script or program picks its own
+    /// seed). With it at 0 the result is not reused from the cache on the next Apply or Render
+    /// (decided 2026-12-15).
+    #[serde(default)]
+    pub random_when_zero: bool,
     /// A toggle that opens a settings page (Advanced_settings, Show parameters, Edit_details …;
     /// decided 2026-12-14). Never a drawing switch, whatever its name.
     #[serde(default)]
@@ -1900,6 +1905,20 @@ impl ParamDef {
 }
 
 impl ProcessDef {
+    /// Whether these values ask for a new variation each run: a `random_when_zero` seed at 0.
+    pub fn varies(&self, values: &[ParamValue]) -> bool {
+        self.params.iter().zip(values).any(|(p, v)| {
+            p.random_when_zero
+                && match v {
+                    ParamValue::Number(x) => x.round() == 0.0,
+                    // An untouched auto-seeded row: the script keeps its own value, the catalog
+                    // default (Universal Convolution Generator's 0).
+                    ParamValue::Auto => matches!(p.kind, ParamKind::Number { default, .. } if default.round() == 0.0),
+                    _ => false,
+                }
+        })
+    }
+
     /// Whether any group holds: each named choice has one of its 1-based options (a toggle
     /// counts as 1 on, 0 off).
     pub fn any_group_holds(&self, groups: &[Vec<(String, Vec<u32>)>], values: &[ParamValue]) -> bool {
@@ -2142,6 +2161,24 @@ impl ProcessDef {
 mod tests {
     use super::*;
 
+    /// A seed whose 0 means "new each run" asks for a new variation only at 0 (2026-12-15).
+    #[test]
+    fn a_random_seed_at_zero_varies() {
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_time_granular_peephole_montage").expect("in catalog");
+        let i = def.params.iter().position(|p| p.name == "Random_seed").expect("seed row");
+        assert!(def.params[i].random_when_zero);
+        let mut values: Vec<_> = def.params.iter().map(|p| p.kind.default_value()).collect();
+        values[i] = ParamValue::Number(0.0);
+        assert!(def.varies(&values));
+        values[i] = ParamValue::Number(7.0);
+        assert!(!def.varies(&values));
+        // An untouched auto-seeded row whose script default is 0 (Universal Convolution Generator).
+        let ucg = catalog.find("praat_reverb_universal_convolution_generator_accelerando").expect("in catalog");
+        let defaults: Vec<_> = ucg.params.iter().map(|p| p.default_value()).collect();
+        assert!(ucg.varies(&defaults), "an untouched seed 0 varies");
+    }
+
     fn sample_number() -> ParamDef {
         ParamDef {
             name: "Cycle Count".into(),
@@ -2164,6 +2201,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),
@@ -2283,6 +2321,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),
@@ -2315,6 +2354,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),
@@ -2430,6 +2470,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),
@@ -2576,6 +2617,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),
@@ -2703,6 +2745,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),
@@ -2817,6 +2860,7 @@ mod tests {
             required_if: Vec::new(),
             pick_dir: None,
             audio_devices: None,
+            random_when_zero: false,
             praat_page_toggle: false,
             praat_app_row: false,
             shown_any: Vec::new(),

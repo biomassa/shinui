@@ -89,6 +89,8 @@ export interface ApplyArgs {
   formantData?: number | null;
   /** The name of a result opened as a new file, when not the usual one. */
   resultName?: string | null;
+  /** A seed-0 process's variation: the same for a preview and its Apply (2026-12-15). */
+  variation?: number | null;
 }
 
 export const listProcesses = () => invoke<ProcessSummary[]>("list_processes");

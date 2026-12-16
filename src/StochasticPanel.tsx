@@ -2,7 +2,7 @@
 // recordings proposed at random from a corpus folder; audition, accept or reject; Finish gives one
 // new file. The session lives in the backend and is kept while shinui runs.
 import { createSignal, For, onMount, Show } from "solid-js";
-import { message, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { message, open as openDialog } from "./dialog";
 import * as api from "./api";
 
 const FOLDER_KEY = "shinui.stochastic.folder";

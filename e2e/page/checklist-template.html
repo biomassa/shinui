@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>shinui: Hands-on test checklist</title>
+<meta name="claude:search" content="A hands-on test checklist for the shinui audio editor. Each line is one thing to do and what should happen, grouped in sections. Tick items as they pass and write a note under any item that fails. Works like a QA test plan or acceptance checklist.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--card:#121d45;--line:#243166;--ink:#e9ecf8;--dim:#9aa5cf;--ok:#4fc1c6;--acc:#f7e463;--hot:#e8452c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:120px}
+.auto{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid var(--line);border-radius:4px;font-size:12px;color:var(--dim);vertical-align:1px;white-space:nowrap}.auto .ok{color:#4fd18b}.auto .bad{color:#ff6b6b}.auto[title]{cursor:help}.at{color:#f5a3c7}.done .at{color:inherit}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 16px 10px}
+.wrap{max-width:900px;margin:0 auto}
+h1{font:800 clamp(26px,4vw,40px)/1.05 "Red Hat Display",sans-serif;margin:0 0 8px}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3b4fd8,var(--ok),var(--acc));transition:width .3s}
+.count{font:700 15px "Red Hat Display",sans-serif;color:var(--dim);margin-top:6px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:thin}
+nav a{flex:none;font-size:13px;color:var(--ink);text-decoration:none;padding:4px 10px;border:1px solid var(--line);border-radius:14px;white-space:nowrap}
+nav a.full{border-color:var(--ok);color:var(--ok)}
+main{padding:8px 16px 80px}
+.intro{color:var(--dim);font-size:15px;margin:16px 0}
+section{margin:28px 0}
+h2{font:800 24px/1.15 "Red Hat Display",sans-serif;margin:0 0 4px;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+h2 small{font:700 14px "Red Hat Text",sans-serif;color:var(--dim);flex:none}
+h3{font:700 17px "Red Hat Display",sans-serif;color:var(--acc);margin:18px 0 6px}
+ul{list-style:none;margin:0;padding:0}
+li{border-bottom:1px solid var(--line);padding:8px 0}
+.row{display:flex;gap:12px;align-items:flex-start}
+.row input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:var(--ok);cursor:pointer}
+.row label{flex:1;cursor:pointer}
+li.done label{color:var(--dim);text-decoration:line-through;text-decoration-color:var(--ok)}
+li.plain{color:var(--dim);font-size:15px;padding-left:34px}
+.nb{flex:none;background:none;border:1px solid var(--line);color:var(--dim);font:500 13px "Red Hat Text",sans-serif;border-radius:12px;padding:2px 10px;cursor:pointer;min-height:28px}
+.nb.has{border-color:var(--hot);color:var(--hot)}
+textarea{display:block;width:calc(100% - 34px);margin:8px 0 0 34px;min-height:64px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:16px/1.4 "Red Hat Text",sans-serif;padding:8px}
+textarea[hidden]{display:none}
+b{color:#fff}code{font-size:14px;background:var(--card);padding:0 4px;border-radius:4px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style></head><body>
+<header><div class="wrap"><h1>Hands-on test checklist</h1><div class="bar"><i id="bar"></i></div><div class="count" id="count"></div><nav id="nav"></nav></div></header>
+<main class="wrap"><p class="intro">Features checked only on a virtual display (no sound, no real dialogs), from M1′ A on. Each line: what to do → what should happen. <b>(P)</b> marks a decision you made quickly in the gui_blocking review and planned to refine while testing.</p><div id="list"></div></main>
+<script>
+{
+const D=__DATA__;
+const st={};let db=null;const LS="shinui-checklist-v1";
+try{Object.assign(st,JSON.parse(localStorage.getItem(LS)||"{}"))}catch(e){}
+const all=[];D.forEach(s=>s.subs.forEach(u=>u.items.forEach(it=>{if(it.box)all.push([s.a,it.id])})));
+const list=document.getElementById("list");
+list.innerHTML=D.map(s=>`<section id="${s.a}"><h2>${s.h.replace(/&/g,"&amp;").replace(/</g,"&lt;")}<small data-c="${s.a}"></small></h2>${s.subs.map(u=>(u.h?`<h3>${u.h.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</h3>`:"")+`<ul>${u.items.map(it=>it.box?`<li id="i-${it.id}"><div class="row"><input type="checkbox" id="c-${it.id}" data-id="${it.id}"><label for="c-${it.id}">${it.auto&&it.auto.ok?`<span class="at">${it.html}</span>`:it.html}${it.auto?`<span class="auto"${it.auto.ok?"":` title="${it.auto.d.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}"`}>auto-tested <b class="${it.auto.ok?"ok":"bad"}">${it.auto.ok?"✓":"✗"}</b></span>`:""}</label><button class="nb" data-n="${it.id}" aria-expanded="false">note</button></div><textarea hidden data-t="${it.id}" aria-label="Note"></textarea></li>`:`<li class="plain">${it.html}</li>`).join("")}</ul>`).join("")}</section>`).join("");
+document.getElementById("nav").innerHTML=D.map(s=>`<a href="#${s.a}" data-a="${s.a}">${s.h.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</a>`).join("");
+function paint(id){const v=st[id]||{};const li=document.getElementById("i-"+id);if(!li)return;
+ const cb=li.querySelector("input");cb.checked=!!v.done;li.classList.toggle("done",!!v.done);
+ const ta=li.querySelector("textarea");if(document.activeElement!==ta)ta.value=v.note||"";
+ const nb=li.querySelector(".nb");nb.classList.toggle("has",!!(v.note||"").trim());if((v.note||"").trim()&&ta.hidden&&!ta.dataset.closed){ta.hidden=false;nb.setAttribute("aria-expanded","true")}}
+function totals(){let d=0;const per={};for(const[a,id]of all){per[a]=per[a]||[0,0];per[a][1]++;if(st[id]&&st[id].done){d++;per[a][0]++}}
+ document.getElementById("count").textContent=d+" / "+all.length;document.getElementById("bar").style.width=(100*d/all.length)+"%";
+ for(const a in per){document.querySelector(`[data-c="${a}"]`).textContent=per[a][0]+" / "+per[a][1];document.querySelector(`nav a[data-a="${a}"]`).classList.toggle("full",per[a][0]===per[a][1])}}
+function local(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
+const timers={};
+function save(id){local();if(!db)return;clearTimeout(timers[id]);timers[id]=setTimeout(()=>{const v=st[id]||{};db.doc("items/"+id).set({done:!!v.done,note:v.note||"",t:Date.now()}).catch(()=>{})},400)}
+all.forEach(([,id])=>paint(id));totals();
+list.addEventListener("change",e=>{const id=e.target.dataset.id;if(!id)return;st[id]=Object.assign({},st[id],{done:e.target.checked,t:Date.now()});paint(id);totals();save(id)});
+list.addEventListener("input",e=>{const id=e.target.dataset.t;if(!id)return;st[id]=Object.assign({},st[id],{note:e.target.value,t:Date.now()});document.querySelector(`[data-n="${id}"]`).classList.toggle("has",!!e.target.value.trim());save(id)});
+list.addEventListener("click",e=>{const id=e.target.dataset.n;if(!id)return;const ta=document.querySelector(`[data-t="${id}"]`);ta.hidden=!ta.hidden;ta.dataset.closed=ta.hidden?"1":"";e.target.setAttribute("aria-expanded",String(!ta.hidden));if(!ta.hidden)ta.focus()});
+(async()=>{try{db=await window.claude?.use("db")}catch(e){db=null}if(!db)return;
+ db.collection("items").onSnapshot(snap=>{for(const d of snap.docs){const v=d.data();const cur=st[d.id]||{};if(!cur.t||v.t>=cur.t){st[d.id]={done:!!v.done,note:v.note||"",t:v.t};paint(d.id)}}totals();local()},()=>{})})();
+}
+</script></body></html>

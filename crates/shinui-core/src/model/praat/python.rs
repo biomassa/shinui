@@ -576,7 +576,8 @@ python_command$ = \"py\"
         // offered as Open in Praat (which runs the venv-rewritten copy too): 11 py/ scripts
         // waiting for review plus the new Bolero_Delay_Machine and Rhythmic_Imprinting.
         // 68 -> 67 the same day: TinySOL_Retrieval excluded entirely (user).
-        assert_eq!(flagged, 67, "the py group plus PYTHON_ELSEWHERE is 67 processes");
+        // 67 -> 68 on 2026-12-15: the fddec51 bump brought `Cellular_Ensemble`.
+        assert_eq!(flagged, 68, "the py group plus PYTHON_ELSEWHERE is 68 processes");
     }
 
     /// End to end through the planner: a py-group process must come out asking for a rewritten

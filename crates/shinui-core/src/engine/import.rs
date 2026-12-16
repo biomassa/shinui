@@ -228,7 +228,7 @@ pub fn chain_to_patch(chain: &CdpChain, catalog: &CdpCatalog) -> Patch {
         let row = b.rows.get(&n.id).copied().unwrap_or(0);
         n.pos = (60.0 + col as f32 * 300.0, 80.0 + row as f32 * 480.0);
     }
-    Patch { nodes: b.nodes, edges: b.edges, envelopes: chain.bank.clone() }
+    Patch { nodes: b.nodes, edges: b.edges, envelopes: chain.bank.clone(), variation: None }
 }
 
 #[cfg(test)]

@@ -192,6 +192,12 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] Preset menus that now fill rows (were inert): OM Rhythm Tree Slicer, Classic FIR / IIR Filter Bank, Entropy Smart De-esser, Frequency Shifter, Hilbert Transform for Drums, MFCC Transformer, Wave Terrain Synthesis, Metamodulator, Self-Similarity Spectral Resynthesis, Phase Magnet, Reich Generator: pick a factory preset → the rows change to the script's values. **(P)**
 - [ ] Process panel notes that sit after a settings page's last field now end that page.
 - [ ] A generator (e.g. Rhythmic Imprinting with Generate only, or VoidMosaic): after Apply opens its file, the panel's rows keep your settings.
+- [ ] Click anywhere in a process panel (e.g. its title), then Space → the preview starts or stops; the file does not play.
+
+### Random seed 0 = a new variation (2026-12-15)
+- [ ] A process with Random_seed 0 (e.g. Peephole montage): Apply gives the preview you heard.
+- [ ] Apply again → a different result (a new variation each Apply).
+- [ ] Change a row → the new preview is a new variation; with a fixed seed (e.g. 7) two Applies give the same result.
 
 ### Page toggles (90 processes: Advanced_settings, Show parameters, Edit_details …)
 - [ ] The toggle is a row, with the script's default (most off).
@@ -291,7 +297,7 @@ in the gui_blocking review and planned to refine while testing.
 ### Gestural Interplay
 - [ ] Voice folders list (2–4, A first); "Add at least 2 voice folders." until there are two. **(P)**
 - [ ] Pages "Matching and timing" and "Mix and output".
-- [ ] Export_files on without an Output folder → "Choose an export folder, or turn Export_files off."
+- [ ] Export_files on without an Output folder → "Choose an export folder, or turn Export_files off." and Apply greyed, also with Edit_mix_output_and_cache off.
 - [ ] Create_voice_Sounds → Apply opens "Gestural Interplay" and "Gestural Interplay – voice A", "– voice B"… and ends on the mix.
 - [ ] **Not checked by hand (folder dialog); listen.**
 
@@ -354,6 +360,7 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] Stop ends playback at once.
 - [ ] Afterwards "● Played" and a Report.
 - [ ] Close and reopen the panel: the device is kept.
+- [ ] Quit and restart the app: the device is still chosen.
 - [ ] A selection longer than 2 minutes plays to the end with no question.
 - [ ] Changing a row while it plays stops it.
 - [ ] **Listen.**
@@ -460,8 +467,43 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] The note "Tilt = sound path | Pan gesture = timbral-path scrub | Roll = volume" under the rows.
 - [ ] **Listen.**
 
+### Universal Convolution Generator (bump 2026-12-15)
+- [ ] Each algorithm's Preset lists Manual and only that algorithm's presets (Accelerando: Drum roll, Long rush).
+- [ ] Pick a preset → Duration and the algorithm's rows take its values; editing one switches the Preset to Manual.
+- [ ] The algorithm's own rows change the result (e.g. Accelerando's Number_of_pulses).
+- [ ] **Listen.**
+
+### Artificial Room (bump 2026-12-15)
+- [ ] New rows: Late_reverb_gain_dB, Decay_time_scale, Spatial_mode; on the Advanced page Random_seed and Output_level_mode.
+- [ ] Stereo_width_percent shows only with Spatial_mode Stereo Room or Independent Spaces.
+- [ ] **Listen.**
+
+### LatentPbind (bump 2026-12-15)
+- [ ] Advanced page: End_of_source, Donor_min_residence_ms, Max_spectral_gain_dB, Spectral_detail, Voice_mix; Decoder_detail is gone.
+- [ ] **Listen.**
+
+### Generative Temporal Polyphony (new 2026-12-15)
+- [ ] Detailed_settings → three pages: "Analysis, anchors and time", "Generation and polyphony", "Coupling dimensions and grains". Preset Custom shows them too.
+- [ ] A preset fills the page rows; editing one switches the Preset to Custom.
+- [ ] Output_channels 2 / 4 / 8 → a new file with that many channels.
+- [ ] **Listen.**
+
+### Cellular Ensemble (new 2026-12-15)
+- [ ] A Synthesis preset with nothing open → Apply opens a new file.
+- [ ] An Audio or Adaptive preset, or Operating_mode Audio Corpus or Adaptive Ensemble, with nothing open → "Open a file to use as source." and Apply greyed.
+- [ ] Edit_detailed_parameters → four pages: "Musical material", "Ensemble behaviour", "Audio corpus and space", "Form and output". Preset Custom shows them too; a preset fills them.
+- [ ] Export_performer_stems → a "Stems folder" row; empty: "Choose a folder for the stems, or turn Export_performer_stems off." and Apply greyed; with a folder the stems land in it.
+- [ ] **Listen.**
+
 ## 15. Node window
 - [ ] The hands-on review of the node window as a whole is still open (PLAN.md).
+
+### Seeds, envelope rows and errors (2026-12-15)
+- [ ] A node with Random_seed 0 keeps its result while you listen and edit elsewhere; each Render gives a new variation.
+- [ ] Envelope rows (e.g. "Rotation XY -10 → 10"): the curve is pale and behind the name and values; the outline is pale too.
+- [ ] A render error shows in a red box at the top of the right sidebar; the canvas doesn't move. × closes it; a new render clears it.
+- [ ] Open the node window with nothing open, then open a file in the editor → the window's "Active:" line names it and Render works.
+- [ ] Close the node window (Ctrl+W) and open it again (Ctrl+Shift+N) → it opens.
 
 ### Right-click menus, ports and utility chips (2026-12-15)
 - [ ] Right-click a process node → Edit all…, Help (F1), Bypass (B), Listen here, Duplicate (Ctrl+D), Disconnect all, Delete node (Del, in red).
@@ -494,6 +536,7 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] Click in a process panel → "Space preview · Esc close · Ctrl+K processes".
 - [ ] Reassign a key in Settings ▸ Keys (e.g. Play / stop) → the line shows the new key.
 - [ ] "All shortcuts" → the full list (by menu, Other keys, Mouse, In panels) under "Keyboard shortcuts"; "Less" → back to one line.
+- [ ] In the full list the keys are yellow and the words grey, as in the one-line view.
 - [ ] Ctrl+/ and View ▸ Shortcuts panel hide and show it; × hides it.
 - [ ] Help ▸ Keyboard shortcuts opens it expanded.
 - [ ] On/off and expanded survive a restart.

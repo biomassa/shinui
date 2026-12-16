@@ -274,3 +274,8 @@
 .nw-help-param { padding: 6px 0; border-top: 1px solid var(--surface0); }
 .nw-help-name { font-weight: 600; }
 .nw-help-text { color: var(--subtext0); white-space: pre-wrap; }
+
+/* An error at the top of the right sidebar (decided 2026-12-15). */
+.nw-error { display: flex; align-items: flex-start; gap: 8px; margin: 10px 12px 0; padding: 8px 10px; border: 1px solid var(--red); border-radius: 6px; background: rgba(243, 139, 168, 0.08); color: var(--red); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.nw-error > span { flex: 1; min-width: 0; }
+.nw-error-x { flex: none; background: none; border: none; color: var(--red); font-size: 16px; line-height: 18px; cursor: pointer; padding: 0 2px; }

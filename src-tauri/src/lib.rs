@@ -267,6 +267,13 @@ fn backend_name(b: Backend) -> &'static str {
 /// A folder under the app's Praat state folder, made if missing: where a picker row with a
 /// `pick_dir` starts (Corpus Concatenative Codec's saved Draw contours, 2026-12-12). Only a
 /// relative path without `..` is accepted.
+/// Whether the app was started with SHINUI_TEST_DIALOGS=1 (decided 2026-12-15): then every
+/// dialog takes a scripted answer from the automated tests (e2e/) instead of showing.
+#[tauri::command]
+fn test_dialogs() -> bool {
+    std::env::var("SHINUI_TEST_DIALOGS").as_deref() == Ok("1")
+}
+
 #[tauri::command]
 fn praat_pick_dir(rel: String) -> Result<String, String> {
     let rel = std::path::Path::new(&rel);
@@ -505,6 +512,9 @@ struct ApplyArgs {
     /// The name of a result opened as a new file, when not the usual one (UPIC's kept arcs).
     #[serde(default)]
     result_name: Option<String>,
+    /// The panel's current variation, for a seed at 0 (`ApplyRequest::variation`).
+    #[serde(default)]
+    variation: Option<u64>,
 }
 
 /// Applies or previews a process. Returns the job, or why it can't start.
@@ -535,6 +545,7 @@ fn apply_process(args: ApplyArgs, state: tauri::State<'_, AppState>) -> Result<u
         extra_inputs: args.extra_buffers.into_iter().map(InputSource::WholeBuffer).collect(),
         param_inputs: param_inputs,
         result_name: args.result_name,
+        variation: args.variation,
         photo: args.photo.map(PathBuf::from),
         pvoc: PvocSettings { points: args.pvoc_points.unwrap_or(defaults.points), overlap: args.pvoc_overlap.unwrap_or(defaults.overlap) },
         snap_to_zero: args.snap_to_zero,
@@ -2298,6 +2309,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            test_dialogs,
             praat_pick_dir,
             praat_audio_devices,
             open_file,

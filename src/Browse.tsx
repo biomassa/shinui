@@ -2,7 +2,7 @@
 // audition (M1′ K, decided 2026-12-10).
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { ArrowUp, AudioLines, Folder, Search, Volume2, VolumeX } from "lucide-solid";
-import { message, open } from "@tauri-apps/plugin-dialog";
+import { message, open } from "./dialog";
 import * as api from "./api";
 import type { DirEntry, DirListing } from "./api";
 import { duration, khz } from "./format";

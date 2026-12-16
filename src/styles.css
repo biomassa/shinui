@@ -346,6 +346,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .palette-row.focus { background: var(--surface0); }
 
 /* Process panel (decided 2026-12-07; panel mockup) */
+.panel:focus { outline: none; }
 .panel {
   width: 340px; flex: none; display: flex; flex-direction: column; overflow-y: auto;
   background: var(--mantle); border-left: 1px solid var(--surface0);
@@ -543,8 +544,10 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .choice-group { padding: 6px 8px 2px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtext0); }
 .choice-field.grow { flex: 1; }
 /* A setting driven by a curve (M3). */
-.env-bar { outline: 1px solid #f9e2af; outline-offset: -1px; cursor: pointer; }
-.env-bar-curve { position: absolute; left: 0; top: 3px; width: 100%; height: calc(100% - 6px); opacity: 0.75; pointer-events: none; }
+/* Pale and behind the name and value (decided 2026-12-15: curve and outline at 50%). */
+.env-bar { outline: 1px solid rgba(249, 226, 175, 0.5); outline-offset: -1px; cursor: pointer; }
+.env-bar-curve { position: absolute; left: 0; top: 3px; width: 100%; height: calc(100% - 6px); opacity: 0.5; pointer-events: none; z-index: 0; }
+.env-bar .bar-name, .env-bar .bar-value { z-index: 1; }
 .prm-env { position: relative; }
 .table-grid td.has-suffix { white-space: nowrap; }
 .table-grid td.has-suffix input { width: calc(100% - 18px); }
@@ -788,6 +791,9 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .keys-line { display: flex; align-items: flex-start; gap: 10px; padding: 5px 12px; }
 .keys-items { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 2px; }
 .keys-item .menu-keys { color: var(--yellow, #f9e2af); margin-right: 2px; }
+/* The full list keeps the line's colours: keys yellow, words grey (decided 2026-12-16). */
+.keys-panel .shortcut-row { color: var(--subtext0); }
+.keys-panel .shortcut-row .menu-keys { color: var(--yellow, #f9e2af); }
 .keys-flex { flex: 1; }
 .keys-toggle { background: none; border: 1px solid var(--surface1); border-radius: 6px; color: var(--text); font: inherit; padding: 1px 10px; cursor: pointer; }
 .keys-toggle:hover { background: var(--surface0); }

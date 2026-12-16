@@ -23,6 +23,11 @@ pub struct Patch {
     /// Automation curves, normalized 0–1 on both axes (time is 0–100 % of the node's input).
     #[serde(default)]
     pub envelopes: EnvelopeBank,
+    /// The node window's current variation, for process nodes whose seed is at 0
+    /// (`ProcessDef::varies`): their cache seed, so one Render's results are reused and the next
+    /// Render (a new variation) renders them anew (decided 2026-12-15). Never saved.
+    #[serde(default, skip_serializing)]
+    pub variation: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -222,6 +227,17 @@ impl Patch {
             }
         }
         g.envelopes = self.envelopes.clone();
+        if let Some(v) = self.variation {
+            for n in &self.nodes {
+                let Some(node) = g.node_mut(NodeId(n.id)) else { continue };
+                if let NodeKind::Process(p) = &mut node.kind {
+                    if p.seed.is_none() && lookup.process(&p.key).is_some_and(|d| d.varies(&p.values)) {
+                        // One seed per node, so two such nodes don't share a variation.
+                        p.seed = Some(v ^ (n.id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                    }
+                }
+            }
+        }
         (g, problems)
     }
 
@@ -230,6 +246,7 @@ impl Patch {
             nodes: g.nodes().iter().map(|n| PatchNode { id: n.id.0, kind: PatchKind::from_kind(&n.kind), bypass: n.bypass, pos: n.pos }).collect(),
             edges: g.edges().iter().map(|e| PatchEdge { from: e.from.node.0, to: e.to.node.0, inlet: e.to.port }).collect(),
             envelopes: g.envelopes.clone(),
+            variation: None,
         }
     }
 }
@@ -262,6 +279,7 @@ mod tests {
             ],
             edges: vec![PatchEdge { from: ids[0], to: ids[1], inlet: 0 }, PatchEdge { from: ids[1], to: ids[2], inlet: 0 }],
             envelopes: EnvelopeBank::default(),
+            variation: None,
         }
     }
 

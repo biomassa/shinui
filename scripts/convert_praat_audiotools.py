@@ -28,6 +28,7 @@ Two things this cannot get from the source, both handled deliberately below:
 from __future__ import annotations
 
 import ast
+import copy
 import math
 import re
 import subprocess
@@ -455,7 +456,7 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
 # Per script and opt-in, so the general rule is untouched. A value here must be a button that
 # *finishes*; `the_pause_button_override_still_terminates` is the guard that it still does.
 PAUSE_BUTTON_OVERRIDES: dict[str, int] = {
-    "Reverb/Universal Convolution Generator.praat": 3,  # "OK" -- apply once, close the session
+    "Reverb/Universal_Convolution_Generator.praat": 3,  # "OK" -- apply once, close the session
     # New in the 2026-09-27 bump. The pause has no fields at all -- just two comment lines and
     # "Keep panels" / "Draw map" -- asking whether to draw the Transformation Map now, since it
     # replaces the current picture. It is reached only when the run's own `Draw_transformation_map`
@@ -1228,6 +1229,45 @@ PAUSE_HOISTS: dict[str, dict] = {
     # Both detail pages in the panel, always (decided 2026-12-10); the Draw page is replaced by
     # the drawing (DRAWING_HOISTS). Show_details only gates the pages, so it is locked on. The
     # result has its own channel count, so it always opens as a new file.
+    # Cellular Ensemble (bump 2026-12-15): four detail pages behind
+    # `if edit_detailed_parameters or presetFamily[preset] = 4` (26 = Custom); titles shortened
+    # from the script's (decided 2026-12-15); presets fill the page rows. It reads the selected
+    # Sound for the Audio and Adaptive presets (Operating_mode "Preset default") and in Audio
+    # Corpus mode; Synthesis presets run with nothing open (decided 2026-12-15). A new file.
+    "py/Cellular_Ensemble.praat": {
+        "page_toggles": ["Edit_detailed_parameters"],
+        "page_shown_any": {b: [[['Edit_detailed_parameters', [1]]], [['Internal Preset', [26]]]] for b in (0, 1, 2, 3)},
+        "blocks": [0, 1, 2, 3],
+        "new_buffer": True,
+        "titles": {0: "Musical material", 1: "Ensemble behaviour", 2: "Audio corpus and space",
+                   3: "Form and output"},
+        "input_any": [[["Operating_mode", [1]], ["Internal Preset", list(range(1, 19))]],
+                      [["Operating_mode", [4, 5]]]],
+        # The stems folder: a row of the app's own instead of Praat's folder dialog, shown and
+        # required while Export_performer_stems is on (decided 2026-12-15).
+        "extra_rows": [(None, "Stems folder", 0.0, "folder_path")],
+        "move_rows": {"Stems folder": "Export_performer_stems"},
+        "form_shown_any": {"Stems folder": [[["Export_performer_stems", [1]]]]},
+        "required_when": {"Stems folder": ["Export_performer_stems",
+                                           "Choose a folder for the stems, or turn Export_performer_stems off."]},
+        "source_edits": [
+            ('    stemsDir$ = chooseFolder$: "Choose a folder for the performer stems"\n',
+             '    stemsDir$ = {row:Stems folder}\n'),
+        ],
+        "why": "four detail pages (always shown for Custom)",
+    },
+    # Generative Temporal Polyphony (bump 2026-12-15): three detail pages behind
+    # `if detailed_settings or preset = 9` (9 = Custom); titles shortened from the script's
+    # (decided 2026-12-15). Its result has 2/4/8 channels and a longer duration: a new file.
+    "Spatial & Surround/Generative_Temporal_Polyphony.praat": {
+        "page_toggles": ["Detailed_settings"],
+        "page_shown_any": {b: [[['Detailed_settings', [1]]], [['Internal Preset', [9]]]] for b in (0, 1, 2)},
+        "blocks": [0, 1, 2],
+        "new_buffer": True,
+        "titles": {0: "Analysis, anchors and time", 1: "Generation and polyphony",
+                   2: "Coupling dimensions and grains"},
+        "why": "three detail pages (always shown for Custom)",
+    },
     "Spatial & Surround/Spatial_Dramaturgy_Composer.praat": {
         "page_toggles": ["Show details"],
         # Its own page conditions (show_details or spatial_strategy = 14).
@@ -1735,6 +1775,12 @@ PAUSE_HOISTS: dict[str, dict] = {
         "reset_button": [0, "Standards"],
         "new_buffer": True,
         "omit_rows": {0: ["Save_WAV"]},
+        # Its "Exported:" line names dblTab, which only Bell Analysis defines; Praat checks
+        # every variable of a line, so Export_files failed in the other modes (2026-12-15).
+        "source_edits": [
+            ('    appendInfoLine: "Exported: ", base$, if analysis_mode = 3 then',
+             '    if not variableExists ("dblTab")\n        dblTab = 0\n    endif\n    appendInfoLine: "Exported: ", base$, if analysis_mode = 3 then'),
+        ],
         "why": "Bell synthesis and Bell analysis option pages",
     },
     # Peephole Montage (decided 2026-12-11): the Demo session is the drawing hoist above; here only
@@ -2022,8 +2068,16 @@ PAUSE_HOISTS: dict[str, dict] = {
     },
     # No `form` at all -- the whole UI is a two-stage wizard. Step 1 picks an algorithm, then
     # exactly one of nine settings blocks runs, each behind `if algorithm$ = "..."`.
-    "Reverb/Universal Convolution Generator.praat": {
+    "Reverb/Universal_Convolution_Generator.praat": {
         "why": "two-stage pause wizard; the script declares no form at all",
+        # v0.4.4 (bump 2026-12-15): Step 1 is "Standards", "Edit >", "Apply", "OK". The run
+        # answers every dialog with button 3 (PAUSE_BUTTON_OVERRIDES), which is now Step 1's
+        # "Apply" and would skip Step 2 and its rows; Step 1 goes on with "Edit >" instead, and
+        # Step 2's button 3 is "OK".
+        "source_edits": [
+            ('            clicked = endPause: "Standards", "Edit >", "Apply", "OK", 4\n',
+             '            clicked = endPause: "Standards", "Edit >", "Apply", "OK", 4\n            clicked = 2\n'),
+        ],
         "split_on": "Algorithm",
         "variants": {
             "Accelerando": "Settings: Accelerando",
@@ -2098,6 +2152,8 @@ PAUSE_HOISTS: dict[str, dict] = {
         "page_toggles": ["Advanced_settings"],
         # Its own page conditions (advanced_settings or room_preset = 5).
         "page_shown_any": {0: [[['Advanced_settings', [1]]], [['Room_preset', [5]]]]},
+        # Stereo width matters only for Stereo Room / Independent Spaces (decided 2026-12-15).
+        "form_shown_any": {"Stereo_width_percent": [[["Spatial_mode", [2, 3]]]]},
         "why": "Room details / Advanced page (early reflections, geometry)",
     },
     # The same bump's other shape: a second `form ... endform` rather than a `beginPause`, which
@@ -2862,8 +2918,9 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
         # Placed after that page's last row, so the page stays one page.
         # Page None: a main row the form does not have (`app_row`); its value reaches the copy
         # through `{row:Name}` in a source edit (Bolero's repetitions, decided 2026-12-14).
-        for block, name, default in hoist.get("extra_rows", []):
-            row = Param(name=name, kind="toggle", default=default, pause_block=block, app_row=block is None)
+        # (page, name, default[, kind]): a toggle unless a kind is given (a folder_path row).
+        for block, name, default, *kind in hoist.get("extra_rows", []):
+            row = Param(name=name, kind=kind[0] if kind else "toggle", default=default, pause_block=block, app_row=block is None)
             last = max((i for i, q in enumerate(params) if q.pause_block == block), default=None)
             if last is None:
                 params.append(row)
@@ -3967,6 +4024,8 @@ class Param:
     # A device picker: the helper (relative to the checkout) that lists output devices with
     # `--devices-tsv` (PlayMultichannel, 2026-12-13).
     audio_devices: str = ""
+    # A seed whose 0 means "a new variation each run" (`mark_random_seeds`, 2026-12-15).
+    random_when_zero: bool = False
     # A "show the next page" toggle (`page_toggles`): never a drawing switch, whatever its name.
     page_toggle: bool = False
     # A main row of the app's own, not a form field (`extra_rows` with page None).
@@ -6294,6 +6353,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
                 out.append(f"pick_dir = {toml_string(param.pick_dir)}")
             if param.audio_devices:
                 out.append(f"audio_devices = {toml_string(param.audio_devices)}")
+            if param.random_when_zero:
+                out.append("random_when_zero = true")
             if param.page_toggle:
                 out.append("praat_page_toggle = true")
             if param.app_row:
@@ -6413,6 +6474,112 @@ def render_report(processes: list[Process], excluded: list[tuple[str, str, str]]
     return "\n".join(lines).rstrip() + "\n"
 
 
+# A seed row whose 0 means "new each run": the label says so, or the script compares the seed's
+# variable with 0 (`if random_seed > 0`, `<> 0`, `= 0` ...) and so picks its own seed at 0. A
+# seed passed to `random_initializeWithSeed...` unconditionally is a fixed seed, 0 included.
+SEED_ZERO_LABEL = re.compile(r"0[\s_]*=[\s_]*(unpredictable|random|new|fresh|unseeded)", re.I)
+# Seeds handed to a Python helper that picks its own at 0 (read in the helper, 2026-12-15).
+SEED_ZERO_HELPER = {
+    "py/CorpusMosaic.praat": ["Random_seed"],  # corpus_mosaic_engine.py: `if seed == 0`
+    "py/FluidEventFields.praat": ["Random seed"],  # fluid_event_fields.py: `!= 0 else` new
+}
+
+
+UCG = "Reverb/Universal_Convolution_Generator.praat"
+
+
+def convolver_presets(processes: list[Process]) -> list[str]:
+    """Universal Convolution Generator's Preset row (v0.4.4, bump 2026-12-15): each algorithm
+    variant offers only its own presets (decided 2026-12-15), and a preset fills the rows.
+
+    `@loadPreset` sets the script's internal variables (`accel_first`, `ui_duration`), which the
+    wizard copies from its rows (`accel_first = first_hit_time`); those copy lines map a preset's
+    values back to rows. Returns errors when upstream changed the shape.
+    """
+    procs = [p for p in processes if p.bin == UCG]
+    if not procs:
+        return []
+    source = read_script(PLUGIN / UCG)
+    m = re.search(r"procedure loadPreset: \.n\n(.*?)\nendproc", source, re.S)
+    if not m:
+        return [f"{UCG}: no `procedure loadPreset` (upstream changed it?)"]
+    d = re.search(r"procedure setDefaults\n(.*?)\nendproc", source, re.S)
+    if not d:
+        return [f"{UCG}: no `procedure setDefaults` (upstream changed it?)"]
+    defaults = d.group(1)
+    presets: dict[int, dict[str, float]] = {}
+    current = None
+    for line in m.group(1).split("\n"):
+        s = line.strip()
+        g = re.match(r"(?:if|elsif) \.n = (\d+)$", s)
+        if g:
+            current = presets.setdefault(int(g.group(1)), {})
+            continue
+        g = re.match(r"(\w+) = (-?[\d.]+)$", s)
+        if g and current is not None:
+            current[g.group(1)] = float(g.group(2))
+    errors = []
+    for proc in procs:
+        names = {p.name: i for i, p in enumerate(proc.params)}
+        if "Preset" not in names or "Algorithm" not in names:
+            errors.append(f"{proc.key}: no Preset or Algorithm row (upstream changed it?)")
+            continue
+        algo_row = proc.params[names["Algorithm"]]
+        all_algos = re.search(r'optionmenu: "Algorithm".*?\n((?:\s+option: "[^"]*"\n)+)', source).group(1)
+        all_algos = re.findall(r'option: "([^"]*)"', all_algos)
+        algo = all_algos.index(algo_row.options[0]) + 1
+        # v0.4.4 tests `ui_algorithm`, a number: the variant's one option sends its own.
+        algo_row = copy.copy(algo_row)
+        algo_row.option_values = [algo]
+        proc.params[names["Algorithm"]] = algo_row
+        # internal variable -> row index, from the wizard's own copy lines
+        var_row = {}
+        for i, prm in enumerate(proc.params):
+            var = praat_variable(prm.name).replace(" ", "_")
+            for g in re.finditer(rf"^\s*(\w+) = {re.escape(var)}\s*$", source, re.M):
+                var_row[g.group(1)] = i
+        # The rows' defaults: the dialogs show variables, which `setDefaults` sets. Numbers only:
+        # the playback and drawing toggles keep the app's own (off) defaults.
+        for line in defaults.split("\n"):
+            g = re.match(r"\s*(\w+) = (-?[\d.]+)\s*$", line)
+            if g and g.group(1) in var_row and proc.params[var_row[g.group(1)]].kind == "number":
+                proc.params[var_row[g.group(1)]].default = float(g.group(2))
+        preset = copy.copy(proc.params[names["Preset"]])
+        proc.params[names["Preset"]] = preset
+        keep = [1] + sorted(n for n, vals in presets.items() if vals.get("ui_algorithm") == algo)
+        preset.option_values = keep
+        preset.options = [preset.options[n - 1] for n in keep]
+        preset.default = 0
+        proc.preset_param = names["Preset"]
+        proc.preset_custom_option = 0
+        proc.script_presets = {}
+        for pos, n in enumerate(keep[1:], start=2):
+            # The algorithm is the variant's own, fixed; the rest fill rows.
+            table = {var_row[v]: x for v, x in presets[n].items() if v in var_row and v != "ui_algorithm"}
+            if not table:
+                errors.append(f"{proc.key}: preset {n} maps to no row")
+            proc.script_presets[pos] = table
+    return errors
+
+
+def mark_random_seeds(processes: list[Process]) -> None:
+    sources: dict[str, str] = {}
+    for proc in processes:
+        for param in proc.params:
+            if param.kind != "number" or "seed" not in param.name.lower():
+                continue
+            if SEED_ZERO_LABEL.search(param.name) or param.name in SEED_ZERO_HELPER.get(proc.bin, []):
+                param.random_when_zero = True
+                continue
+            if proc.bin not in sources:
+                path = PLUGIN / proc.bin
+                sources[proc.bin] = read_script(path) if path.is_file() else ""
+            # A pause-form label ("Random seed") is read as random_seed.
+            var = re.escape(praat_variable(param.name).replace(" ", "_"))
+            if re.search(rf"\b{var}\s*(=|==|<>|!=|>|<=)\s*0\b(?!\.)", sources[proc.bin]):
+                param.random_when_zero = True
+
+
 def finalize(processes: list[Process]) -> tuple[list[str], list[str]]:
     """The steps between `collect()` and writing the catalog; `(errors, renamed keys)`.
 
@@ -6455,6 +6622,8 @@ def finalize(processes: list[Process]) -> tuple[list[str], list[str]]:
     # Must happen before anything is written: a repeated key is an *override* to
     # `CdpCatalog::load`, not an error, so a collision silently deletes a process from the
     # browser rather than failing anywhere.
+    mark_random_seeds(processes)
+    errors.extend(convolver_presets(processes))
     return errors, disambiguate(processes)
 
 

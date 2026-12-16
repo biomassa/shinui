@@ -2,7 +2,7 @@
 // wheel zooms around the pointer, drag pans, Esc or the close button closes it.
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { X } from "lucide-solid";
-import { message, open } from "@tauri-apps/plugin-dialog";
+import { message, open } from "./dialog";
 import * as api from "./api";
 
 /** A paginated score's pages in the result cache (decided 2026-12-10). */

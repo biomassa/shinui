@@ -1505,6 +1505,60 @@ its name when both don't fit; segmented buttons wrap their text.
   rename · Del trash · Ctrl+S save · Ctrl+W close. Curve editor: drag move · double-click add ·
   right-click remove · Del delete point · Ctrl+Z undo · Esc done. Process panel: Space preview ·
   Esc close · Ctrl+K processes. Keys follow Settings ▸ Keys.
+  The full list keeps the line's colours: keys yellow, words grey (user, 2026-12-16).
+
+### Automated checklist tests (user, 2026-12-15)
+- [x] e2e/: WebDriver (WebKitWebDriver) drives the release binary on an invisible display, on
+  the silent sink with no fallback (`audioguard` stops any test stream that reaches a real
+  sink). `SHINUI_TEST_DIALOGS=1` makes every dialog take scripted answers (src/dialog.ts).
+  `python3 e2e/run.py [s15 …] [-k name]`; results in docs/AUTO-TEST-RESULTS.md; the checklist
+  page tags passed and failed lines "auto-tested ✓ / ✗". The page is built by
+  `python3 e2e/page/gen_checklist.py` (into e2e/out/page/index.html, moved into the repo
+  2026-12-16 after a reboot wiped its /tmp copy).
+- [x] Fixes from the first run (user picked all, 2026-12-15):
+  - Rhythmic Imprinting with Generate only keeps its rows when Apply opens the result: a
+    process whose current rows read no audio keeps them when the active file changes.
+  - Gestural Interplay: Export_files on with Edit_mix_output_and_cache off shows "Choose an
+    export folder, or turn Export_files off." and greys Apply (the script then gets an empty
+    folder). A row on a closed page counts with its default.
+  - PlayMultichannel: the Device row keeps the last device across panel reopen and restarts
+    (local storage, like the Recorder's input).
+  - Spectral Inharmonicity Export_files in the non-bell modes: source edit defines dblTab
+    before the "Exported:" line (the script's line named it in every mode).
+  - Not app bugs, tests fixed: Pitch Loop Finder's "Repeat 1" was outside the view (the panel
+    narrows the waveform and keeps the zoom, kept as is); Bell synthesis Standards was clicked
+    while the button moved.
+- [x] Partial tests extended to full checks (2026-12-15): dashed finding flags, Rhythmic
+  Imprinting after Apply, custom ring / ring wrap / ambisonic ±180, amplitude zoom by pixels,
+  Record greyed on streamed files and formant views, the 11 Show… page toggles, Basic Mirror's
+  defaults, Export_files into an empty folder (a fake home), Create envelope leaves the render
+  unchanged.
+- [x] Random seed 0 (user, 2026-12-15): a seed row whose 0 means "new each run"
+  (`ParamDef::random_when_zero`; the converter marks 129 Praat rows from labels and from the
+  scripts' `seed > 0 / <> 0 / = 0` tests, plus 4 CDP rows by their descriptions) no longer
+  comes back from the cache. Panel: one variation per preview, Apply reuses it, a new one after
+  each Apply. Node window: one per patch (`Patch.variation`, never saved), new on each Render.
+- [x] Node window (user, 2026-12-15): envelope rows' curve and outline at 50%, the curve behind
+  the text; render errors and refusals in a red box at the top of the right sidebar (× or the
+  next render clears it), not in the toolbar.
+- [x] praat-audiotools bump 5ad9315 → fddec51 (user, 2026-12-15): Universal Convolution
+  Generator renamed and reworked (v0.4.4 wizard: Step 1 answered "Edit >", each variant's
+  Preset lists only its presets and fills the rows, row defaults from `setDefaults`, the
+  algorithm sent by number); Artificial Room's new rows (Stereo_width_percent only for Stereo
+  Room / Independent Spaces); LatentPbind's new Advanced rows; new Generative Temporal
+  Polyphony (3 pages, new file) and Cellular Ensemble (4 pages, presets fill them, Synthesis
+  presets need no file, Audio/Adaptive presets and Audio Corpus / Adaptive Ensemble modes read
+  the selection, a "Stems folder" row replaces the folder dialog). The Vector Chain presets
+  regenerated in docs/vector-chain-presets (not copied to the tui-wave chain folder).
+- [x] Found by the new tests and fixed (2026-12-15): an untouched auto-seeded Random_seed at 0
+  (Universal Convolution Generator) now varies too; ticking a page toggle no longer switches
+  the preset to Custom (Custom kept the page open, so the toggle could not close it: GTP,
+  Cellular Ensemble and the older Custom-opens-the-page processes).
+- [x] Node window picks up files opened, closed or renamed after it opened (user, 2026-12-16):
+  the editor sends "editor-buffers" whenever its file list changes. Close (Ctrl+W) and
+  Ctrl+Shift+N reopen it (the earlier failure was WebDriver's, not the app's).
+- [x] Process panel takes keyboard focus on any click inside it (tabindex -1), so Space
+  previews as the shortcuts line says instead of playing the file (user, 2026-12-16).
 
 ### Later
 - Large-file streaming (core support exists), markers/cue points, export (FLAC/MP3),

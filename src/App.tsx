@@ -5,7 +5,7 @@ import { homeDir } from "@tauri-apps/api/path";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { message, open, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { message, open, save as saveDialog } from "./dialog";
 import { FolderOpen, Pause, Play, Redo2, Repeat, Save, Square, Undo2, Workflow } from "lucide-solid";
 import RecordPanel from "./RecordPanel";
 import * as rec from "./recorder";
@@ -79,6 +79,9 @@ export default function App() {
   // Nonzero while the process panel opens results behind the active file (`holdFocus`).
   let holdFocus = 0;
   const [buffers, setBuffers] = createSignal<BufferInfo[]>([]);
+  // The node window lists the open files too: tell it whenever they change (opened, closed,
+  // renamed, saved), or a file opened after it opened never reaches it (fixed 2026-12-15).
+  createEffect(on(buffers, () => void emitTo("nodes", "editor-buffers").catch(() => undefined), { defer: true }));
   const [active, setActive] = createSignal<BufferId | null>(null);
   const file = createMemo(() => buffers().find((b) => b.buffer === active()) ?? null);
   const views = new Map<BufferId, ViewState>();

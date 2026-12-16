@@ -6,7 +6,7 @@ import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanu
 import { createStore, produce, reconcile, unwrap } from "solid-js/store";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ask, message as dialog, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { ask, message as dialog, open as openDialog, save as saveDialog } from "../dialog";
 import { homeDir } from "@tauri-apps/api/path";
 import { Headphones, Maximize2, Play, Search, Square } from "lucide-solid";
 import * as api from "../api";
@@ -90,6 +90,8 @@ type DragItem = { utility: Utility } | { key: string };
 const NODE_BUILTINS = new Set(["builtin_reverse", "builtin_normalize", "builtin_gain", "builtin_fade_in", "builtin_fade_out", "builtin_high_pass", "builtin_mix_to_mono", "builtin_mix_to_stereo"]);
 
 export default function NodeWindow() {
+  /** Seed-0 nodes' variation (`Patch.variation`): kept between renders, new on each Render. */
+  let variation = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
   const params = new URLSearchParams(location.search);
   const startBuffer = params.get("buffer") !== null ? Number(params.get("buffer")) : null;
   const stash = loadStash();
@@ -187,7 +189,7 @@ export default function NodeWindow() {
     clearTimeout(checkTimer);
     checkTimer = window.setTimeout(async () => {
       const seq = ++checkSeq;
-      const c = await graphCheck(toWire(unwrap(patch)));
+      const c = await graphCheck({ ...toWire(unwrap(patch)), variation });
       if (seq === checkSeq) {
         batch(() => {
           setCheck(c);
@@ -268,7 +270,12 @@ export default function NodeWindow() {
   {
     let un: (() => void) | undefined;
     void listen<number>("active-buffer", (e) => setEditorActive(e.payload)).then((u) => (un = u));
-    onCleanup(() => un?.());
+    let unFiles: (() => void) | undefined;
+    void listen("editor-buffers", () => void refreshBuffers().then(() => recheck(50))).then((u) => (unFiles = u));
+    onCleanup(() => {
+      un?.();
+      unFiles?.();
+    });
   }
   /** The focused file, if it's open (else none). */
   const focused = () => {
@@ -470,6 +477,8 @@ export default function NodeWindow() {
     }
     try {
       if (!preview) {
+        // Each Render is a new variation for nodes with a seed at 0 (decided 2026-12-15).
+        variation = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
         // What this render has to compute: uncached process nodes feeding the targets.
         const up = new Set<number>();
         const walk = (id: number) => {
@@ -489,7 +498,7 @@ export default function NodeWindow() {
           setDoneOutputs(new Set<number>());
         });
       }
-      const job = await renderPatch({ patch: toWire(unwrap(patch)), targets, preview, jobLabel: label(), undoLabel: label(), resultName: `${inputName()} – patch` });
+      const job = await renderPatch({ patch: { ...toWire(unwrap(patch)), variation }, targets, preview, jobLabel: label(), undoLabel: label(), resultName: `${inputName()} – patch` });
       jobs.set(job, { targets, preview });
       setRunning(jobs.size);
       const waiting = early.get(job);
@@ -2931,9 +2940,6 @@ export default function NodeWindow() {
           · {patch.nodes.length} nodes · {needsRender()} need render
           {focused() !== null ? ` · Active: ${buffers().find((b) => b.buffer === focused())?.name ?? ""}` : ""}
         </span>
-        <Show when={note()}>
-          <span class="nw-note" classList={{ failed: !!note()?.startsWith("Render failed") }}>{note()}</span>
-        </Show>
         <Show when={channelOffer() !== null && node(channelOffer()!)}>
           <span class="nw-note nw-offer">
             <span class="nw-offer-text">Too many channels for {title(node(channelOffer()!)!)} process, insert the channel mixer?</span>
@@ -3773,6 +3779,15 @@ export default function NodeWindow() {
         </div>
 
         <aside class="nw-inspector">
+          {/* Render errors and refusals, here so the canvas never moves (decided 2026-12-15). */}
+          <Show when={note()}>
+            <div class="nw-error" role="alert">
+              <span>{note()}</span>
+              <button class="nw-error-x" aria-label="Close" onClick={() => setNote(null)}>
+                ×
+              </button>
+            </div>
+          </Show>
           <Show
             when={selectedNode()}
             fallback={

@@ -17240,6 +17240,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Seed"
+random_when_zero = true
 description = "Random seed — the same seed reproduces identical output on a rerun (0 = fresh randomness each run)"
 flag = "-s"
 automatable = false
@@ -17464,6 +17465,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Seed"
+random_when_zero = true
 description = "Random seed — the same seed reproduces identical output on a rerun (0 = fresh randomness each run)"
 flag = "-s"
 automatable = false
@@ -17696,6 +17698,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Seed"
+random_when_zero = true
 description = "Random seed — the same seed reproduces identical output on a rerun (0 = fresh randomness each run)"
 flag = "-s"
 automatable = false
@@ -20899,6 +20902,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Seed"
+random_when_zero = true
 description = "Same seed gives the same zigzag sequence on a re-run; 0 differs every time"
 flag = "-r"
 automatable = false
