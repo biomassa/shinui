@@ -451,6 +451,49 @@ fn smoke_cdp_spectral_apply_splices_through_analyse_and_resynthesise() {
     assert!(doc.channels[0].iter().any(|s| s.abs() > 1e-3));
 }
 
+/// The user's patch of 2026-12-17: a stereo file analysed at FFT size 512, a Formant Snapshot
+/// of it into Oneform Put's snapshot inlet. The snapshot used to be made at 1024 and CDP refused
+/// the pair ("oneform put (R): INVALID DATA"); it now follows the Analyse node.
+#[test]
+fn smoke_a_formant_snapshot_follows_the_analysis_it_is_imposed_on() {
+    use crate::engine::patch::Patch;
+    if crate::cdp::validate_cdp_dir(&std::path::Path::new(crate::REPO_ROOT).join("cdp")).is_err() && std::env::var("SHINUI_CDP_DIR").is_err() {
+        eprintln!("skipping: no real CDP install found");
+        return;
+    }
+    let engine = real_engine().unwrap();
+    let b = stereo_tone(&engine, 1.0);
+    let values = serde_json::to_string(&defaults("oneform_put_1")).unwrap();
+    let json = format!(
+        r#"{{"nodes": [
+            {{"id": 1, "kind": {{"type": "input", "source": {{"type": "whole", "buffer": {b}}}}}, "pos": [0, 0]}},
+            {{"id": 2, "kind": {{"type": "analyse", "points": 512, "overlap": 3}}, "pos": [0, 0]}},
+            {{"id": 3, "kind": {{"type": "formant_snapshot", "secs": 0.03}}, "pos": [0, 0]}},
+            {{"id": 4, "kind": {{"type": "process", "key": "oneform_put_1", "values": {values}}}, "pos": [0, 0]}},
+            {{"id": 5, "kind": {{"type": "resynthesise"}}, "pos": [0, 0]}},
+            {{"id": 6, "kind": {{"type": "output", "dest": {{"type": "new_buffer"}}}}, "pos": [0, 0]}}
+        ],
+        "edges": [{{"from": 1, "to": 2}}, {{"from": 1, "to": 3}}, {{"from": 2, "to": 4}},
+                  {{"from": 3, "to": 4, "inlet": 1}}, {{"from": 4, "to": 5}}, {{"from": 5, "to": 6}}]}}"#,
+        b = b.0
+    );
+    let patch: Patch = serde_json::from_str(&json).unwrap();
+    let check = engine.check(&patch);
+    assert!(check.problems.is_empty(), "{:?}", check.problems);
+    let job = engine
+        .render(RenderRequest {
+            graph: check.graph,
+            targets: vec![NodeId(6)],
+            purpose: JobPurpose::Apply,
+            label: String::new(),
+            splice: SpliceInfo { label: String::new(), tolerance: 0 },
+            result_name: "patch".into(),
+        })
+        .unwrap();
+    let ev = until_done(&engine, job);
+    assert!(matches!(delivered(&ev).first(), Some(Delivery::NewBuffers { .. })), "{ev:?}");
+}
+
 #[test]
 fn smoke_airwindows_reverb_rings_its_tail_into_the_buffer() {
     let engine = real_engine().unwrap();

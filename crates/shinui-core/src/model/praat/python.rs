@@ -145,7 +145,25 @@ const DEFAULT_DIRECTORY: &str = "defaultDirectory$";
 /// Textual and identifier-aware: `defaultDirectory$` is only replaced where it stands alone, so
 /// a longer name that merely contains it is untouched. Quoted strings are left alone too — a
 /// script that *prints* the word should keep printing it.
-pub(crate) fn rewrite_default_directory(source: &str, dir: &str) -> (String, usize) {
+pub fn rewrite_default_directory(source: &str, dir: &str) -> (String, usize) {
+    pin_variable(source, DEFAULT_DIRECTORY, dir)
+}
+
+/// Praat's name for its folder for temporary files. Praat 7.0 on Linux answers the home folder
+/// and ignores `TMPDIR`, so 76 `py` scripts and the CDP engine put their work files straight
+/// into `~` — and leave them there when a run is stopped or fails (97 of them found on
+/// 2026-12-17). [`rewrite_temporary_directory`] points it at a folder the runner deletes.
+const TEMPORARY_DIRECTORY: &str = "temporaryDirectory$";
+
+/// Replaces every read of `temporaryDirectory$` with a literal `dir`, by the same rules as
+/// [`rewrite_default_directory`]. Never assigned to anywhere in the plugin.
+pub fn rewrite_temporary_directory(source: &str, dir: &str) -> (String, usize) {
+    pin_variable(source, TEMPORARY_DIRECTORY, dir)
+}
+
+/// Replaces every standalone read of the predefined variable `name` with the literal `dir`,
+/// outside comments and quoted strings.
+fn pin_variable(source: &str, name: &str, dir: &str) -> (String, usize) {
     let literal = format!("\"{}\"", dir.replace('"', "\"\""));
     let mut out = String::with_capacity(source.len());
     let mut count = 0;
@@ -157,17 +175,18 @@ pub(crate) fn rewrite_default_directory(source: &str, dir: &str) -> (String, usi
         }
         let mut rest = line;
         let mut in_string = false;
-        while let Some(at) = rest.find(DEFAULT_DIRECTORY) {
+        while let Some(at) = rest.find(name) {
             // Track quotes only up to the match, so an occurrence inside a string is skipped.
             let before = &rest[..at];
             in_string ^= before.matches('"').count() % 2 == 1;
             out.push_str(before);
-            let after = &rest[at + DEFAULT_DIRECTORY.len()..];
-            // `defaultDirectoryFoo$` would have matched the prefix; require the next character
-            // not to continue an identifier.
-            let continues = after.chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_');
+            let after = &rest[at + name.len()..];
+            // `defaultDirectoryFoo$` would have matched the prefix, and `myDefaultDirectory$`
+            // the suffix; require the characters on both sides not to continue an identifier.
+            let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+            let continues = after.chars().next().is_some_and(ident) || before.chars().next_back().is_some_and(ident);
             if in_string || continues {
-                out.push_str(DEFAULT_DIRECTORY);
+                out.push_str(name);
             } else {
                 out.push_str(&literal);
                 count += 1;
@@ -620,5 +639,54 @@ python_command$ = \"py\"
             .expect("plans");
         assert!(job.python_rewrite.is_none(), "{} must not be rewritten", other.key);
     }
+    #[test]
+    fn temporary_directory_is_pinned_outside_strings_comments_and_longer_names() {
+        let source = "a$ = temporaryDirectory$ + \"/x\"\n\
+                      # temporaryDirectory$ in a comment\n\
+                      b$ = \"says temporaryDirectory$\"\n\
+                      c$ = mytemporaryDirectory$ + temporaryDirectory$Foo\n\
+                      createFolder: temporaryDirectory$\n";
+        let (out, count) = rewrite_temporary_directory(source, "/run");
+        assert_eq!(count, 2, "{out}");
+        assert_eq!(
+            out,
+            "a$ = \"/run\" + \"/x\"\n\
+             # temporaryDirectory$ in a comment\n\
+             b$ = \"says temporaryDirectory$\"\n\
+             c$ = mytemporaryDirectory$ + temporaryDirectory$Foo\n\
+             createFolder: \"/run\"\n"
+        );
+    }
+
+    /// Every planned process whose script reads `temporaryDirectory$` runs as a pinned copy —
+    /// with or without a venv, since without one the py scripts are otherwise run unmodified —
+    /// and every CDP-engine script's copy reads it after its rewrite, so the engine's work folder
+    /// moves too. Before 2026-12-17 these left 97 files and folders in `~`.
+    #[test]
+    fn no_planned_script_can_write_its_temporary_files_into_home() {
+        use crate::model::cdp::ParamValue;
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/praat-audiotools");
+        let mut pinned = 0;
+        for def in &catalog.processes {
+            let Ok(source) = std::fs::read_to_string(checkout.join(&def.bin)) else { continue };
+            if !source.contains(TEMPORARY_DIRECTORY) {
+                continue;
+            }
+            let values: Vec<ParamValue> = def.params.iter().map(|p| p.kind.default_value()).collect();
+            let Ok(job) = crate::model::praat::plan_praat_job_with(def, &values, &checkout, None, 1) else { continue };
+            assert!(job.pin_temporary_directory, "{} reads temporaryDirectory$ but is not pinned", def.key);
+            assert!(job.rewritten_script_name().is_some(), "{} must run as a copy", def.key);
+            pinned += 1;
+        }
+        assert!(pinned >= 60, "only {pinned} processes checked; is the submodule checked out?");
+
+        for def in catalog.processes.iter().filter(|d| crate::model::praat::plan::praat_uses_cdp_engine(d)) {
+            let Ok(source) = std::fs::read_to_string(checkout.join(&def.bin)) else { continue };
+            let copy = crate::model::praat::rewrite::rewrite_cdp_engine(&source, "/p", "/c").expect(&def.key);
+            assert!(rewrite_temporary_directory(&copy, "/run").1 > 0, "{}: CDP work folder not moved", def.key);
+        }
+    }
 }
+
 

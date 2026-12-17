@@ -754,7 +754,7 @@ export default function ProcessPanel(props: {
         const count = await api.resultPageCount(key);
         setPageKey(count ? { key, count } : null);
         const bytes = count ? await api.resultPage(key, 0) : new ArrayBuffer(0);
-        setPictureUrl(bytes.byteLength ? URL.createObjectURL(new Blob([bytes], { type: "image/png" })) : null);
+        setPictureUrl(bytes.byteLength ? api.pngDataUrl(bytes) : null);
       } catch {
         setPictureUrl(null);
       }
@@ -762,7 +762,7 @@ export default function ProcessPanel(props: {
     }
     try {
       const bytes = await api.resultPicture(key);
-      setPictureUrl(bytes.byteLength ? URL.createObjectURL(new Blob([bytes], { type: "image/png" })) : null);
+      setPictureUrl(bytes.byteLength ? api.pngDataUrl(bytes) : null);
     } catch {
       setPictureUrl(null);
     }

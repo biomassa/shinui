@@ -1494,6 +1494,58 @@ its name when both don't fit; segmented buttons wrap their text.
     tooltip "Drag onto the canvas, or click to add"; click adds in the middle of the view. The
     sidebar keeps its Utility group too.
     The toolbar wraps onto a second line when the window is too narrow (decided the same day).
+- [x] Port menus (user, 2026-12-16): right-click a picture outlet ▸ Add picture node (a Picture
+  node right of the source, cabled to the outlet; another one even if it already feeds one);
+  right-click Output's inlet ▸ Add mixer (a Mixer left of Output; what fed Output goes into the
+  Mixer's first inlet). Only that one item per menu; sentence case. A right-press on a port no
+  longer starts or picks up a cable.
+- [x] Drop a palette node on a port (user, 2026-12-16): from the toolbar chips or the sidebar,
+  dropped on a port it fits, it is patched there. On an outlet: right of the node, cabled from
+  it, as a branch (the outlet's cables stay). On an inlet: left of the node, feeding it; what fed
+  the inlet goes into the new node's first fitting inlet, or is left unconnected when it can't.
+  Audio ↔ spectral gets Analyse / Resynthesise in between without asking. Picture outlets take
+  the Picture chip, envelope inlets the Envelope chip. A fitting port lights up (white ring)
+  during the drag. One undo step. Chip clicks unchanged.
+- [x] Fixed (user report, 2026-12-16): a Mixer's gain rows stopped following drags once it grew a
+  third inlet; ParamList kept the value list from before (it now reads the current one).
+- [x] No audio inlet on the processes that never read their Sound (user, 2026-12-17): Bayesian
+  Drone Weaver, OT Corpus Concatenator, Timbral Similarity Browser, Sound atom composer,
+  Spectral Gesture Forge, Spectral Noise Shaping, Semantic timbre retrieval, Acoustic Pedagogy
+  (converter `ZERO_INPUTS`). Found by reading each script: they select only objects they make or
+  load. In the editor they run with no file open. A saved or stashed patch with a cable into
+  one opens without it, quietly (decided).
+- [x] Fixed (user report, 2026-12-17): Bayesian Drone Weaver with an empty Folder crashed Praat
+  ("exited with no exit code (killed?)"): a blank folder falls back to `chooseFolder$`, which
+  segfaults under `--run`. tui-wave blocked every empty folder row; shinui never did. The 10
+  rows that reach a dialog are now required, with the note "Choose a folder for <row>."
+  (decided): Bayesian Drone Weaver, Gesture-Based Hard Quantization, KL Divergence (both
+  corpora), OT Corpus Concatenator, Timbral Similarity Browser, Sound atom composer, Spectral
+  Noise Shaping, Spectral Gesture Forge (its row says "optional" but blank always opens the
+  dialog), and OT Grammar Learning only in Pair-corpus mode. The editor greys Apply with the
+  note; the engine refuses the run with the same note, so the node window shows it in the
+  error box and Praat never starts.
+  - [ ] Ask: the other 8 folder rows (output folders, IRCAM tool folders, Semantic timbre
+        retrieval's corpus) still run when empty.
+- [x] Fixed (user report, 2026-12-17): pictures showed only the node's name. The PNGs were fine;
+  `blob:` URLs don't load in this webview (WebKitGTK under `tauri://`), so every `<img>` showed
+  its alt text. The Picture node, the process panel picture and the score-page viewer now use
+  `data:` URLs (user's choice).
+- [x] Fixed (user report, 2026-12-17): Oneform Put failed with "INVALID DATA" when its analysis
+  was not at FFT size 1024; Extract Formants and Formant Snapshot always analysed at 1024, and
+  CDP refuses formant data from a different window size. They now take the FFT size and overlap
+  of the Analyse node behind the Put they feed (user: match automatically); default 1024 when
+  there is none. When the Puts it feeds disagree, the formant node fails with "This node feeds
+  Put nodes analysed at different FFT sizes (512 and 1024). Set their Analyse nodes to the same
+  size, or use one formant node per size." (user, 2026-12-17). They still read only the first
+  channel of a stereo input.
+- [x] Fixed (user report, 2026-12-17): Praat scripts left work folders and files in `~`
+  (`AudioTools_CellularEnsemble_*`, `temp_latpbind_*`, `AudioTools_CDP_work`…; 97 found, moved to
+  the trash). Praat 7 on Linux answers `temporaryDirectory$` with the home folder and ignores
+  TMPDIR. Every script that reads it now runs as a copy with it pointed at
+  `~/.cache/shinui/praat-tmp/<run>` (disk, not the /tmp tmpfs; user's choice), deleted when the
+  run ends, stopped or failed; the CDP engine's work folder moves with it. Open in Praat
+  does the same with `tmp` inside its own folder (`praat-open/<stamp>`, deleted after a day;
+  user, 2026-12-17). None of the 3 Open in Praat scripts reads it today, so that part is untested.
 - [x] Editor shortcuts panel (user, 2026-12-15): docked above the status bar; one line of the
   shortcuts for what has focus, in short words; "All shortcuts" expands it to the full list
   grouped by menu ("Less" collapses; heading "Keyboard shortcuts"). View ▸ Shortcuts panel and

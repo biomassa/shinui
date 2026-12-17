@@ -151,7 +151,6 @@ export function visibleParams(ctx: ParamListCtx): number[] {
 export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) {
   const ctx = props.ctx;
   const def = () => ctx.def();
-  const values = ctx.values;
   const setValue = (i: number, v: ParamValue) => {
     // Ticking a page toggle opens the pages it brings in (decided 2026-12-14).
     const opens = (def()?.params[i] as unknown as { praat_page_toggle?: boolean } | undefined)?.praat_page_toggle && (v as { Toggle?: boolean }).Toggle === true;
@@ -173,7 +172,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
   /** The number a parameter had before it was automated, to return to when automation is removed. */
   const lastNumber = new Map<number, number>();
   /** What the given params hold now, to put back when an editor is cancelled after a Render. */
-  const snapshot = (idx: number[]) => idx.map((i) => [i, JSON.parse(JSON.stringify(values[i])) as ParamValue] as const);
+  const snapshot = (idx: number[]) => idx.map((i) => [i, JSON.parse(JSON.stringify(ctx.values[i])) as ParamValue] as const);
   const restore = (snap: (readonly [number, ParamValue])[]) => snap.forEach(([i, v]) => setValue(i, v));
 
   // Praat's settings pages (hoisted `beginPause` blocks) as collapsible sections, closed at
@@ -217,7 +216,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
       t.replace(/\{([^}]+)\}/g, (all, name: string) => {
         const j = (def()?.params ?? []).findIndex((q) => q.name === name);
         const q = def()?.params[j] as unknown as { options?: string[]; option_labels?: string[] | null } | undefined;
-        const c = (values[j] as { Choice?: number } | undefined)?.Choice;
+        const c = (ctx.values[j] as { Choice?: number } | undefined)?.Choice;
         return c === undefined ? all : (q?.option_labels ?? q?.options ?? [])[c] ?? all;
       });
     if (titles[b]) return trimPageTitle(filled(titles[b]), def()?.title ?? "");
@@ -250,7 +249,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
     if (own) return own;
     // serde flattens the parameter's kind into it: { name, kind: "number", min, max, … }.
     const k = p as unknown as Record<string, unknown> & { kind: string };
-    const v = () => values[i] as Record<string, unknown>;
+    const v = () => ctx.values[i] as Record<string, unknown>;
     // An arcs drawing (UPIC): one "Drawing" row (a thumbnail of every arc) where arc 1's pitch
     // would be; its other fields are edited in the arcs editor. The field its arc count goes to
     // is set from the drawing.

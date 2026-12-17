@@ -444,7 +444,7 @@ category = "praat"
 subcategory = "AI & Adaptive"
 short_description = "Bayesian Drone Weaver - Generative composition system that analyzes audio clips, scores them with a Bayesian-inspired probabilistic gesture classifier (softmax "
 description = "Bayesian Drone Weaver - Generative composition system that analyzes audio clips, scores them with a Bayesian-inspired probabilistic gesture classifier (softmax over heuristic per-class scores, not calibrated log-likelihoods of an estimated distribution), and assembles them into evolving drone textures."
-input = "wav"
+input = "none"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -480,6 +480,7 @@ values = [40.0, 0.6]
 
 [[process.params]]
 name = "Folder"
+required_when = ["", "Choose a folder for Folder."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -1987,6 +1988,7 @@ scale = "plain"
 
 [[process.params]]
 name = "Folder_path"
+required_when = ["", "Choose a folder for Folder_path."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -2483,12 +2485,14 @@ values = [3.0, 32.0, 3.0, 60.0]
 
 [[process.params]]
 name = "Corpus_A_folder"
+required_when = ["", "Choose a folder for Corpus_A_folder."]
 description = ""
 automatable = false
 kind = "folder_path"
 
 [[process.params]]
 name = "Corpus_B_folder"
+required_when = ["", "Choose a folder for Corpus_B_folder."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -4898,7 +4902,7 @@ category = "praat"
 subcategory = "AI & Adaptive"
 short_description = "OT Corpus Concatenator - Optimality Theory-inspired audio selection and concatenation based on weighted constraint violations"
 description = "OT Corpus Concatenator - Optimality Theory-inspired audio selection and concatenation based on weighted constraint violations."
-input = "wav"
+input = "none"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -4945,6 +4949,7 @@ default = 0
 
 [[process.params]]
 name = "Folder"
+required_when = ["", "Choose a folder for Folder."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -6118,7 +6123,7 @@ category = "praat"
 subcategory = "AI & Adaptive"
 short_description = "Timbral Similarity Browser - Orders sounds from a folder by MFCC-based timbral similarity using a nearest-neighbor path"
 description = "Timbral Similarity Browser - Orders sounds from a folder by MFCC-based timbral similarity using a nearest-neighbor path.\n\nSimilarity model: each sound is reduced to the TIME-AVERAGED MFCC vector and compared by Euclidean distance. This is a global average timbre model, not a model of timbral evolution - two files with the same mean MFCC but completely different trajectories come out near-identical. The Standardized metric equalizes the weight of each coefficient; neither variant uses variance, deltas, covariance or DTW. Mean + SD, frame-distribution distance and trajectory DTW are the obvious extensions if evolution matters for a given collection."
-input = "wav"
+input = "none"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -6150,6 +6155,7 @@ values = [6.0, 0.015, 0.01]
 
 [[process.params]]
 name = "Folder"
+required_when = ["", "Choose a folder for Folder."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -6606,7 +6612,7 @@ category = "praat"
 subcategory = "Analysis"
 short_description = "Fifteen interactive demonstrations for musical acoustics and psychoacoustics"
 description = "Fifteen interactive demonstrations for musical acoustics and psychoacoustics. v0.5 aligns the sound generation, wording, and visualization so that each panel demonstrates the phenomenon that is actually being heard."
-input = "wav"
+input = "none"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -10722,6 +10728,8 @@ default = true
 [[process.params]]
 name = "Pair_corpus_folder"
 praat_directory_var = "pairRoot$"
+required_when = ["", "Choose a folder for Pair_corpus_folder."]
+required_if = [[["GEN_mode", [2]]]]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -79750,7 +79758,7 @@ category = "praat"
 subcategory = "Spectral"
 short_description = "Forges ONE short stereo gesture (3-7 s) by spectrally fusing up to five recordings, one drawn from each source folder"
 description = "Forges ONE short stereo gesture (3-7 s) by spectrally fusing up to five recordings, one drawn from each source folder. Native Praat only: no Python, no external programs."
-input = "wav"
+input = "none"
 praat_pause_titles = ["Spectral Gesture Forge - reverb details"]
 output = "wav"
 stereo_native = true
@@ -79779,6 +79787,7 @@ integer = true
 
 [[process.params]]
 name = "Folder_paths_(optional;_separated_by_;)"
+required_when = ["", "Choose a folder for Folder_paths_(optional;_separated_by_;)."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -88006,7 +88015,7 @@ category = "praat"
 subcategory = "Time/Granular"
 short_description = "Sound Atom Composer - breaks audio into small \"atoms\" (grains) and reorganizes them to create new textures (\"clouds\", \"drones\")"
 description = "Sound Atom Composer - breaks audio into small \"atoms\" (grains) and reorganizes them to create new textures (\"clouds\", \"drones\"). Uses true granular synthesis with pitch shifting, stereo panning, and temporal jitter for rich, evolving soundscapes."
-input = "wav"
+input = "none"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -88040,6 +88049,7 @@ values = [0.1, 200.0, -5.0, 1.0, 10.0, 1.0]
 
 [[process.params]]
 name = "Folder"
+required_when = ["", "Choose a folder for Folder."]
 description = ""
 automatable = false
 kind = "folder_path"
@@ -103786,7 +103796,7 @@ subcategory = "py"
 short_description = "Semantic Timbre Retrieval"
 description = "Semantic Timbre Retrieval. Type a free-text timbre prompt (e.g. \"dark airy swelling scrape\") and retrieve the best-matching files or segments from a corpus. A Python engine performs segmentation, feature extraction, rule-based tagging, prompt parsing, and hybrid scoring. An optional preview montage is returned as a Praat Sound object."
 praat_python_rewrite = true
-input = "wav"
+input = "none"
 output = "wav"
 stereo_native = true
 output_is_stereo = false
@@ -104705,7 +104715,7 @@ subcategory = "py"
 short_description = "Spectral noise shaping generator (random-phase spectral resynthesis)"
 description = "Spectral noise shaping generator (random-phase spectral resynthesis). Analyses a folder of audio files, learns an ORDERED bank of spectral shapes plus their temporal envelopes, then rebuilds sound from white-noise phases. The Generation mode decides how the learned bank becomes musical time: Random cloud          - v1.4 behaviour (random frame blends) Markov spectral walk  - first-order stochastic walk over the corpus's observed transitions, plus similarity jumps (no full transition matrix) Morphological replay  - ordered, time-stretched traversal Spectral migration    - path ordered by centroid / flatness Spectral counterpoint - independent L/R walks, adjustable coupling"
 praat_python_rewrite = true
-input = "wav"
+input = "none"
 praat_pause_titles = ["Spectral Noise Shaping — Advanced"]
 output = "wav"
 stereo_native = true
@@ -104721,6 +104731,7 @@ param_notes = [
 
 [[process.params]]
 name = "Input_folder"
+required_when = ["", "Choose a folder for Input_folder."]
 description = ""
 automatable = false
 kind = "folder_path"

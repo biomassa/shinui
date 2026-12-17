@@ -1905,6 +1905,36 @@ impl ParamDef {
 }
 
 impl ProcessDef {
+    /// The note of the first required row left empty (`ParamDef::required_when` /
+    /// `required_if`), as the editor's panel shows it. Checked again before a run because the
+    /// node window has no panel: a folder row left blank there reached a `chooseFolder$` and
+    /// took Praat down (user report, 2026-12-17). Rows on a closed settings page are not
+    /// looked at; the editor handles those with their defaults.
+    pub fn missing_required(&self, values: &[ParamValue]) -> Option<&str> {
+        let pick = |name: &str| -> Option<u32> {
+            let j = self.params.iter().position(|q| q.name == name)?;
+            match values.get(j)? {
+                ParamValue::Choice(c) => Some(*c as u32 + 1),
+                ParamValue::Toggle(t) => Some(u32::from(*t)),
+                _ => None,
+            }
+        };
+        self.params.iter().zip(values).find_map(|(param, value)| {
+            let (toggle, note) = param.required_when.as_ref()?;
+            let empty = match value {
+                ParamValue::Text(t) | ParamValue::FilePath(t) => t.trim().is_empty(),
+                _ => false,
+            };
+            let on = if toggle.is_empty() {
+                param.required_if.is_empty()
+                    || param.required_if.iter().any(|g| g.iter().all(|(n, opts)| pick(n).is_some_and(|v| opts.contains(&v))))
+            } else {
+                pick(toggle) == Some(1)
+            };
+            (empty && on).then_some(note.as_str())
+        })
+    }
+
     /// Whether these values ask for a new variation each run: a `random_when_zero` seed at 0.
     pub fn varies(&self, values: &[ParamValue]) -> bool {
         self.params.iter().zip(values).any(|(p, v)| {
@@ -3009,6 +3039,29 @@ mod tests {
         let vdat = CrystalVdat { vertices: Vec::new(), envelope: vec![(0.0, 0.0), (1.0, 0.0)] };
         assert!(vdat.validate().unwrap_err().contains("at least one crystal vertex"));
     }
+    /// The folder rows that fall back to Praat's own folder dialog when blank are required,
+    /// always or only in the mode that reads them (user report, 2026-12-17).
+    #[test]
+    fn blank_folder_rows_that_reach_a_dialog_are_required() {
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let defaults = |d: &ProcessDef| d.params.iter().map(|p| p.default_value()).collect::<Vec<_>>();
+        for (key, note) in [
+            ("praat_ai_adaptive_bayesian_drone_weaver", "Choose a folder for Folder."),
+            ("praat_spectral_spectral_gesture_forge", "Choose a folder for Folder_paths_(optional;_separated_by_;)."),
+        ] {
+            let d = catalog.processes.iter().find(|d| d.key == key).expect(key);
+            let mut values = defaults(d);
+            assert_eq!(d.missing_required(&values), Some(note), "{key}");
+            let i = d.params.iter().position(|p| matches!(p.kind, ParamKind::FolderPath)).unwrap();
+            values[i] = ParamValue::Text("/some/folder".into());
+            assert_eq!(d.missing_required(&values), None, "{key}");
+        }
+        // OT Grammar reads its folder only in Pair-corpus mode (GEN_mode option 2).
+        let d = catalog.processes.iter().find(|d| d.key == "praat_analysis_ot_grammar_learning_from_audio").unwrap();
+        let mut values = defaults(d);
+        assert_eq!(d.missing_required(&values), None, "Neighbor-GEN needs no folder");
+        let g = d.params.iter().position(|p| p.name == "GEN_mode").unwrap();
+        values[g] = ParamValue::Choice(1);
+        assert_eq!(d.missing_required(&values), Some("Choose a folder for Pair_corpus_folder."));
+    }
 }
-
-

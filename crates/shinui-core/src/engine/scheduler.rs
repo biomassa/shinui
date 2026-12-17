@@ -830,7 +830,7 @@ fn start_node(sh: &Shared, sched: &mut Sched, job: JobId, id: NodeId) {
         NodeKind::Process(p) => crate::engine::graph::node_def(p, sh.catalog.as_ref()),
         _ => None,
     };
-    let task = NodeTask { kind: node.kind.clone(), def, inputs, envelopes: render.graph.envelopes.clone(), purpose: render.purpose };
+    let task = NodeTask { kind: node.kind.clone(), def, inputs, envelopes: render.graph.envelopes.clone(), purpose: render.purpose, formant_pvoc: render.graph.formant_pvoc(id) };
     // The lane applies even to a disk hit: if loading fails, the task runs the node itself.
     let lane = sh.executor.lane(&task);
     let executor = Arc::clone(&sh.executor);

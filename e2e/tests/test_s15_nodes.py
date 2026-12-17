@@ -366,6 +366,215 @@ def disconnect_one(s):
     eq([n for n in j["nodes"] if n["id"] == m["id"]][0]["kind"]["values"][2], {"Number": -6}, "value after own-curve Disconnect")
 
 
+@check("15", "Right-click a picture outlet → Add picture node", SUB)
+def add_picture_node(s):
+    import helpers_s12_13 as h12
+    fresh_window(s)
+    p = h12.nw_search_drag(s, "Bayesian Drone Weaver", "Bayesian Drone Weaver", h12.canvas_pt(s, 0.35, 0.5))
+    port = f'.nw-node[data-id="{p["id"]}"] .nw-port.out[title="Picture"]'
+    for n in (1, 2):
+        s.find(port).rclick()
+        time.sleep(0.2)
+        eq([i["label"] for i in app.open_menu_items(s)], ["Add picture node"], "labels")
+        app.click_menu_label(s, "Add picture node")
+        time.sleep(0.4)
+        j = app.patch_json(s, f"apn{n}")
+        pics = [x for x in j["nodes"] if x["kind"]["type"] == "picture"]
+        eq(len(pics), n, "Picture nodes")
+        src = [x for x in j["nodes"] if x["id"] == p["id"]][0]
+        assert pics[-1]["pos"][0] > src["pos"][0], f"not right of the node: {pics[-1]['pos']} vs {src['pos']}"
+        eq(sorted(e["to"] for e in j["edges"] if e.get("pic") and e["from"] == p["id"]), sorted(x["id"] for x in pics), "picture cables")
+    s.key("ctrl+z")
+    time.sleep(0.4)
+    eq(len([n for n in app.nodes(s) if n["title"] == "Picture"]), 1, "Picture nodes after one Ctrl+Z")
+
+
+@check("15", "Dynamic Distortion with a Picture node, rendered", SUB, timeout=300)
+def picture_shows(s):
+    import helpers_s12_13 as h12
+    fresh_window(s)
+    p = h12.nw_search_drag(s, "Dynamic Distortion", "Dynamic Distortion", h12.canvas_pt(s, 0.35, 0.5))
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    app.wire(s, ns["Input"], f'.nw-node[data-id="{p["id"]}"] .nw-port.in[data-inlet="0"]')
+    time.sleep(0.6)
+    s.find(f'.nw-node[data-id="{p["id"]}"] .nw-port.out[title="Picture"]').rclick()
+    time.sleep(0.2)
+    app.click_menu_label(s, "Add picture node")
+    time.sleep(0.5)
+    app.head(s, p["id"]).click()
+    time.sleep(0.4)
+    s.by_text("Re-render this node", "button").click()
+    # A broken image shows its alt text (the node's name) and has no size: the bug of 2026-12-17.
+    img = lambda: s.js("const i=document.querySelector('.nw-picture img');return i&&i.complete&&i.naturalWidth>0?[i.naturalWidth,i.naturalHeight]:null")
+    w, h = s.wait(img, 240, "the Picture node shows no picture")
+    assert w > 500 and h > 500, f"picture only {w}x{h}"
+
+
+@check("15", "Bayesian Drone Weaver with Folder empty, rendered", SUB, timeout=120)
+def empty_folder_refused(s):
+    import helpers_s12_13 as h12
+    fresh_window(s)
+    p = h12.nw_search_drag(s, "Bayesian Drone Weaver", "Bayesian Drone Weaver", h12.canvas_pt(s, 0.35, 0.5))
+    # It reads no Sound, so it has no inlet (2026-12-17).
+    eq(len(s.find_all(f'.nw-node[data-id="{p["id"]}"] .nw-port.in')), 0, "inlets")
+    app.head(s, p["id"]).click()
+    time.sleep(0.4)
+    s.by_text("Re-render this node", "button").click()
+    box = s.wait(lambda: s.js("const e=document.querySelector('.nw-inspector .nw-error');return e&&e.innerText"), 60, "no error box")
+    assert "Choose a folder for Folder." in box, box
+    assert "killed" not in box, box
+
+
+@check("15", "Right-click Output's inlet → Add mixer", SUB)
+def add_mixer(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    s.find(f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]').rclick()
+    time.sleep(0.2)
+    eq([i["label"] for i in app.open_menu_items(s)], ["Add mixer"], "labels")
+    app.click_menu_label(s, "Add mixer")
+    time.sleep(0.6)
+    j = app.patch_json(s, "amx")
+    mx = [x for x in j["nodes"] if x["kind"]["type"] == "process" and x["kind"]["key"] == "native_mixer"]
+    eq(len(mx), 1, "Mixer nodes")
+    m = mx[0]
+    out = [x for x in j["nodes"] if x["id"] == ns["Output"]][0]
+    assert m["pos"][0] < out["pos"][0], f"not left of Output: {m['pos']} vs {out['pos']}"
+    audio = sorted((e["from"], e["to"], e["inlet"]) for e in j["edges"] if e.get("param") is None and not e.get("pic"))
+    eq(audio, sorted([(ns["Input"], m["id"], 0), (m["id"], ns["Output"], 0)]), "cables")
+    s.key("ctrl+z")
+    time.sleep(0.4)
+    eq([n["title"] for n in app.nodes(s) if n["id"] == m["id"]], [], "Mixer after one Ctrl+Z")
+    eq(app.cables(s), 1, "cables after one Ctrl+Z")
+
+
+@check("15", "Cable two sources into a Mixer", SUB)
+def mixer_three_legs(s):
+    # Found 2026-12-16: the rows kept the value list from before the Mixer grew an inlet.
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    m = app.add_chip(s, "Mixer")
+    for i in (0, 1):
+        app.wire(s, ns["Input"], f'.nw-node[data-id="{m["id"]}"] .nw-port.in[data-inlet="{i}"]')
+        time.sleep(0.6)
+    bars = lambda: s.js("""return [...document.querySelectorAll('.nw-node[data-id="'+arguments[0]+'"] .bar-field')]
+        .filter(b=>/gain/i.test(b.getAttribute('aria-label'))).map(b=>{const r=b.getBoundingClientRect();
+        return {label:b.getAttribute('aria-label'),val:+b.getAttribute('aria-valuenow'),x:r.left+r.width/2,y:r.top+r.height/2}})""", m["id"])
+    before = bars()
+    eq([b["label"] for b in before], ["Branch A gain", "Branch B gain", "Branch C gain"], "gain rows")
+    for b in before:
+        s.drag((b["x"], b["y"]), (b["x"] + 40, b["y"]))
+        time.sleep(0.3)
+    after = bars()
+    for b0, b1 in zip(before, after):
+        assert b1["val"] > b0["val"], f"{b0['label']} shows {b1['val']} after a drag right (was {b0['val']})"
+    j = app.patch_json(s, "mx3")
+    vals = [x for x in j["nodes"] if x["id"] == m["id"]][0]["kind"]["values"]
+    eq([vals[2 + 2 * k]["Number"] for k in range(3)], [b["val"] for b in after], "saved gains match the rows")
+
+
+DROP = "Drop a palette node on a port"
+
+
+def _audio_edges(j):
+    return sorted((e["from"], e["to"], e["inlet"]) for e in j["edges"] if e.get("param") is None and not e.get("pic"))
+
+
+def _chip_to(s, label, css):
+    before = {n["id"] for n in app.nodes(s)}
+    s.xdrag(s.by_text(label, ".nw-chip", exact=True), s.find(css))
+    return s.wait(lambda: [n for n in app.nodes(s) if n["id"] not in before] or None, 5, f"{label} drop added nothing")
+
+
+@check("15", "Drag a node from the toolbar or the sidebar onto an outlet", DROP)
+def drop_on_outlet(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    new = _chip_to(s, "Mixer", f'.nw-node[data-id="{ns["Input"]}"] .nw-port.out')
+    eq(len(new), 1, "new nodes")
+    m = new[0]
+    j = app.patch_json(s, "dro")
+    eq(_audio_edges(j), sorted([(ns["Input"], ns["Output"], 0), (ns["Input"], m["id"], 0)]), "cables")
+    pos = {n["id"]: n["pos"] for n in j["nodes"]}
+    assert pos[m["id"]][0] > pos[ns["Input"]][0], f"not right of Input: {pos}"
+
+
+@check("15", "Drag a node onto an inlet it fits", DROP)
+def drop_on_inlet(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    m = _chip_to(s, "Mixer", f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')[0]
+    j = app.patch_json(s, "dri")
+    eq(_audio_edges(j), sorted([(ns["Input"], m["id"], 0), (m["id"], ns["Output"], 0)]), "cables")
+    pos = {n["id"]: n["pos"] for n in j["nodes"]}
+    assert pos[m["id"]][0] < pos[ns["Output"]][0], f"not left of Output: {pos}"
+    s.key("ctrl+z")
+    time.sleep(0.4)
+    eq(sorted(n["title"] for n in app.nodes(s)), ["Input", "Output"], "nodes after one Ctrl+Z")
+    eq(app.cables(s), 1, "cables after one Ctrl+Z")
+
+
+@check("15", "Drop Input on Output's inlet", DROP)
+def drop_input_on_output(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    i2 = _chip_to(s, "Input", f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')[0]
+    j = app.patch_json(s, "dio")
+    eq(_audio_edges(j), [(i2["id"], ns["Output"], 0)], "cables")
+    eq(len(j["nodes"]), 3, "the old Input stays")
+
+
+@check("15", "Drop Analyse on Output's inlet", DROP)
+def drop_conversion(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    new = _chip_to(s, "Analyse", f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')
+    time.sleep(0.4)
+    j = app.patch_json(s, "dco")
+    kinds = {n["id"]: n["kind"]["type"] for n in j["nodes"]}
+    an = [k for k, v in kinds.items() if v == "analyse"]
+    rs = [k for k, v in kinds.items() if v == "resynthesise"]
+    eq((len(an), len(rs)), (1, 1), "Analyse and Resynthesise nodes")
+    eq(_audio_edges(j), sorted([(ns["Input"], an[0], 0), (an[0], rs[0], 0), (rs[0], ns["Output"], 0)]), "cables")
+    assert not s.exists(".nw-convert"), "a popup asked"
+
+
+@check("15", "Drop the Picture chip on a picture outlet", DROP)
+def drop_picture_envelope(s):
+    import helpers_s12_13 as h12
+    fresh_window(s)
+    p = h12.nw_search_drag(s, "Bayesian Drone Weaver", "Bayesian Drone Weaver", h12.canvas_pt(s, 0.35, 0.5))
+    _chip_to(s, "Picture", f'.nw-node[data-id="{p["id"]}"] .nw-port.out[title="Picture"]')
+    j = app.patch_json(s, "dpp")
+    kinds = {n["id"]: n["kind"]["type"] for n in j["nodes"]}
+    pic = [e for e in j["edges"] if e.get("pic") and e["from"] == p["id"]]
+    eq([kinds[e["to"]] for e in pic], ["picture"], "picture cable")
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    _chip_to(s, "Envelope", f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]')
+    j = app.patch_json(s, "dpe")
+    kinds = {n["id"]: n["kind"]["type"] for n in j["nodes"]}
+    env = [e for e in j["edges"] if e.get("param") == 2 and e["to"] == m["id"]]
+    eq([kinds[e["from"]] for e in env], ["envelope"], "envelope cable")
+
+
+@check("15", "While dragging, a port the node fits lights up", DROP)
+def drop_highlight(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    seen = {}
+    lit = lambda: s.js("return [...document.querySelectorAll('.drop-ok')].map(e=>e.className)")
+    # Mixer over Output's inlet: fits
+    s.xdrag(s.by_text("Mixer", ".nw-chip", exact=True), s.find(f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in'), before_drop=lambda: seen.setdefault("fit", lit()))
+    s.key("ctrl+z")
+    time.sleep(0.3)
+    # Picture over Input's audio outlet: doesn't fit
+    s.xdrag(s.by_text("Picture", ".nw-chip", exact=True), s.find(f'.nw-node[data-id="{ns["Input"]}"] .nw-port.out'), before_drop=lambda: seen.setdefault("nofit", lit()))
+    eq(len(seen["fit"]), 1, f"lit ports over a fitting port {seen['fit']}")
+    eq(seen["nofit"], [], "lit ports over a port it doesn't fit")
+    eq(s.js("return document.querySelectorAll('.drop-ok').length"), 0, "lit ports after the drop")
+
+
 @check("15", "Ports and envelope inlets are 16 px dots", SUB)
 def ports(s):
     fresh_window(s)

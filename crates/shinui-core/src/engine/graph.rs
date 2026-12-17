@@ -425,6 +425,53 @@ impl Graph {
         self.nodes.iter().find(|n| n.id == id)
     }
 
+    /// The analysis settings formant data made at `id` (Extract Formants, Formant Snapshot) must
+    /// use: those of the Analyse node feeding the spectral inlet of the Put process the data
+    /// ends up in, followed back through spectral processes. CDP refuses formant data whose
+    /// window size differs from the analysis ("incompatible original channels count", shown as
+    /// INVALID DATA; user report 2026-12-17, decided: match automatically). The default when
+    /// nothing downstream says otherwise. `Err` lists the FFT sizes, ascending, when the Puts
+    /// it feeds disagree (decided: an error, not the first one found).
+    pub fn formant_pvoc(&self, id: NodeId) -> Result<PvocSettings, Vec<u32>> {
+        let mut seen = HashSet::new();
+        let mut queue = VecDeque::from([id]);
+        let mut found: Vec<PvocSettings> = Vec::new();
+        while let Some(n) = queue.pop_front() {
+            if !seen.insert(n) {
+                continue;
+            }
+            for e in self.edges.iter().filter(|e| e.from.node == n) {
+                match self.node(e.to.node).map(|x| &x.kind) {
+                    Some(NodeKind::FormantSnapshot { .. }) => queue.push_back(e.to.node),
+                    Some(NodeKind::Process(_)) => found.extend(self.analysis_upstream(e.to.node)),
+                    _ => {}
+                }
+            }
+        }
+        let mut sizes: Vec<u32> = found.iter().map(|p| p.points).collect();
+        sizes.sort_unstable();
+        sizes.dedup();
+        match found.first() {
+            _ if sizes.len() > 1 => Err(sizes),
+            Some(first) => Ok(*first),
+            None => Ok(PvocSettings::default()),
+        }
+    }
+
+    /// The Analyse node behind inlet 0 of `id`, through any chain of processes.
+    fn analysis_upstream(&self, id: NodeId) -> Option<PvocSettings> {
+        let mut n = id;
+        for _ in 0..self.nodes.len() {
+            n = self.edges.iter().find(|e| e.to.node == n && e.to.port == 0)?.from.node;
+            match &self.node(n)?.kind {
+                NodeKind::Analyse { pvoc } => return Some(*pvoc),
+                NodeKind::Process(_) => {}
+                _ => return None,
+            }
+        }
+        None
+    }
+
     pub fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.nodes.iter_mut().find(|n| n.id == id)
     }
@@ -801,6 +848,41 @@ mod tests {
         assert_eq!((p.inlets.clone(), p.optional.clone()), (vec![Audio, Curve], vec![false, true]));
         let ex = g.add(NodeKind::ExtractPitch);
         assert_eq!(g.node(ex).unwrap().ports(c).unwrap(), Ports::new(vec![Audio], Some(Curve)));
+    }
+
+    /// Formant data follows the analysis of the Put it feeds, through a Snapshot and through
+    /// spectral processes before the Put; with no Put downstream it keeps the default.
+    #[test]
+    fn formant_data_takes_the_fft_settings_of_the_analysis_it_is_imposed_on() {
+        let c = catalog();
+        let mut g = Graph::new();
+        let i = g.add(NodeKind::Input(InputSource::WholeBuffer(BUF)));
+        let ex = g.add(NodeKind::ExtractFormants { mode: crate::model::cdp::pipeline::FormantExtractionMode::PitchWise(8) });
+        let snap = g.add(NodeKind::FormantSnapshot { secs: 0.03 });
+        g.connect(out(i), inp(ex, 0), c).unwrap();
+        g.connect(out(ex), inp(snap, 0), c).unwrap();
+        assert_eq!(g.formant_pvoc(ex), Ok(PvocSettings::default()));
+        assert_eq!(g.formant_pvoc(snap), Ok(PvocSettings::default()));
+
+        let a = g.add(analyse(512));
+        let b = g.add(process("blur_avrg"));
+        let op = g.add(process("oneform_put_1"));
+        g.connect(out(i), inp(a, 0), c).unwrap();
+        g.connect(out(a), inp(b, 0), c).unwrap();
+        g.connect(out(b), inp(op, 0), c).unwrap();
+        g.connect(out(snap), inp(op, 1), c).unwrap();
+        let want = PvocSettings { points: 512, overlap: 3 };
+        assert_eq!(g.formant_pvoc(snap), Ok(want));
+        assert_eq!(g.formant_pvoc(ex), Ok(want), "through the Snapshot");
+
+        // A second Put on the same snapshot, analysed at another size: both sizes, ascending.
+        let a2 = g.add(analyse(1024));
+        let op2 = g.add(process("oneform_put_2"));
+        g.connect(out(i), inp(a2, 0), c).unwrap();
+        g.connect(out(a2), inp(op2, 0), c).unwrap();
+        g.connect(out(snap), inp(op2, 1), c).unwrap();
+        assert_eq!(g.formant_pvoc(snap), Err(vec![512, 1024]));
+        assert_eq!(g.formant_pvoc(ex), Err(vec![512, 1024]));
     }
 
     #[test]

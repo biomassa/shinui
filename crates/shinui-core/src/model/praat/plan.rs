@@ -90,6 +90,10 @@ pub struct PraatPlannedJob {
     /// `Some(empty)`, because `cdp_dir` is configuration it does not know; the caller fills it
     /// with [`PraatPlannedJob::set_cdp_dir`]. See `rewrite::rewrite_cdp_engine`.
     pub cdp_dir: Option<String>,
+    /// The script reads `temporaryDirectory$`, which Praat 7 on Linux answers with the home
+    /// folder. The runner points it at a folder of its own that it deletes after the run, so a
+    /// stopped or failed run leaves nothing in `~`. See `python::rewrite_temporary_directory`.
+    pub pin_temporary_directory: bool,
 }
 
 impl PraatPlannedJob {
@@ -107,7 +111,8 @@ impl PraatPlannedJob {
             || !self.source_edits.is_empty()
             || self.python_rewrite.is_some()
             || !self.argument_fixes.is_empty()
-            || self.cdp_dir.is_some();
+            || self.cdp_dir.is_some()
+            || self.pin_temporary_directory;
         rewritten.then_some(REWRITTEN_SCRIPT)
     }
 }
@@ -519,11 +524,14 @@ pub fn plan_praat_job_with(
     // upstream fix takes effect immediately, with nothing here to go stale. Best-effort: an
     // unreadable script is not this function's failure to report, and the runner reads it again
     // and reports properly.
-    let needs_branch_repair = std::fs::read_to_string(&script_path)
-        .map(|source| {
-            crate::model::praat::rewrite::repair_branch_scoped_variables(&source) != source
-        })
-        .unwrap_or(false);
+    let script_text = std::fs::read_to_string(&script_path).ok();
+    let needs_branch_repair = script_text.as_deref().is_some_and(|source| {
+        crate::model::praat::rewrite::repair_branch_scoped_variables(source) != source
+    });
+    // Read the same way, for the same reason: see `PraatPlannedJob::pin_temporary_directory`.
+    let pin_temporary_directory = script_text.as_deref().is_some_and(|source| {
+        crate::model::praat::python::rewrite_temporary_directory(source, "").1 > 0
+    });
     let kept: BTreeMap<usize, Vec<String>> = def
         .praat_pause_keep
         .iter()
@@ -586,7 +594,8 @@ pub fn plan_praat_job_with(
     let rewritten = pause_rewrite.is_some()
         || python_rewrite.is_some()
         || !argument_fixes.is_empty()
-        || cdp_dir.is_some();
+        || cdp_dir.is_some()
+        || pin_temporary_directory;
     let called_script = match &builtin_source {
         Some(builtin) => builtin.script_name.clone(),
         None if rewritten => REWRITTEN_SCRIPT.to_string(),
@@ -663,6 +672,7 @@ pub fn plan_praat_job_with(
         python_rewrite,
         argument_fixes,
         cdp_dir,
+        pin_temporary_directory,
     })
 }
 

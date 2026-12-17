@@ -334,7 +334,7 @@ class Session:
             seq.insert(0, {"type": "key", "id": "k", "actions": k + [{"type": "pause", "duration": 0}] * len(acts) + self._mods(mods, False)})
         self.actions(seq)
 
-    def xdrag(self, src, to, steps: int = 10):
+    def xdrag(self, src, to, steps: int = 10, before_drop=None):
         """A drag with real X events (xdotool), for HTML5 drag and drop, which WebDriver's
         synthetic pointer doesn't start. The window sits at the screen's origin (no WM on Xvfb),
         and the window being driven must be the top one."""
@@ -351,6 +351,9 @@ class Session:
         for i in range(1, steps + 1):
             subprocess.run(["xdotool", "mousemove", str(x0 + (x1 - x0) * i // steps), str(y0 + (y1 - y0) * i // steps)], env=env)
             time.sleep(0.04)
+        if before_drop:
+            time.sleep(0.2)
+            before_drop()
         subprocess.run(["xdotool", "mouseup", "1"], env=env)
         time.sleep(0.3)
 

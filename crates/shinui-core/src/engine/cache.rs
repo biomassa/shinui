@@ -237,10 +237,12 @@ pub fn compute_keys(
             }
             NodeKind::ExtractFormants { mode } => {
                 h.str("extract_formants").str(&format!("{mode:?}"));
+                hash_formant_pvoc(&mut h, &graph.formant_pvoc(id));
                 h.str(&(ctx.program_identity)(Backend::Cdp));
             }
             NodeKind::FormantSnapshot { secs } => {
                 h.str("formant_snapshot").f64(*secs);
+                hash_formant_pvoc(&mut h, &graph.formant_pvoc(id));
                 h.str(&(ctx.program_identity)(Backend::Cdp));
             }
             NodeKind::Process(p) => {
@@ -281,6 +283,21 @@ pub fn compute_keys(
 
 /// One parameter value. Envelope references are replaced by the normalized curve they point at,
 /// so renaming an envelope doesn't change a key but editing its shape does.
+/// A formant node's FFT settings (`Graph::formant_pvoc`), or the sizes that disagree.
+fn hash_formant_pvoc(h: &mut KeyHasher, pvoc: &Result<crate::model::cdp::pipeline::PvocSettings, Vec<u32>>) {
+    match pvoc {
+        Ok(p) => {
+            h.str("pvoc").u64(u64::from(p.points)).u64(u64::from(p.overlap));
+        }
+        Err(sizes) => {
+            h.str("fft_mismatch");
+            for s in sizes {
+                h.u64(u64::from(*s));
+            }
+        }
+    }
+}
+
 fn hash_value(h: &mut KeyHasher, v: &ParamValue, graph: &Graph) {
     match v {
         ParamValue::EnvelopeRef(r) => {

@@ -330,6 +330,7 @@ const TEMP_DIR_PREFIX: &str = "shinui-praat-";
 /// `cdp::runner::sweep_stale_temp_dirs` for the PID-recycling hazard this closes.
 pub fn sweep_stale_temp_dirs() {
     sweep_stale_temp_dirs_in(&std::env::temp_dir());
+    sweep_stale_temp_dirs_in(&praat_script_temp_root());
 }
 
 fn sweep_stale_temp_dirs_in(dir: &Path) {
@@ -340,6 +341,18 @@ fn sweep_stale_temp_dirs_in(dir: &Path) {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
+}
+
+/// Where a script's `temporaryDirectory$` points, one folder per run named like the run's own
+/// folder: on disk under the cache (decided 2026-12-17), not in `/tmp`, which is a tmpfs here and
+/// some of these scripts write minutes of multichannel audio.
+pub fn praat_script_temp_root() -> PathBuf {
+    let base = std::env::var("XDG_CACHE_HOME")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".cache"));
+    base.join("shinui").join("praat-tmp")
 }
 
 /// Removes its directory when dropped, including while a panic unwinds.
@@ -427,6 +440,8 @@ fn run_job_body(
     // in sequence to one text, written once, under the one filename both plans name. They touch
     // disjoint lines (interpreter assignments; dialog statements), so the order is immaterial;
     // what would not be immaterial is writing the file twice and having the second copy win.
+    // Declared out here so the folder outlives the block: the script runs further down.
+    let mut _script_temp_guard: Option<TempDirGuard> = None;
     if let Some(name) = job.planned.rewritten_script_name() {
         let mut source = std::fs::read_to_string(&job.planned.script_path).map_err(|e| {
             PraatError::OutputRead {
@@ -564,6 +579,22 @@ fn run_job_body(
                         .to_string(),
                 )
             })?;
+        }
+
+        // Last, so it also reaches the `temporaryDirectory$` the CDP pass above writes in. The
+        // folder is made only when something reads it, and goes when this function returns —
+        // after Praat and anything it started have exited (see `PraatPlannedJob::
+        // pin_temporary_directory` for why Praat's own answer, `~`, will not do).
+        let script_temp = praat_script_temp_root().join(temp_dir.file_name().unwrap_or_default());
+        let (pinned, reads) =
+            crate::model::praat::python::rewrite_temporary_directory(&source, &script_temp.to_string_lossy());
+        if reads > 0 {
+            std::fs::create_dir_all(&script_temp).map_err(|e| PraatError::OutputRead {
+                path: script_temp.display().to_string(),
+                message: e.to_string(),
+            })?;
+            _script_temp_guard = Some(TempDirGuard(script_temp));
+            source = pinned;
         }
 
         let path = temp_dir.join(name);
@@ -1078,6 +1109,7 @@ mod tests {
                 python_rewrite: None,
                 argument_fixes: Vec::new(),
                 cdp_dir: None,
+                pin_temporary_directory: false,
                 label: "test".into(),
             },
             inputs: vec![vec![vec![0.0f32; 1000], vec![0.0f32; 1000]]],

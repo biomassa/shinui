@@ -179,6 +179,8 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] A curve cable into a setting. **Not checked.**
 - [ ] Formants Put rendered. **Not checked.**
 - [ ] Formant Snapshot. **Not checked.**
+- [ ] Analyse at FFT size 512 → Oneform Put, with a Formant Snapshot in its snapshot inlet → renders (was "INVALID DATA"; the snapshot follows the Analyse settings, 2026-12-17).
+- [ ] The same Formant Snapshot also into a second Oneform Put whose Analyse is at 1024 → the snapshot fails with "This node feeds Put nodes analysed at different FFT sizes (512 and 1024). …".
 - [ ] Input from OPEN or a curve file. **Not checked.**
 - [ ] A file Input that isn't open. **Not checked.**
 - [ ] Saving and reopening a patch with these nodes. **Not checked.**
@@ -494,6 +496,7 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] Edit_detailed_parameters → four pages: "Musical material", "Ensemble behaviour", "Audio corpus and space", "Form and output". Preset Custom shows them too; a preset fills them.
 - [ ] Export_performer_stems → a "Stems folder" row; empty: "Choose a folder for the stems, or turn Export_performer_stems off." and Apply greyed; with a folder the stems land in it.
 - [ ] **Listen.**
+- [ ] Preview Cellular Ensemble and stop it; Apply it once to the end → no new `AudioTools_*` or `temp_*` entries in your home folder (2026-12-17).
 
 ## 15. Node window
 - [ ] The hands-on review of the node window as a whole is still open (PLAN.md).
@@ -518,11 +521,26 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] Create envelope → an Envelope node left of the node, cabled into the setting, flat at the setting's value (the render doesn't change). A second one on the same node goes below the first. One Ctrl+Z undoes it.
 - [ ] Draw its own curve → the larger curve editor for the setting's own curve.
 - [ ] Disconnect → the cable or own curve goes, the setting keeps its value; greyed when nothing drives it.
+- [ ] Bayesian Drone Weaver, OT Corpus Concatenator, Timbral Similarity Browser, Sound atom composer, Spectral Gesture Forge, Spectral Noise Shaping, Semantic timbre retrieval, Acoustic Pedagogy: no audio inlet; in the editor they run with no file open (2026-12-17).
+- [ ] A saved patch with a cable into one of those → opens without that cable, no message; its source stays.
+- [ ] Bayesian Drone Weaver with Folder empty, rendered → the error box says "Choose a folder for Folder." (Praat used to crash: "exited with no exit code (killed?)", 2026-12-17).
+- [ ] Dynamic Distortion with a Picture node, rendered → the Picture node shows the figure, not the node's name (pictures were broken in every view, 2026-12-17).
+- [ ] Right-click a picture outlet → Add picture node: a Picture node right of the node, cabled to the outlet (a second one if it already feeds one). One Ctrl+Z undoes it.
+- [ ] Right-click Output's inlet → Add mixer: a Mixer left of Output; what fed Output goes into the Mixer's first inlet, and the Mixer feeds Output. One Ctrl+Z undoes it.
+- [ ] Cable two sources into a Mixer (it grows a third inlet) → every Branch gain still drags and shows its new value.
 - [ ] Ports and envelope inlets are 16 px dots and catch the mouse a few pixels around them; cables still meet the dots' centres.
 - [ ] The toolbar shows Input · Output · Analyse · Resynthesise · Envelope · Picture · Mixer · Crossfade after Save, coloured by what they put out; tooltip "Drag onto the canvas, or click to add".
 - [ ] Click a chip → the node appears in the middle of the view; drag a chip → it lands where you drop it.
 - [ ] The sidebar still has its Utility group.
 - [ ] On a narrow window the toolbar wraps onto a second line (Cache and Clear cache stay reachable).
+
+### Drop a palette node on a port (2026-12-16)
+- [ ] Drag a node from the toolbar or the sidebar onto an outlet it fits → it lands right of the node, cabled from the outlet; the outlet's other cables stay.
+- [ ] Drag a node onto an inlet it fits → it lands left of the node and feeds the inlet; what fed the inlet goes into the new node. One Ctrl+Z undoes it.
+- [ ] Drop Input on Output's inlet → Input feeds Output; the old source stays on the canvas, unconnected.
+- [ ] Drop Analyse on Output's inlet → Analyse → Resynthesise → Output, added without asking.
+- [ ] Drop the Picture chip on a picture outlet → a cabled Picture node; the Envelope chip on a setting's envelope inlet → an Envelope node cabled into the setting.
+- [ ] While dragging, a port the node fits lights up (white ring); a port it doesn't fit stays as is.
 
 ## 16. General
 - [ ] Submenus open by click and by the Right key.

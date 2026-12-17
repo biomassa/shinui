@@ -48,6 +48,9 @@ pub struct NodeTask {
     pub inputs: Vec<Value>,
     pub envelopes: EnvelopeBank,
     pub purpose: JobPurpose,
+    /// FFT settings for formant extraction, or the sizes that disagree: see
+    /// `Graph::formant_pvoc`.
+    pub formant_pvoc: Result<PvocSettings, Vec<u32>>,
 }
 
 /// Why a node run failed.
@@ -84,6 +87,10 @@ pub enum NodeError {
     NoPitch,
     /// A curve transform on a curve with no CDP pitch file behind it (loaded or typed).
     CurveNeedsTemplate,
+    /// A required row is empty; the row's own note ("Choose a folder for Folder.").
+    Required(String),
+    /// A formant node feeds Put nodes analysed at these different FFT sizes (ascending).
+    FormantFftMismatch(Vec<u32>),
 }
 
 pub type NodeResult = Result<NodeOutput, Arc<NodeError>>;
@@ -130,12 +137,14 @@ impl NodeExecutor for RealExecutor {
                 plain(Value::Curve(self.extract_pitch(audio, task.purpose, ctx)?))
             }
             NodeKind::ExtractFormants { mode } => {
+                let pvoc = task.formant_pvoc.clone().map_err(NodeError::FormantFftMismatch)?;
                 let audio = audio_input(task, 0)?;
                 self.check_cdp()?;
-                let bytes = self.extract_formants(audio, *mode, task.purpose, ctx)?;
+                let bytes = self.extract_formants(audio, *mode, &pvoc, task.purpose, ctx)?;
                 plain(Value::Formants(FormantValue { kind: FormantBufferKind::Formant, bytes: Arc::new(bytes) }))
             }
             NodeKind::FormantSnapshot { secs } => {
+                let pvoc = task.formant_pvoc.clone().map_err(NodeError::FormantFftMismatch)?;
                 self.check_cdp()?;
                 // From formant data as it is, or from audio (pitch bands, 8, as tui-wave).
                 let (bytes, len, rate) = match task.inputs.first() {
@@ -145,7 +154,7 @@ impl NodeExecutor for RealExecutor {
                     }
                     _ => {
                         let audio = audio_input(task, 0)?;
-                        (self.extract_formants(audio, FormantExtractionMode::PitchWise(8), task.purpose, ctx)?, audio.duration_secs(), audio.sample_rate)
+                        (self.extract_formants(audio, FormantExtractionMode::PitchWise(8), &pvoc, task.purpose, ctx)?, audio.duration_secs(), audio.sample_rate)
                     }
                 };
                 let at = secs.clamp(0.0, len);
@@ -300,9 +309,9 @@ impl RealExecutor {
     }
 
     /// `formants get` on the first channel.
-    fn extract_formants(&self, audio: &AudioValue, mode: FormantExtractionMode, purpose: JobPurpose, ctx: &TaskCtx) -> Result<Vec<u8>, NodeError> {
+    fn extract_formants(&self, audio: &AudioValue, mode: FormantExtractionMode, pvoc: &PvocSettings, purpose: JobPurpose, ctx: &TaskCtx) -> Result<Vec<u8>, NodeError> {
         let first = audio.channels.first().cloned().unwrap_or_default();
-        let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned: plan_extract_formants(&PvocSettings::default(), mode), inputs: vec![vec![first]], input_sample_rate: audio.sample_rate, purpose };
+        let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned: plan_extract_formants(pvoc, mode), inputs: vec![vec![first]], input_sample_rate: audio.sample_rate, purpose };
         let out = run_cdp(&job, ctx).map_err(cdp_err)?;
         out.formant_buffer_bytes.ok_or_else(|| NodeError::Unsupported("formants get returned nothing".into()))
     }
@@ -326,6 +335,9 @@ impl RealExecutor {
             _ => 0.0,
         };
         let mut values = resolve_values(&p.values, &task.envelopes, duration)?;
+        if let Some(note) = def.missing_required(&values) {
+            return Err(NodeError::Required(note.to_string()));
+        }
         // Inlets for parameters come after the audio or spectral ones (M1′ L): a curve replaces
         // a pitch-curve parameter's own, stretched to this input's length; formant data goes
         // to CDP as the file the parameter names.
@@ -709,7 +721,7 @@ mod tests {
     }
 
     fn task(kind: NodeKind, def: Option<ProcessDef>, inputs: Vec<Value>) -> NodeTask {
-        NodeTask { kind, def, inputs, envelopes: EnvelopeBank::default(), purpose: JobPurpose::Preview }
+        NodeTask { kind, def, inputs, envelopes: EnvelopeBank::default(), purpose: JobPurpose::Preview, formant_pvoc: Ok(PvocSettings::default()) }
     }
 
     fn run(t: NodeTask) -> Result<NodeOutput, NodeError> {
@@ -815,6 +827,37 @@ mod tests {
         let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
         let out = run(task(process("oneform_put_1", values), Some(d), vec![ana, Value::Formants(snap)])).unwrap();
         assert!(spectral(&out.value));
+    }
+
+    /// An empty required folder stops the node before Praat starts: Bayesian Drone Weaver's
+    /// blank Folder reached `chooseFolder$` and crashed Praat (user report, 2026-12-17).
+    #[test]
+    fn an_empty_required_folder_is_refused_before_praat_runs() {
+        let d = def("praat_ai_adaptive_bayesian_drone_weaver");
+        let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        let audio = AudioValue::new(vec![vec![0.0; 4410]], 44_100);
+        let err = run(task(process("praat_ai_adaptive_bayesian_drone_weaver", values), Some(d), vec![Value::Audio(audio)])).unwrap_err();
+        assert!(matches!(&err, NodeError::Required(n) if n == "Choose a folder for Folder."), "{err:?}");
+    }
+
+    /// A snapshot made with the analysis' own FFT size goes into Oneform Put at 512 too; at the
+    /// default 1024 CDP refuses it with INVALID DATA (user report, 2026-12-17).
+    #[test]
+    fn a_snapshot_matches_a_512_point_analysis() {
+        if !cdp_available() {
+            eprintln!("skipping: no real CDP install");
+            return;
+        }
+        let audio = AudioValue::new(vec![voiced(1.0, 44_100)], 44_100);
+        let pvoc = PvocSettings { points: 512, overlap: 3 };
+        let ana = run(task(NodeKind::Analyse { pvoc }, None, vec![Value::Audio(audio.clone())])).unwrap().value;
+        let mut t = task(NodeKind::FormantSnapshot { secs: 0.03 }, None, vec![Value::Audio(audio.clone())]);
+        t.formant_pvoc = Ok(pvoc);
+        let Value::Formants(snap) = run(t).unwrap().value else { panic!() };
+        let d = def("oneform_put_1");
+        let values: Vec<ParamValue> = d.params.iter().map(|p| p.default_value()).collect();
+        let out = run(task(process("oneform_put_1", values), Some(d), vec![ana, Value::Formants(snap)])).unwrap();
+        assert!(matches!(&out.value, Value::Spectral(s) if s.lanes.iter().any(|l| !l.is_empty())));
     }
 
     /// A curve on a pitch-curve inlet replaces the parameter's own, stretched to the input.

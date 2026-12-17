@@ -23,9 +23,7 @@ export default function PictureViewer(props: { url: string; title: string; pages
     const p = props.pages;
     if (!p || i < 0 || i >= p.count) return;
     const bytes = await api.resultPage(p.key, i);
-    const old = pageUrl();
-    setPageUrl(URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
-    if (old) URL.revokeObjectURL(old);
+    setPageUrl(api.pngDataUrl(bytes));
     setPage(i);
     setZoom(1);
     setPan([0, 0]);

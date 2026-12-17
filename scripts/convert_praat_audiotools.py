@@ -315,9 +315,13 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
         "why": "chooseDirectory$ is a fallback for a blank Png_folder, locked to the run's folder",
     },
     "AI & Adaptive/Bayesian_Drone_Weaver.praat": {
+        # Blank reaches its folder dialog: required (user report, 2026-12-17; wording decided).
+        "required_when": {"Folder": ["", "Choose a folder for Folder."]},
         "why": "chooseFolder$ is a fallback for a blank Folder field, which is now unpickable-empty",
     },
     "AI & Adaptive/Gesture-Based_Hard_Quantization.praat": {
+        # Blank reaches its folder dialog: required (user report, 2026-12-17; wording decided).
+        "required_when": {"Folder_path": ["", "Choose a folder for Folder_path."]},
         "why": "chooseFolder$ is a fallback for a blank Folder_path field, which is now unpickable-empty",
     },
     # Two more of the blank-field-falls-back-to-a-dialog shape, identical to the two above.
@@ -327,9 +331,13 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     # which blocks Apply until a folder is picked -- so blank is unreachable and so is the
     # dialog.
     "AI & Adaptive/OT_CORPUS_CONCATENATOR.praat": {
+        # Blank reaches its folder dialog: required (user report, 2026-12-17; wording decided).
+        "required_when": {"Folder": ["", "Choose a folder for Folder."]},
         "why": "chooseFolder$ is a fallback for a blank Folder field, which cannot be blank",
     },
     "AI & Adaptive/Timbral_Similarity_Browser.praat": {
+        # Blank reaches its folder dialog: required (user report, 2026-12-17; wording decided).
+        "required_when": {"Folder": ["", "Choose a folder for Folder."]},
         "why": "chooseFolder$ is a fallback for a blank Folder field, which cannot be blank",
     },
     # The same shape again, one spelling along: `chooseDirectory$` rather than `chooseFolder$`,
@@ -341,9 +349,13 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     # corpora with `if dirA$ = ""`. Overridden rather than hoisted: there is nothing to hoist, the
     # folders are already ordinary form params.
     "AI & Adaptive/KL_Divergence_Corpus_Resynthesis.praat": {
+        # Blank reaches its folder dialog: required (user report, 2026-12-17; wording decided).
+        "required_when": {"Corpus_A_folder": ["", "Choose a folder for Corpus_A_folder."], "Corpus_B_folder": ["", "Choose a folder for Corpus_B_folder."]},
         "why": "chooseDirectory$ is a fallback for blank Corpus_A/B_folder fields, which cannot be blank",
     },
     "Time & Granular/Sound_atom_composer.praat": {
+        # Blank reaches its folder dialog: required (user report, 2026-12-17; wording decided).
+        "required_when": {"Folder": ["", "Choose a folder for Folder."]},
         "why": "chooseDirectory$ is a fallback for a blank Folder field, which cannot be blank",
     },
     # New in the 2026-09-10 bump, the same fallback shape again: `if inputDirectory$ == ""`
@@ -351,6 +363,8 @@ GUI_BLOCKING_OVERRIDES: dict[str, dict] = {
     # `FOLDER_NAME_RE` turns it into a `folder_path` param automatically, so it is unpickable-
     # empty and the fallback is unreachable.
     "py/Spectral_Noise_Shaping.praat": {
+        # Blank reaches its folder dialog: required (user report, 2026-12-17; wording decided).
+        "required_when": {"Input_folder": ["", "Choose a folder for Input_folder."]},
         "why": "chooseFolder$ is a fallback for a blank Input_folder field, which cannot be blank",
     },
     # The only `View & Edit` here, and it sits under one option of one menu: pan mode 8 is a
@@ -2258,6 +2272,8 @@ PAUSE_HOISTS: dict[str, dict] = {
     },
     "Spectral/Spectral_Gesture_Forge.praat": {
         "page_toggles": ["More_reverb_settings"],
+        # A blank row opens a folder dialog on every run, so it is required (user, 2026-12-17).
+        "required_when": {"Folder_paths_(optional;_separated_by_;)": ["", "Choose a folder for Folder_paths_(optional;_separated_by_;)."]},
         "why": "reverb details page",
     },
     "Analysis/Spectrum_Envelope_Lab.praat": {
@@ -2354,6 +2370,8 @@ DIRECTORY_HOISTS: dict[str, dict] = {
     # reaches the chooser.
     "Analysis/OT_Grammar_Learning_from_Audio.praat": {
         "vars": {"pairRoot$": "Pair_corpus_folder"},
+        # Read only in Pair-corpus mode, so required only then (user, 2026-12-17).
+        "required_if": {"Pair_corpus_folder": ([[["GEN_mode", [2]]]], "Choose a folder for Pair_corpus_folder.")},
         "why": "Pair-corpus GEN mode picks a folder holding good/ and bad/ subfolders",
     },
     # Unconditional, on the main path -- every run reached it. Excluded by hand until now.
@@ -3111,6 +3129,25 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
+def apply_requirements(params: list, entry: dict) -> str | None:
+    """`required_when` / `required_if` from a `GUI_BLOCKING_OVERRIDES` or `DIRECTORY_HOISTS`
+    entry, as `build_hoisted_processes` applies them for a pause hoist. shinui does not block
+    an empty folder row by itself as tui-wave did, so a row whose blank value reaches a folder
+    dialog (which segfaults Praat under `--run`) says so here (user report, 2026-12-17)."""
+    names = {p.name: p for p in params}
+    for name, (toggle, note) in entry.get("required_when", {}).items():
+        if name not in names or (toggle and toggle not in names):
+            return f"required_when: no {name!r} or {toggle!r} (upstream renamed it?)"
+        names[name].required_when = (toggle, note)
+    for name, (groups, note) in entry.get("required_if", {}).items():
+        missing = [n for g in groups for n, _ in g if n not in names]
+        if name not in names or missing:
+            return f"required_if: no {name!r} or {missing} (upstream renamed it?)"
+        names[name].required_when = ("", note)
+        names[name].required_if = groups
+    return None
+
+
 def apply_gui_override(params: list, override: dict) -> str | None:
     """Apply one `GUI_BLOCKING_OVERRIDES` entry to a parsed form. Returns a problem, or None.
 
@@ -3119,6 +3156,10 @@ def apply_gui_override(params: list, override: dict) -> str | None:
     segfault rather than an error message -- so a stale override excludes the script instead.
     """
     by_name = {p.name: p for p in params}
+
+    problem = apply_requirements(params, override)
+    if problem:
+        return problem
 
     for name, labels in override.get("drop_options", {}).items():
         param = by_name.get(name)
@@ -4882,6 +4923,16 @@ ZERO_INPUTS: dict[str, str] = {
     "Dynamics & Envelope/Gestural_Correspondence.praat": "builds from two corpus folders; reads no Sound",
     "Dynamics & Envelope/Gestural_Interplay.praat": "builds from 2-4 voice folders; reads no Sound",
     "Analysis/Scala_Scale_Auralizer.praat": "synthesises a scale; reads no Sound",
+    # Never read the Sound they are given (user, 2026-12-17: "remove the input inlets from the
+    # nodes that never ever use them"). Each selects only objects it made or loaded itself.
+    "AI & Adaptive/Bayesian_Drone_Weaver.praat": "builds from a folder of clips; reads no Sound",
+    "AI & Adaptive/OT_CORPUS_CONCATENATOR.praat": "builds from a folder of clips; reads no Sound",
+    "AI & Adaptive/Timbral_Similarity_Browser.praat": "browses a folder of WAVs; reads no Sound",
+    "Time & Granular/Sound_atom_composer.praat": "builds from a folder of WAVs; reads no Sound",
+    "Spectral/Spectral_Gesture_Forge.praat": "builds from source folders; reads no Sound",
+    "py/Spectral_Noise_Shaping.praat": "shapes a folder corpus in Python; reads no Sound",
+    "py/Semantic_timbre_retrieval.praat": "retrieves from a corpus folder; reads no Sound",
+    "Analysis/Acoustic Pedagogy.praat": "synthesises its demonstrations; reads no Sound",
 }
 
 ZERO_INPUT_EXCEPTIONS: dict[str, str] = {
@@ -5814,6 +5865,10 @@ def collect() -> tuple[list[Process], list[tuple[str, str, str]]]:
                 excluded.append((str(rel), "folder_chooser", f"directory hoist failed: {built}"))
                 continue
             params.extend(built)
+            problem = apply_requirements(params, dir_hoist)
+            if problem:
+                excluded.append((str(rel), "folder_chooser", f"directory hoist failed: {problem}"))
+                continue
 
         if override:
             problem = apply_gui_override(params, override)

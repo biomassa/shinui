@@ -358,3 +358,12 @@ export const recorderDecide = (keep: boolean) => invoke<BufferInfo | null>("reco
 export const recorderLeftovers = () => invoke<{ path: string; seconds: number }[]>("recorder_leftovers");
 export const recorderRecover = (path: string, open: boolean) => invoke<BufferInfo | null>("recorder_recover", { path, open });
 export const onRecorder = (f: (e: RecEvent) => void): Promise<UnlistenFn> => listen<RecEvent>("recorder", (e) => f(e.payload));
+
+/** PNG bytes as a `data:` URL. `blob:` URLs don't load in this webview (WebKitGTK under
+ *  `tauri://`, found 2026-12-17: every picture showed its alt text), `data:` ones do. */
+export function pngDataUrl(bytes: ArrayBuffer): string {
+  const u = new Uint8Array(bytes);
+  let bin = "";
+  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return "data:image/png;base64," + btoa(bin);
+}

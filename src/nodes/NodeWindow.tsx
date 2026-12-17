@@ -590,7 +590,7 @@ export default function NodeWindow() {
 
   // ---- editing --------------------------------------------------------------------------------
 
-  async function addNode(item: DragItem, x: number, y: number): Promise<number> {
+  async function addNode(item: DragItem, x: number, y: number, remembered = false): Promise<number> {
     const id = nextId(patch);
     let kind: Kind;
     const ownCurves: { name: string; points: [number, number][] }[] = [];
@@ -631,7 +631,7 @@ export default function NodeWindow() {
       });
       kind = { type: "process", key: item.key, values, inlets: item.key === MIXER_KEY ? 2 : null };
     }
-    remember();
+    if (!remembered) remember();
     if (ownCurves.length) setPatch("envelopes", "envelopes", (cs) => [...cs, ...ownCurves]);
     setPatch("nodes", (ns) => [...ns, { id, kind, bypass: false, pos: [Math.round(x - NODE_W / 2), Math.round(y - 20)] }]);
     setSelected(new Set([id]));
@@ -1064,7 +1064,7 @@ export default function NodeWindow() {
     if (!(key in pictures)) {
       setPictures(key, null);
       void api.resultPicture(key).then((bytes) => {
-        if (bytes.byteLength) setPictures(key, URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
+        if (bytes.byteLength) setPictures(key, api.pngDataUrl(bytes));
       });
     }
     return pictures[key] ?? null;
@@ -1443,6 +1443,7 @@ export default function NodeWindow() {
 
   /** Drags a new cable from `from`'s outlet; dropped on an inlet, it connects. */
   function startWire(e: MouseEvent, from: number, pic = false) {
+    if (e.button === 2) return; // right-click opens the port menu
     e.stopPropagation();
     e.preventDefault();
     const [x, y] = toCanvas(e.clientX, e.clientY);
@@ -1480,6 +1481,7 @@ export default function NodeWindow() {
 
   /** Picks up the cable in an inlet: dropped on another inlet it moves, on empty canvas it goes. */
   function grabInlet(e: MouseEvent, to: number, inlet: number) {
+    if (e.button === 2) return; // right-click opens the port menu
     const i = patch.edges.findIndex((x) => x.to === to && x.inlet === inlet && x.param === undefined);
     if (i < 0) return;
     e.stopPropagation();
@@ -1526,9 +1528,159 @@ export default function NodeWindow() {
   function onDrop(e: DragEvent) {
     e.preventDefault();
     const raw = e.dataTransfer?.getData("application/x-shinui-node");
+    markDrop(null);
+    setDragItem(null);
     if (!raw) return;
+    const item = JSON.parse(raw) as DragItem;
+    const t = portTarget(document.elementFromPoint(e.clientX, e.clientY));
+    if (t && dropPlan(item, t)) {
+      void patchAtPort(item, t);
+      return;
+    }
     const [x, y] = toCanvas(e.clientX, e.clientY);
-    void place(JSON.parse(raw) as DragItem, x, y);
+    void place(item, x, y);
+  }
+
+  // ---- a palette node dropped on a port is patched there (decided 2026-12-16) -----------------
+  // On an outlet: after it (a branch when the outlet already feeds others). On an inlet: before
+  // it (in between when the inlet is fed; the old source is left unconnected when it can't feed
+  // the new node). Audio ↔ spectral gets Analyse or Resynthesise in between, without asking.
+  // A picture outlet takes a Picture node, a setting's envelope inlet an Envelope node.
+
+  type PortTarget = { kind: "out"; node: number } | { kind: "in"; node: number; inlet: number } | { kind: "pic"; node: number } | { kind: "env"; node: number; param: number };
+  type Conv = "analyse" | "resynthesise" | null;
+  const [dragItem, setDragItem] = createSignal<DragItem | null>(null);
+  const onDragEnd = () => {
+    markDrop(null);
+    setDragItem(null);
+  };
+  window.addEventListener("dragend", onDragEnd);
+  onCleanup(() => window.removeEventListener("dragend", onDragEnd));
+  let lit: Element | null = null;
+  function markDrop(el: Element | null) {
+    if (lit === el) return;
+    lit?.classList.remove("drop-ok");
+    el?.classList.add("drop-ok");
+    lit = el;
+  }
+  function onCanvasDragOver(e: DragEvent) {
+    const item = dragItem();
+    const el = (document.elementFromPoint(e.clientX, e.clientY)?.closest(".nw-port, .nw-env-port") ?? null) as Element | null;
+    const t = item && portTarget(el);
+    markDrop(item && t && dropPlan(item, t) ? el : null);
+  }
+  function portTarget(el: Element | null): PortTarget | null {
+    const p = el?.closest(".nw-port, .nw-env-port") as HTMLElement | null | undefined;
+    if (!p) return null;
+    if (p.classList.contains("nw-env-port")) return { kind: "env", node: Number(p.dataset.envNode), param: Number(p.dataset.envParam) };
+    const id = Number((p.closest(".nw-node") as HTMLElement | null)?.dataset.id);
+    if (!Number.isFinite(id) || !node(id)) return null;
+    if (p.classList.contains("in")) return { kind: "in", node: id, inlet: Number(p.dataset.inlet) };
+    return p.title === "Picture" ? { kind: "pic", node: id } : { kind: "out", node: id };
+  }
+  /** What a palette item's node takes and gives, before it exists (as the engine's ports). */
+  function itemPorts(item: DragItem): { type: Kind["type"]; key?: string; ins: PortType[]; out: PortType | null } {
+    if ("utility" in item) {
+      const u: Record<Utility, [PortType[], PortType | null]> = {
+        input: [[], "audio"],
+        output: [["audio"], null],
+        analyse: [["audio"], "spectral"],
+        resynthesise: [["spectral"], "audio"],
+        envelope: [[], "envelope"],
+        picture: [["picture" as PortType], null],
+        extract_pitch: [["audio"], "curve"],
+        extract_formants: [["audio"], "formants"],
+        formant_snapshot: [["audio"], "snapshot"],
+      };
+      return { type: item.utility, ins: u[item.utility][0], out: u[item.utility][1] };
+    }
+    if (item.key === MIXER_KEY) return { type: "process", key: item.key, ins: ["audio", "audio"], out: "audio" };
+    const sm = summary(item.key);
+    const input = sm?.input ?? "wav";
+    const ins: PortType[] =
+      input === "none" || input === "photo" ? [] : input.startsWith("dual") ? (input.endsWith("ana") ? ["spectral", "spectral"] : ["audio", "audio"]) : input === "ana" ? ["spectral"] : input === "curve" ? ["curve"] : ["audio"];
+    for (const q of defs[defKey(item.key, null)]?.params ?? []) {
+      const k = q as unknown as { kind: string; buffer_kind?: string; required_envelope?: boolean; curve_axis?: string };
+      if (k.kind === "formant_buffer_ref") ins.push(k.buffer_kind === "snapshot" ? "snapshot" : "formants");
+      else if (k.required_envelope && k.curve_axis === "pitch_track") ins.push("curve");
+    }
+    const o = sm?.output ?? "wav";
+    const out: PortType = o === "ana" || o === "dual_ana" ? "spectral" : o === "wav_glob" ? "audioSet" : o === "curve" ? "curve" : "audio";
+    return { type: "process", key: item.key, ins, out };
+  }
+  /** The engine's `graph::accepts`: can `from` go into an inlet of type `to` on this node? */
+  function accepts(from: PortType, to: PortType, target: { type: Kind["type"]; key?: string }, inletCount: number): boolean {
+    if (from === to) return true;
+    if (target.type === "formant_snapshot" && from === "formants" && to === "audio") return true;
+    if (target.type === "output" && to === "audio" && (from === "curve" || from === "formants" || from === "snapshot")) return true;
+    if (from !== "audioSet" || to !== "audio") return false;
+    if (target.type === "output") return true;
+    return target.type === "process" && (target.key === MIXER_KEY || inletCount === 1);
+  }
+  const conversion = (from: PortType, to: PortType): Conv => ((from === "audio" || from === "audioSet") && to === "spectral" ? "analyse" : from === "spectral" && to === "audio" ? "resynthesise" : null);
+  /** The first inlet of the new node `from` fits, exactly, else through a conversion. */
+  function intoNew(from: PortType, it: ReturnType<typeof itemPorts>): { inlet: number; via: Conv } | null {
+    const j = it.ins.findIndex((t) => accepts(from, t, it, it.ins.length));
+    if (j >= 0) return { inlet: j, via: null };
+    const k = it.ins.findIndex((t) => conversion(from, t));
+    return k >= 0 ? { inlet: k, via: conversion(from, it.ins[k]) } : null;
+  }
+  type Plan =
+    | { kind: "pic" | "env" }
+    | { kind: "out"; inlet: number; via: Conv }
+    | { kind: "in"; via: Conv; feed: { from: number; inlet: number; via: Conv } | null };
+  function dropPlan(item: DragItem, t: PortTarget): Plan | null {
+    const n = node(t.node);
+    if (!n) return null;
+    if (t.kind === "pic") return "utility" in item && item.utility === "picture" ? { kind: "pic" } : null;
+    if (t.kind === "env") return "utility" in item && item.utility === "envelope" && n.kind.type === "process" ? { kind: "env" } : null;
+    const it = itemPorts(item);
+    if (t.kind === "out") {
+      const from = outletType(n);
+      const m = from && from !== "envelope" ? intoNew(from, it) : null;
+      return m && { kind: "out", ...m };
+    }
+    const to = inletTypes(n)[t.inlet];
+    if (!to || !it.out || it.out === "envelope") return null;
+    const via = accepts(it.out, to, n.kind, inletTypes(n).length) ? null : conversion(it.out, to);
+    if (via === null && !accepts(it.out, to, n.kind, inletTypes(n).length)) return null;
+    const e = patch.edges.find((x) => x.to === t.node && x.inlet === t.inlet && x.param === undefined && !x.pic);
+    const src = e && node(e.from);
+    const st = src && outletType(src);
+    const m = st && st !== "envelope" ? intoNew(st, it) : null;
+    return { kind: "in", via, feed: e && m ? { from: e.from, ...m } : null };
+  }
+  async function patchAtPort(item: DragItem, t: PortTarget) {
+    const plan = dropPlan(item, t);
+    const n = node(t.node);
+    if (!plan || !n) return;
+    if (plan.kind === "pic") return void addPictureNode(t.node);
+    if (plan.kind === "env" && t.kind === "env") return createEnvelope(t.node, t.param);
+    const step = NODE_W + 60;
+    remember();
+    const at = async (what: DragItem, x: number, y: number) => {
+      const [cx, cy] = clearSpot(x, y);
+      return addNode(what, cx + NODE_W / 2, cy + 20, true);
+    };
+    if (plan.kind === "out") {
+      const conv = plan.via ? await at({ utility: plan.via }, n.pos[0] + step, n.pos[1]) : null;
+      const id = await at(item, n.pos[0] + step * (conv === null ? 1 : 2), n.pos[1]);
+      setPatch("edges", (es) => [...es, ...(conv === null ? [{ from: t.node, to: id, inlet: plan.inlet }] : [{ from: t.node, to: conv, inlet: 0 }, { from: conv, to: id, inlet: plan.inlet }])]);
+      setSelected(new Set([id]));
+      return;
+    }
+    if (t.kind !== "in" || plan.kind !== "in") return;
+    const conv = plan.via ? await at({ utility: plan.via }, n.pos[0] - step, n.pos[1]) : null;
+    const x = n.pos[0] - step * (conv === null ? 1 : 2);
+    const id = await at(item, x, n.pos[1]);
+    const f = plan.feed;
+    const fconv = f?.via ? await at({ utility: f.via }, x - step, n.pos[1]) : null;
+    setPatch("edges", (es) => [
+      ...es.filter((e) => !(e.to === t.node && e.inlet === t.inlet && e.param === undefined)),
+      ...(conv === null ? [{ from: id, to: t.node, inlet: t.inlet }] : [{ from: id, to: conv, inlet: 0 }, { from: conv, to: t.node, inlet: t.inlet }]),
+      ...(f ? (fconv === null ? [{ from: f.from, to: id, inlet: f.inlet }] : [{ from: f.from, to: fconv, inlet: 0 }, { from: fconv, to: id, inlet: f.inlet }]) : []),
+    ]);
+    setSelected(new Set([id]));
   }
 
   // ---- patch files (slice 2) -------------------------------------------------------------------
@@ -1574,7 +1726,38 @@ export default function NodeWindow() {
     return r === "No" || r === "Don't save";
   }
 
-  function replacePatch(p: Patch, file: string | null, v?: { x: number; y: number; zoom: number }) {
+  /** Cables into the audio inlet of a process that reads no Sound (its inlet was removed,
+   *  decided 2026-12-17) are dropped quietly when a patch loads; the source stays. */
+  function dropRemovedInlets(p: Patch): Patch {
+    const byId = new Map(p.nodes.map((n) => [n.id, n]));
+    const soundOut = (n: PNode): boolean => {
+      if (n.kind.type === "analyse") return true;
+      if (n.kind.type === "input") return n.kind.source.type !== "data" && n.kind.source.type !== "curve_file";
+      if (n.kind.type !== "process") return false;
+      const o = summary(n.kind.key)?.output ?? "wav";
+      return o !== "curve";
+    };
+    const edges = p.edges.filter((e) => {
+      if (e.pic || e.param !== undefined) return true;
+      const to = byId.get(e.to);
+      const from = byId.get(e.from);
+      if (!to || !from || to.kind.type !== "process" || to.kind.key === MIXER_KEY) return true;
+      const input = summary(to.kind.key)?.input;
+      return !((input === "none" || input === "photo") && soundOut(from));
+    });
+    return edges.length === p.edges.length ? p : { ...p, edges };
+  }
+
+  // The stashed patch comes back before the process list has loaded, so its stale cables go
+  // once the list is there (no undo step; same rule as opening a file).
+  createEffect(on(allProcesses, (list, prev) => {
+    if (!list.length || prev?.length) return;
+    const p = dropRemovedInlets(unwrap(patch));
+    if (p.edges.length !== patch.edges.length) setPatch("edges", p.edges);
+  }));
+
+  function replacePatch(loaded: Patch, file: string | null, v?: { x: number; y: number; zoom: number }) {
+    const p = dropRemovedInlets(loaded);
     batch(() => {
       if (listening() !== null) toggleListen(listening()!);
       setEditAll(null);
@@ -2206,6 +2389,9 @@ export default function NodeWindow() {
   });
   const dragStart = (e: DragEvent, item: DragItem) => {
     e.dataTransfer?.setData("application/x-shinui-node", JSON.stringify(item));
+    setDragItem(item);
+    // Its settings inlets (formants, pitch curve) count when it's dropped on an outlet.
+    if ("key" in item && item.key !== MIXER_KEY) void loadDef(item.key, null);
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy";
   };
   const toggleGroup = (g: string) =>
@@ -2637,6 +2823,49 @@ export default function NodeWindow() {
   // Right-click menus (decided 2026-12-15): on a node, and on a setting's envelope inlet.
   const [nodeMenu, setNodeMenu] = createSignal<{ x: number; y: number; id: number } | null>(null);
   const [envMenu, setEnvMenu] = createSignal<{ x: number; y: number; id: number; i: number } | null>(null);
+  /** Right-click a picture outlet or Output's inlet (decided 2026-12-16). */
+  const [portMenu, setPortMenu] = createSignal<{ x: number; y: number; id: number; port: "picture" | "output" } | null>(null);
+  function onPortContext(e: MouseEvent, id: number, port: "picture" | "output") {
+    e.preventDefault();
+    e.stopPropagation();
+    setNodeMenu(null);
+    setEnvMenu(null);
+    setPortMenu({ x: e.clientX, y: e.clientY, id, port });
+  }
+  function portMenuItems(id: number, port: "picture" | "output"): RowMenuItem[] {
+    return port === "picture"
+      ? [{ label: "Add picture node", run: () => void addPictureNode(id) }]
+      : [{ label: "Add mixer", run: () => void addMixerBefore(id) }];
+  }
+  /** Moves (x, y) down until it covers no node. */
+  function clearSpot(x: number, y: number): [number, number] {
+    const covers = (px: number, py: number) => patch.nodes.some((m) => Math.abs(m.pos[0] - px) < NODE_W + 20 && Math.abs(m.pos[1] - py) < 200);
+    for (let i = 0; i < 20 && covers(x, y); i++) y += 60;
+    return [x, y];
+  }
+  /** Picture outlet ▸ Add picture node: a Picture node right of the source, cabled to the
+   * outlet (so the source draws), even when the outlet already feeds one. */
+  async function addPictureNode(id: number) {
+    const a = node(id);
+    if (!a) return;
+    const [x, y] = clearSpot(a.pos[0] + NODE_W + 60, a.pos[1]);
+    const pic = await addNode({ utility: "picture" }, x + NODE_W / 2, y + 20);
+    setPatch("edges", (es) => [...es, { from: id, to: pic, inlet: 0, pic: true }]);
+  }
+  /** Output inlet ▸ Add mixer: a Mixer left of Output; what fed Output goes into the Mixer's
+   * first inlet. */
+  async function addMixerBefore(id: number) {
+    const b = node(id);
+    if (b?.kind.type !== "output") return;
+    const fed = patch.edges.find((x) => x.to === id && x.inlet === 0 && x.param === undefined);
+    const [x, y] = clearSpot(b.pos[0] - NODE_W - 60, b.pos[1]);
+    const mix = await addNode({ key: MIXER_KEY }, x + NODE_W / 2, y + 20);
+    setPatch("edges", (es) => [
+      ...es.filter((x) => !(x.to === id && x.inlet === 0 && x.param === undefined)),
+      ...(fed ? [{ from: fed.from, to: mix, inlet: 0 }] : []),
+      { from: mix, to: id, inlet: 0 },
+    ]);
+  }
   function onNodeContext(e: MouseEvent, id: number) {
     e.preventDefault();
     e.stopPropagation();
@@ -2645,6 +2874,7 @@ export default function NodeWindow() {
       setSelectedEdge(null);
     }
     setEnvMenu(null);
+    setPortMenu(null);
     setNodeMenu({ x: e.clientX, y: e.clientY, id });
   }
   function nodeMenuItems(id: number): RowMenuItem[] {
@@ -2670,6 +2900,7 @@ export default function NodeWindow() {
     e.preventDefault();
     e.stopPropagation();
     setNodeMenu(null);
+    setPortMenu(null);
     setEnvMenu({ x: e.clientX, y: e.clientY, id, i });
   }
   function envMenuItems(id: number, i: number): RowMenuItem[] {
@@ -3073,6 +3304,15 @@ export default function NodeWindow() {
           onDragOver={(e) => {
             e.preventDefault();
             if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+            onCanvasDragOver(e);
+          }}
+          // WebKitGTK ends the drag over a child (a port) whose dragenter isn't cancelled.
+          onDragEnter={(e) => {
+            e.preventDefault();
+            onCanvasDragOver(e);
+          }}
+          onDragLeave={(e) => {
+            if (!(e.relatedTarget instanceof Node && canvas.contains(e.relatedTarget))) markDrop(null);
           }}
           onDrop={onDrop}
         >
@@ -3320,6 +3560,7 @@ export default function NodeWindow() {
                           style={{ top: `${PORT_Y0 + PORT_DY * i() - 8}px`, "border-color": t === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[t] }}
                           classList={{ free: !patch.edges.some((e) => e.to === n.id && e.inlet === i() && e.param === undefined) }}
                           onMouseDown={(e) => grabInlet(e, n.id, i())}
+                          onContextMenu={(e) => (live().kind.type === "output" ? onPortContext(e, n.id, "output") : undefined)}
                         />
                       )}
                     </For>
@@ -3328,7 +3569,7 @@ export default function NodeWindow() {
                     </Show>
                     {/* A drawing-capable Praat node's picture outlet; cabling it turns drawing on. */}
                     <Show when={pictureToggles(live()).length}>
-                      <span class="nw-port out" title="Picture" style={{ top: `${PORT_Y0 + PORT_DY - 8}px`, background: PICTURE_COLOR }} onMouseDown={(e) => startWire(e, n.id, true)} />
+                      <span class="nw-port out" title="Picture" style={{ top: `${PORT_Y0 + PORT_DY - 8}px`, background: PICTURE_COLOR }} onMouseDown={(e) => startWire(e, n.id, true)} onContextMenu={(e) => onPortContext(e, n.id, "picture")} />
                     </Show>
                     <Show when={live().kind.type === "picture"}>
                       <span class="nw-resize" title="Resize" onMouseDown={(e) => resizePicture(e, n.id)} />
@@ -3554,6 +3795,7 @@ export default function NodeWindow() {
           <div onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
             <Show when={nodeMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={nodeMenuItems(m().id)} onClose={() => setNodeMenu(null)} />}</Show>
             <Show when={envMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={envMenuItems(m().id, m().i)} onClose={() => setEnvMenu(null)} />}</Show>
+            <Show when={portMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={portMenuItems(m().id, m().port)} onClose={() => setPortMenu(null)} />}</Show>
           </div>
 
           <div class="nw-legend">

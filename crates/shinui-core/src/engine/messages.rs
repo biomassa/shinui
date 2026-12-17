@@ -74,6 +74,21 @@ fn lines(e: &NodeError) -> Vec<String> {
         // Wording decided 2026-12-07 and 2026-12-10.
         NodeError::NoPitch => vec!["No pitch was found in the selection.".into()],
         NodeError::CurveNeedsTemplate => vec!["Transforms need a curve extracted from audio.".into()],
+        NodeError::Required(note) => vec![note.clone()],
+        // Wording decided 2026-12-17.
+        NodeError::FormantFftMismatch(sizes) => vec![format!(
+            "This node feeds Put nodes analysed at different FFT sizes ({}). Set their Analyse nodes to the same size, or use one formant node per size.",
+            and_list(sizes)
+        )],
+    }
+}
+
+/// "512 and 1024", "512, 1024 and 2048".
+fn and_list(sizes: &[u32]) -> String {
+    let words: Vec<String> = sizes.iter().map(u32::to_string).collect();
+    match words.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => words.join(""),
     }
 }
 
@@ -210,4 +225,12 @@ mod tests {
         let e = NodeError::Praat(PraatError::NonZeroExit { code: Some(1), output: "Error: Custom stop reason\nScript exited.\n".into() });
         assert_eq!(describe(&e).0, "Praat: Custom stop reason");
     }
+    #[test]
+    fn an_fft_mismatch_names_the_sizes() {
+        let two = lines(&NodeError::FormantFftMismatch(vec![512, 1024]));
+        assert_eq!(two, vec!["This node feeds Put nodes analysed at different FFT sizes (512 and 1024). Set their Analyse nodes to the same size, or use one formant node per size.".to_string()]);
+        let three = lines(&NodeError::FormantFftMismatch(vec![512, 1024, 2048]));
+        assert!(three[0].contains("(512, 1024 and 2048)"), "{three:?}");
+    }
 }
+

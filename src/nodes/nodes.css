@@ -123,6 +123,8 @@
 /* Free inlets are rings in their kind's colour (blue audio, peach spectral; user, 2026-12-08). */
 .nw-port.out { right: -9px; }
 .nw-port:hover { transform: scale(1.3); }
+/* A palette node dragged over a port it fits (decided 2026-12-16). */
+.nw-port.drop-ok, .nw-env-port.drop-ok { transform: scale(1.3); box-shadow: 0 0 0 3px var(--text); }
 
 .nw-badge-bang {
   position: absolute; right: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; z-index: 3;

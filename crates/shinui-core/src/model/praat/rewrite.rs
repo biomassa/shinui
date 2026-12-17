@@ -1110,6 +1110,10 @@ pub fn rewrite_cdp_engine(source: &str, original_dir: &str, cdp_dir: &str) -> Op
         } else if trimmed == "@cdpx_init: defaultDirectory$" {
             out.push(format!("@cdpx_init: {}", string_literal(original_dir)));
             out.push(format!("cdpx_engineDir$ = {}", string_literal(cdp_dir)));
+            // The engine's work folder is `temporaryDirectory$`/AudioTools_CDP_work, set in the
+            // included file this copy cannot edit. Assigned again here in terms of the variable,
+            // so the runner's `rewrite_temporary_directory` pass moves it with the rest.
+            out.push("cdpx_workDir$ = temporaryDirectory$ + \"/AudioTools_CDP_work\"".to_string());
             initialised = true;
         } else {
             out.push(line.to_string());
@@ -1131,6 +1135,7 @@ mod tests {
             "include /plugin/CDP/internal/cdp_engine.praat\n\
              @cdpx_init: \"/plugin/CDP\"\n\
              cdpx_engineDir$ = \"/home/u/cdp\"\n\
+             cdpx_workDir$ = temporaryDirectory$ + \"/AudioTools_CDP_work\"\n\
              if play_result\nendif\nPlay it\n"
         );
     }

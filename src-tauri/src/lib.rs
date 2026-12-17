@@ -2219,12 +2219,23 @@ fn open_in_praat(key: String, values: Vec<ParamValue>, buffer: Option<BufferId>,
         None => None,
     };
     // A py/ script runs a copy that uses shinui's Python venv, like a normal run (its helper is
-    // still found next to the original: `defaultDirectory$` points there).
-    if let Some(rewrite) = &planned.python_rewrite {
+    // still found next to the original: `defaultDirectory$` points there). A script that reads
+    // `temporaryDirectory$` runs a copy too, pointed at `tmp` in this folder, so its work files
+    // go with the folder instead of into `~` (user, 2026-12-17).
+    if planned.python_rewrite.is_some() || planned.pin_temporary_directory {
+        use shinui_core::model::praat::python;
         let original = &planned.script_path;
         let source = std::fs::read_to_string(original).map_err(|e| e.to_string())?;
         let original_dir = original.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-        let (rewritten, _) = shinui_core::model::praat::python::rewrite_for_venv(&source, &rewrite.interpreter, &original_dir);
+        let mut rewritten = match &planned.python_rewrite {
+            Some(rewrite) => python::rewrite_for_venv(&source, &rewrite.interpreter, &original_dir).0,
+            None => python::rewrite_default_directory(&source, &original_dir).0,
+        };
+        if planned.pin_temporary_directory {
+            let tmp = dir.join("tmp");
+            std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+            rewritten = python::rewrite_temporary_directory(&rewritten, &tmp.to_string_lossy()).0;
+        }
         let copy = dir.join("script.praat");
         std::fs::write(&copy, rewritten).map_err(|e| e.to_string())?;
         let from = shinui_core::model::praat::driver::praat_string_literal(&original.to_string_lossy());
