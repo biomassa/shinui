@@ -1559,6 +1559,14 @@ its name when both don't fit; segmented buttons wrap their text.
   scripts and the presets in ~/.local/share/shinui (config::data_home). Tested here: CDP build,
   packaging, the archive's install.sh (install, re-run, uninstall). Not yet run on GitHub or a
   Mac.
+  v0.1.0 published 2026-12-21 (all three builds pass on GitHub). First Mac test: the app
+  could not find Praat, see the v0.1.1 entry.
+- [x] Windows open maximized (user, 2026-12-21): both windows, all systems; after that each
+  reopens at its last size and place (tauri-plugin-window-state).
+- [x] praat-audiotools bump fddec51 → f09e8a8 (user, 2026-12-21): upstream deleted 22 scripts
+  (followed, user) and added 12; 525 included, 34 excluded. 5 new scripts are Open in Praat
+  (docs/praat-review-queue.md). Python group 68 → 67. Not yet run through Praat. The bump
+  script's copy into tui-wave's chain folder was pointed at a scratch folder.
 - [x] Output ▸ Length (user, 2026-12-21): Same as source / Source + N s / Exactly N s
   (0–600 s, 0.1 s steps; seconds start at 5, my value). Plus and Exactly put silence after
   every audio Input upstream (engine `NodeKind::PadSilence`, added by `Graph::pad_for_lengths`

@@ -595,6 +595,46 @@ Live_6.praat
     11. Play_result              = 0   [boolean]
 
 ==============================================================================
+Live_7.praat
+==============================================================================
+
+  Stage 1: Time & Granular/Polyphonic_Improviser.praat
+     1. Preset              = presetArg$   [optionmenu]
+     2. Number_of_chunks    = 12   [real]
+     3. Crossfade_ms        = 30.0   [real]
+     4. Number_of_voices    = 3   [real]
+     5. Transform_mode      = "Tape speed  (pitch + time)"   [optionmenu]
+     6. V1_speed_ratio      = 1.00   [real]
+     7. V2_speed_ratio      = 1.059   [real]
+     8. Quantize_entries    = 0   [boolean]
+     9. Tempo_bpm           = 120.0   [real]
+    10. Note_value          = "Quarter note  (1 beat)"   [optionmenu]
+    11. Entry_delay_s       = 3.0   [real]
+    12. Draw_visualization  = 0   [boolean]
+    13. Play_output         = 0   [boolean]
+    14. Random_seed         = 0   [real]
+
+==============================================================================
+Live_7_Random.praat
+==============================================================================
+
+  Stage 1: Time & Granular/Polyphonic_Improviser.praat
+     1. Preset              = presetArg$   [optionmenu]
+     2. Number_of_chunks    = 12   [real]
+     3. Crossfade_ms        = 30.0   [real]
+     4. Number_of_voices    = 3   [real]
+     5. Transform_mode      = "Tape speed  (pitch + time)"   [optionmenu]
+     6. V1_speed_ratio      = 1.00   [real]
+     7. V2_speed_ratio      = 1.059   [real]
+     8. Quantize_entries    = 0   [boolean]
+     9. Tempo_bpm           = 120.0   [real]
+    10. Note_value          = "Quarter note  (1 beat)"   [optionmenu]
+    11. Entry_delay_s       = 3.0   [real]
+    12. Draw_visualization  = 0   [boolean]
+    13. Play_output         = 0   [boolean]
+    14. Random_seed         = processorSeed   [real]
+
+==============================================================================
 Matrix_Chain.praat
 ==============================================================================
   (no runScript: stages)

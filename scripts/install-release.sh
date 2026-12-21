@@ -32,7 +32,7 @@
 
 set -euo pipefail
 
-PINNED_COMMIT=fddec51e31aaac341cfba77f8f021c0375563934
+PINNED_COMMIT=f09e8a83886fbfa926bb2835461d39e2ea6d0051
 PRAAT_REPO="https://github.com/ShaiCohen-ops/Praat-plugin_AudioTools"
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"

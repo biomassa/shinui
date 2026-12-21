@@ -223,6 +223,13 @@ in the gui_blocking review and planned to refine while testing.
 
 ## 14. Praat processes, one by one
 
+### praatAudioTools f09e8a8 (2026-12-21): new and changed scripts
+Each: a render of b.wav gives sound, with no Praat error.
+- [ ] New: RL RuptureAgent (AI & Adaptive), Frozen Canon (CDP), Minus One (Dynamics & Envelope), Concertato (py, Open in Praat).
+- [ ] New, Open in Praat: Psychoacoustic Hearing Profiler, Spectral Sample Finder, Sound as Form.
+- [ ] Changed: Entropy Modulated Reverb (now Open in Praat), Cellular Ensemble, Recomposer.
+- [ ] Gone from the catalog: the 22 scripts upstream deleted (e.g. Spectral Painter v0.2, Whisper Morph, paulstretch). A saved patch that used one shows an error on that node.
+
 ### Bolero Delay Machine (offline only)
 - [ ] A render of b.wav: Apply → new stereo file.
 - [ ] Compositional preset "Competing Memories" → Playback_preset Undercurrent, Range_s 37, Interval_s 11.3.
