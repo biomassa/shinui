@@ -823,14 +823,41 @@ fn run_praat(
 }
 
 /// The Praat executable to use for a configured setting — the setting itself when it is set,
-/// otherwise the bare name for `PATH` lookup.
+/// otherwise the bare name for `PATH` lookup. On macOS an app opened from Finder does not get
+/// the shell's `PATH` (no `/opt/homebrew/bin`), so there the usual install places are tried
+/// when `praat` is not on the app's `PATH`.
 pub fn praat_bin_for(configured: &str) -> PathBuf {
     let trimmed = configured.trim();
-    if trimmed.is_empty() {
-        PathBuf::from(DEFAULT_PRAAT_BIN)
-    } else {
-        PathBuf::from(trimmed)
+    if !trimmed.is_empty() {
+        return PathBuf::from(trimmed);
     }
+    if cfg!(target_os = "macos") && !on_path(DEFAULT_PRAAT_BIN) {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        if let Some(found) = first_file(&mac_praat_places(&home)) {
+            return found;
+        }
+    }
+    PathBuf::from(DEFAULT_PRAAT_BIN)
+}
+
+/// Where Praat usually is on a Mac: Homebrew's command (Apple Silicon, Intel), then the app in
+/// /Applications and in the user's own Applications folder.
+fn mac_praat_places(home: &Path) -> Vec<PathBuf> {
+    vec![
+        PathBuf::from("/opt/homebrew/bin/praat"),
+        PathBuf::from("/usr/local/bin/praat"),
+        PathBuf::from("/Applications/Praat.app/Contents/MacOS/Praat"),
+        home.join("Applications/Praat.app/Contents/MacOS/Praat"),
+    ]
+}
+
+fn first_file(places: &[PathBuf]) -> Option<PathBuf> {
+    places.iter().find(|p| p.is_file()).cloned()
+}
+
+fn on_path(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
 }
 
 /// Check that Praat can actually be run, returning its version banner.
@@ -1132,6 +1159,23 @@ mod tests {
         assert_eq!(praat_bin_for(""), PathBuf::from("praat"));
         assert_eq!(praat_bin_for("   "), PathBuf::from("praat"));
         assert_eq!(praat_bin_for("/opt/praat/praat"), PathBuf::from("/opt/praat/praat"));
+    }
+
+    #[test]
+    fn the_mac_places_are_tried_in_order_and_only_existing_files_count() {
+        let dir = std::env::temp_dir().join(format!("shinui-mac-places-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let home = &dir;
+        let places = mac_praat_places(home);
+        assert_eq!(places[0], PathBuf::from("/opt/homebrew/bin/praat"));
+        assert_eq!(places[3], home.join("Applications/Praat.app/Contents/MacOS/Praat"));
+        let app = home.join("Applications/Praat.app/Contents/MacOS");
+        std::fs::create_dir_all(&app).unwrap();
+        let missing = vec![home.join("nope"), app.clone()];
+        assert_eq!(first_file(&missing), None, "a folder is not the program");
+        std::fs::write(app.join("Praat"), "").unwrap();
+        assert_eq!(first_file(&[home.join("nope"), app.join("Praat")]), Some(app.join("Praat")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

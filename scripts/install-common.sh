@@ -137,10 +137,18 @@ step_praat() {
       install_packages "Praat" praat || warn "install Praat from https://www.fon.hum.uva.nl/praat/"
     fi
   fi
-  # A macOS app does not see your shell's PATH, so it gets Praat's full path.
-  if [ "$PLATFORM" = macos ] && ! have praat && { [ -x "$PRAAT_MAC" ] || [ "$DRY_RUN" = 1 ]; } && [ -z "$(get_config praat_bin)" ]; then
-    set_config praat_bin "$PRAAT_MAC"
-    ok "praat_bin set in the config"
+  # A macOS app opened from Finder does not see your shell's PATH (no /opt/homebrew/bin), so it
+  # always gets Praat's full path, wherever Praat was found.
+  if [ "$PLATFORM" = macos ] && [ -z "$(get_config praat_bin)" ]; then
+    local where=""
+    if [ -x "$PRAAT_MAC" ]; then where="$PRAAT_MAC"
+    elif have praat; then where="$(command -v praat)"
+    elif [ "$DRY_RUN" = 1 ]; then where="$PRAAT_MAC"
+    fi
+    if [ -n "$where" ]; then
+      set_config praat_bin "$where"
+      ok "praat_bin set in the config: $where"
+    fi
   fi
 }
 

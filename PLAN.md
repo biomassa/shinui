@@ -1567,6 +1567,12 @@ its name when both don't fit; segmented buttons wrap their text.
   (followed, user) and added 12; 525 included, 34 excluded. 5 new scripts are Open in Praat
   (docs/praat-review-queue.md). Python group 68 → 67. Not yet run through Praat. The bump
   script's copy into tui-wave's chain folder was pointed at a scratch folder.
+- [x] v0.1.1, Praat on a Mac (user, 2026-12-21): an app opened from Finder has no
+  /opt/homebrew/bin on its PATH, and install.sh set praat_bin only when Terminal found no
+  `praat`, so a Homebrew Praat was never found. install-common.sh now always writes Praat's
+  full path on a Mac (the .app binary, else `command -v praat`) when praat_bin is empty;
+  praat_bin_for on macOS tries /opt/homebrew/bin, /usr/local/bin, /Applications and
+  ~/Applications when `praat` is not on the app's PATH.
 - [x] Output ▸ Length (user, 2026-12-21): Same as source / Source + N s / Exactly N s
   (0–600 s, 0.1 s steps; seconds start at 5, my value). Plus and Exactly put silence after
   every audio Input upstream (engine `NodeKind::PadSilence`, added by `Graph::pad_for_lengths`
