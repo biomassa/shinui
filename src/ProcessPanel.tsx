@@ -12,7 +12,7 @@ import type { BufferInfo, ParamDef, ParamValue, ProcessDef, UserPreset } from ".
 import PresetRow from "./PresetRow";
 import BuiltinParams, { WHOLE_FILE } from "./BuiltinParams";
 import { listen } from "@tauri-apps/api/event";
-import { subscribe, track } from "./jobs";
+import { subscribe, track } from "./jobStore";
 import type { AutomationSpec } from "./AutomationEditor";
 import type { MarkerSpec } from "./MarkerEditor";
 import { newRow, type TableColumn, type TableSpec } from "./TableEditor";

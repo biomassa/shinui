@@ -31,7 +31,7 @@ import SettingsPanel from "./SettingsPanel";
 import { ChannelsPanel, ExportPanel, RegionsPanel } from "./ExportPanels";
 import ChoiceField from "./ChoiceField";
 import { Cards, JobsButton } from "./Jobs";
-import * as jobStore from "./jobs";
+import * as jobStore from "./jobStore";
 import type { Command, MenuDef } from "./commands";
 import { matches, showKey } from "./commands";
 import { getVersion } from "@tauri-apps/api/app";

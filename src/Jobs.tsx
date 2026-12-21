@@ -4,7 +4,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { JSX } from "solid-js";
 import { TriangleAlert, X } from "lucide-solid";
 import * as api from "./api";
-import { dismissFailure, jobs, resolveDecision, running } from "./jobs";
+import { dismissFailure, jobs, resolveDecision, running } from "./jobStore";
 
 const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));

@@ -25,7 +25,7 @@ import { invoke } from "@tauri-apps/api/core";
 import ChoiceField from "../ChoiceField";
 import PresetRow, { presetOptions } from "../PresetRow";
 import BuiltinParams from "../BuiltinParams";
-import * as jobStore from "../jobs";
+import * as jobStore from "../jobStore";
 import { Cards } from "../Jobs";
 import PictureViewer from "../PictureViewer";
 import MenuBar from "../MenuBar";
