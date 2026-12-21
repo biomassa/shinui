@@ -2251,6 +2251,7 @@ export default function App() {
       height: 900,
       minWidth: 800,
       minHeight: 500,
+      maximized: true,
       // The browser drags processes onto the canvas; native file drops would swallow that.
       dragDropEnabled: false,
     });

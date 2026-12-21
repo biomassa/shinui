@@ -2315,6 +2315,8 @@ pub fn run() {
     let for_setup = Arc::clone(&engine);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Windows open maximized the first time, then at the size and place they last had.
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None), stochastic: Mutex::new(None), data: data::DataState::default(), recorder: Mutex::new(Default::default()) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);

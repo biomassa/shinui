@@ -587,6 +587,10 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] The heatmap waveform (View ▸ Gradient) keeps its green, yellow and red in every theme.
 - [ ] A light theme (catppuccin-latte) → text, menus, cables and the waveform are readable.
 
+### Window size (2026-12-21)
+- [ ] First start (no saved window state) → the editor opens maximized; Nodes opens maximized.
+- [ ] Make a window smaller, move it, quit → next start it opens at that size and place. Quit while maximized → it opens maximized.
+
 ### Shortcuts panel (2026-12-15)
 - [ ] On first start the panel shows above the status bar: one line of keys in short words.
 - [ ] Click the waveform → "Space play · ←→ move · ↑↓ zoom · Shift+←→ select · M marker · [ ] jump · H head/tail · T transients · Z snap · L loop · Ctrl+X/C/V cut/copy/paste · Ctrl+Z undo · Ctrl+K processes".
