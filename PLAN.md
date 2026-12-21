@@ -1549,7 +1549,7 @@ its name when both don't fit; segmented buttons wrap their text.
   keeps its height. Messages stay until the next render.
 - [x] Binary releases (user, 2026-12-21): .github/workflows/release.yml. Tag v* → draft
   release; workflow_dispatch → artifacts only. Linux x86_64 (ubuntu-22.04; tar.gz + AppImage),
-  macOS arm64 (macos-14) and x86_64 (macos-15-intel), tar.gz + dmg, unsigned. Version from the
+  macOS arm64 (macos-15) and x86_64 (macos-15-intel), tar.gz + dmg, unsigned. Version from the
   tag. CDP8 at 28bc42c built in CI (scripts/build-cdp.sh; no CMAKE_BUILD_TYPE, since CDP8 adds
   -stdlib=libc++ for Release, which GCC rejects; install.sh had the same fault) and included,
   with its source tarball on the release. scripts/package-release.sh makes each archive:
