@@ -22,6 +22,8 @@ permissions:
 env:
   # The CDP8 commit in each release; change it by hand to update CDP.
   CDP_COMMIT: 28bc42c72c1a7cb0fab933acd1c433be958a787b
+  # Tells the app it is a release build: Help ▸ Check for updates compares versions.
+  SHINUI_RELEASE: "1"
 
 jobs:
   build:

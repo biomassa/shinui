@@ -37,6 +37,8 @@ export default function SettingsPanel(props: {
   overrides: Record<string, string[]>;
   toggles: Toggle[];
   threshold: { get: () => number; set: (v: number) => void };
+  /** "Check for updates at start"; absent when this build has nothing to check against. */
+  updates?: Toggle;
   onClose: () => void;
   /** After Save: the new key assignments, and whether program paths changed (restart). */
   onSaved: (keys: Record<string, string[]>, pathsChanged: boolean) => void;
@@ -47,6 +49,7 @@ export default function SettingsPanel(props: {
   const [check, setCheck] = createSignal<Check | null>(null);
   const [toggles, setToggles] = createSignal(props.toggles.map((t) => t.get()));
   const [thr, setThr] = createSignal(props.threshold.get());
+  const [updatesOn, setUpdatesOn] = createSignal(props.updates?.get() ?? true);
   const [keys, setKeys] = createSignal<Record<string, string[]>>({ ...props.overrides });
   const [capturing, setCapturing] = createSignal<string | null>(null);
   const [search, setSearch] = createSignal("");
@@ -92,6 +95,7 @@ export default function SettingsPanel(props: {
     if (!v) return;
     props.toggles.forEach((t, i) => t.set(toggles()[i]));
     props.threshold.set(thr());
+    props.updates?.set(updatesOn());
     // Only real changes are stored as overrides.
     const out: Record<string, string[]> = {};
     for (const c of props.commands) {
@@ -182,6 +186,20 @@ export default function SettingsPanel(props: {
               <input class="prm-text set-num" type="number" min="1" max="24" value={thr()} onChange={(e) => setThr(Math.max(1, Math.min(24, Math.round(+e.currentTarget.value))))} />
               <span>dB</span>
             </div>
+
+            <Show when={props.updates}>
+              {(u) => (
+                <>
+                  <h3>Updates</h3>
+                  <div class="set-toggles">
+                    <label class="prm-check">
+                      <input type="checkbox" checked={updatesOn()} onChange={(e) => setUpdatesOn(e.currentTarget.checked)} />
+                      {u().label}
+                    </label>
+                  </div>
+                </>
+              )}
+            </Show>
 
             <h3>Keys</h3>
             <input class="prm-text" type="text" placeholder="Search" aria-label="Search" value={search()} onInput={(e) => setSearch(e.currentTarget.value)} />

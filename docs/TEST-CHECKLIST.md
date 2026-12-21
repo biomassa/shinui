@@ -594,6 +594,12 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] The heatmap waveform (View ▸ Gradient) keeps its green, yellow and red in every theme.
 - [ ] A light theme (catppuccin-latte) → text, menus, cables and the waveform are readable.
 
+### Updates (2026-12-21)
+- [ ] Help ▸ Check for updates → the status line says "shinui X is the latest version", "shinui X is out · Update", or "Could not check for updates: <reason>".
+- [ ] A newer version → "shinui X is out · Update" in the editor's status line at start, without a file open. Update opens a terminal that runs the installer (a release build) or `git pull --ff-only && ./install.sh` (a source build), then "Quit shinui and open it again to use the new version." and "Press Enter to close this window."
+- [ ] Settings ▸ Updates ▸ "Check for updates at start", on by default. Off → no check and no note at start; Help ▸ Check for updates still works.
+- [ ] The check at start asks GitHub at most once a day; without a network it says nothing.
+
 ### Window size (2026-12-21)
 - [ ] First start (no saved window state) → the editor opens maximized; Nodes opens maximized.
 - [ ] Make a window smaller, move it, quit → next start it opens at that size and place. Quit while maximized → it opens maximized.

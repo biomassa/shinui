@@ -265,6 +265,11 @@ html, body, #root {
   border: 1px solid var(--mauve); border-radius: 5px; background: color-mix(in srgb, var(--mauve) 12%, transparent);
   color: var(--mauve); font: inherit; font-size: 11.5px; cursor: pointer;
 }
+.update-note { display: inline-flex; align-items: center; gap: 4px; }
+.update-button {
+  height: 20px; box-sizing: border-box; padding: 0 8px; line-height: 1; border: 1px solid var(--sky); border-radius: 5px;
+  background: color-mix(in srgb, var(--sky) 12%, transparent); color: var(--sky); font: inherit; font-size: 11.5px; cursor: pointer;
+}
 .jobs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mauve); }
 .jobs-pop {
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);

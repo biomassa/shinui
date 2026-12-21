@@ -44,6 +44,7 @@ mod data;
 mod patch;
 mod recording;
 mod theme;
+mod update;
 
 struct AppState {
     engine: Arc<Engine>,
@@ -2325,6 +2326,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             theme::theme_files,
+            update::update_info,
+            update::update_check,
+            update::update_run,
             theme::theme_saved,
             theme::theme_save,
             test_dialogs,

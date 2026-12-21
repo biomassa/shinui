@@ -339,3 +339,55 @@ def bar_drag_scaled(s):
     v = val()
     assert 170 <= v <= 190, f"50 px moved 120 to {v}"
     eq(v, round(v), "whole numbers while dragging")
+
+
+UP = "Updates"
+
+
+def _status(s):
+    return s.js("return document.querySelector('footer.status').innerText")
+
+
+@check("16", "Help ▸ Check for updates", UP)
+def update_check_menu(s):
+    s.switch_main()
+    app.menu(s, "Help", "Check for updates")
+    msg = s.wait(lambda: (lambda t: t if ("latest version" in t or "Could not check" in t or " is out" in t) else None)(_status(s)), 20, "no result in the status line")
+    assert ("is the latest version" in msg) or ("Could not check for updates: " in msg) or (" is out" in msg), msg
+
+
+@check("16", "A newer version", UP)
+def update_note(s):
+    s.switch_main()
+    cur = s.js("return window.__TAURI_INTERNALS__.invoke('update_info').then(i => i.current)")
+    s.js("localStorage.setItem('shinui.checkUpdates','1');"
+         "localStorage.setItem('shinui.updateLast', JSON.stringify({latest:'9.9.9', newer:true, at:Date.now(), current:arguments[0]}))", cur)
+    s.js("location.reload()")
+    try:
+        note = s.wait(lambda: s.js("return (document.querySelector('footer.status .update-note')||{}).innerText||null"), 10, "no update note")
+        has(" ".join(note.split()), "shinui 9.9.9 is out · Update", "note")
+        s.shot("update_note_visible")
+        # Off in Settings → no note after a restart.
+        s.js("localStorage.setItem('shinui.checkUpdates','0')")
+        s.js("location.reload()")
+        time.sleep(2)
+        assert not s.exists("footer.status .update-note"), "note shown with the check off"
+    finally:
+        s.js("localStorage.removeItem('shinui.updateLast'); localStorage.setItem('shinui.checkUpdates','1')")
+        s.js("location.reload()")
+        time.sleep(2)
+
+
+@check("16", "Settings ▸ Updates", UP)
+def update_setting(s):
+    s.switch_main()
+    app.menu(s, "File", "Settings…")
+    s.wait(lambda: s.exists(".settings-card"), 5, "no Settings")
+    try:
+        heads = s.texts(".settings-card h3")
+        assert "UPDATES" in [h.upper() for h in heads], heads
+        lab = s.by_text("Check for updates at start", ".settings-card .prm-check")
+        assert s.js("return arguments[0].querySelector('input').checked", lab), "not on by default"
+    finally:
+        s.key("esc")
+        time.sleep(0.3)

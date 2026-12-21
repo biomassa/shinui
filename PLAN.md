@@ -1573,6 +1573,17 @@ its name when both don't fit; segmented buttons wrap their text.
   full path on a Mac (the .app binary, else `command -v praat`) when praat_bin is empty;
   praat_bin_for on macOS tries /opt/homebrew/bin, /usr/local/bin, /Applications and
   ~/Applications when `praat` is not on the app's PATH.
+- [x] Update check (user, 2026-12-21): Help ▸ Check for updates, and a check at start at most
+  once a day (localStorage shinui.updateLast; errors silent at start). Release builds
+  (SHINUI_RELEASE set in release.yml) compare versions with the latest GitHub release; source
+  builds check whether the release tag is in HEAD's history (git fetch of that one tag).
+  A newer one → "shinui X is out · Update" in the editor's status line; Update writes
+  ~/.local/share/shinui/update.sh and opens a terminal for it (macOS: Terminal.app via
+  osascript; Linux: $TERMINAL, x-terminal-emulator, then foot, kitty, alacritty, wezterm,
+  ghostty, gnome-terminal, konsole, xfce4-terminal, xterm): the one-liner, or `git pull
+  --ff-only && ./install.sh`; shinui keeps running. Settings ▸ Updates ▸ "Check for updates
+  at start", on by default (localStorage shinui.checkUpdates). curl does the HTTP. The
+  heading "Updates" in Settings was my choice. Not tested: the terminal launch, a Mac.
 - [x] Output ▸ Length (user, 2026-12-21): Same as source / Source + N s / Exactly N s
   (0–600 s, 0.1 s steps; seconds start at 5, my value). Plus and Exactly put silence after
   every audio Input upstream (engine `NodeKind::PadSilence`, added by `Graph::pad_for_lengths`

@@ -37,6 +37,7 @@ import { matches, showKey } from "./commands";
 import { getVersion } from "@tauri-apps/api/app";
 import { hms, niceStep, rulerLabel } from "./format";
 import { alpha, C, ROLE, startTheme, themeError, themeMenu, themeVersion } from "./theme";
+import { checkAtStart, checkNow, newVersion, runUpdate, setCheckAtStart, startUpdates, updateMessage, updatesAvailable } from "./update";
 
 const GUTTER = 60; // dB scale and "Ch n" width, px
 const SCROLLBAR = 12; // vertical lane scrollbar width, px
@@ -264,7 +265,7 @@ export default function App() {
     "playStop", "pause", "goStart", "goEnd", "loop", "cursorFollows", "viewFollows",
     "curLeft", "curRight", "curLeftFine", "curRightFine", "pageBack", "pageFwd",
     "extLeft", "extRight", "extLeftFine", "extRightFine", "extStart", "extEnd", "extPageBack", "extPageFwd",
-    "nextFile", "prevFile", "shortcuts", "about", "nodeWindow", "b:builtin_remove_empty_channels",
+    "nextFile", "prevFile", "shortcuts", "about", "checkUpdates", "nodeWindow", "b:builtin_remove_empty_channels",
     "undo", "redo", "mPrev", "mNext", "mExtPrev", "mExtNext", "mThrUp", "mThrDown",
   ]);
 
@@ -564,6 +565,7 @@ export default function App() {
   // ---- keyboard, drag-and-drop, resize ------------------------------------------------------
 
   onMount(() => void startTheme());
+  onMount(() => void startUpdates());
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -2009,6 +2011,7 @@ export default function App() {
     browse: { label: "Browse processes…", keys: ["Ctrl+K"], run: () => setPaletteOpen(true) },
     nodeWindow: { label: "Node window", keys: ["Ctrl+Shift+N"], run: () => void openNodeWindow() },
     about: { label: "About shinui", run: () => void about() },
+    checkUpdates: { label: "Check for updates", run: () => void checkNow(), enabled: updatesAvailable },
   };
 
   // The one-line shortcuts panel (decided 2026-12-15): the keys for what has focus, in short
@@ -2232,7 +2235,7 @@ export default function App() {
         { dynamic: () => buffers().map((b) => ({ label: b.name, run: () => void switchTo(b.buffer), checked: b.buffer === active() })) },
       ],
     },
-    { label: "Help", mnemonic: "h", items: [{ command: "shortcuts" }, { command: "about" }] },
+    { label: "Help", mnemonic: "h", items: [{ command: "shortcuts" }, { command: "checkUpdates" }, { command: "about" }] },
   ];
 
   /** Opens the node window (M3), or brings it forward. A new patch starts on the active file. */
@@ -2304,6 +2307,7 @@ export default function App() {
             { label: "View follows playback", get: viewFollows, set: setViewFollows },
           ]}
           threshold={{ get: threshold, set: setThreshold }}
+          updates={updatesAvailable() ? { label: "Check for updates at start", get: checkAtStart, set: setCheckAtStart } : undefined}
           onClose={() => setSettingsOpen(false)}
           onSaved={(keys, changed) => {
             setKeyOverrides(keys);
@@ -2318,6 +2322,7 @@ export default function App() {
             setCursorFollows(false);
             setViewFollows(true);
             setThreshold(13);
+            setCheckAtStart(true);
             setKeyOverrides({});
             setSettingsOpen(false);
             void offerRestart();
@@ -2964,6 +2969,19 @@ export default function App() {
           <span class="status-flag status-error" title={themeError()!}>
             {themeError()}
           </span>
+        </Show>
+        <Show when={newVersion()}>
+          {(v) => (
+            <span class="status-flag update-note">
+              shinui {v()} is out ·{" "}
+              <button class="update-button" onClick={() => void runUpdate()}>
+                Update
+              </button>
+            </span>
+          )}
+        </Show>
+        <Show when={updateMessage()}>
+          <span class="status-flag">{updateMessage()}</span>
         </Show>
         <Show when={file()}>
           {(f) => (
