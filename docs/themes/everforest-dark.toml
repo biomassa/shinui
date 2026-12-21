@@ -1,0 +1,23 @@
+# An example shinui theme file: Everforest Dark. Copy it to ~/.config/shinui/themes/ and pick
+# everforest-dark in View ▸ Theme. See docs/THEMES.md.
+# The colours come from Everforest by sainnhe (MIT license): https://github.com/sainnhe/everforest
+background = "#2d353b" # required: the main area
+panel      = "#232a2e" # required: sidebars, menus, the status line
+sunken     = "#1e2326" # required: the canvas, inputs
+surface    = "#343f44" # required: buttons, fields
+hover      = "#3d484d" # required: a button or row under the pointer
+raised     = "#475258" # required: pressed buttons, scrollbars
+border     = "#4f585e" # required
+dimmed     = "#7a8478" # required: faint text
+secondary  = "#9da9a0" # required: secondary text
+foreground = "#d3c6aa" # required: text
+accent     = "#7fbbb3" # required: the waveform, audio cables, focus
+highlight  = "#e69875" # spectral cables, active items
+warning    = "#dbbc7f" # the cursor, envelopes, "needs render"
+success    = "#a7c080" # done, pitch curves
+error      = "#e67e80" # errors
+special    = "#d699b6" # formants, Praat processes
+blue       = "#7fbbb3" # CDP processes
+teal       = "#83c092" # Airwindows processes
+pink       = "#d699b6" # built-in processes
+# lavender (picture cables) is left out: shinui uses its own, made readable on this background.

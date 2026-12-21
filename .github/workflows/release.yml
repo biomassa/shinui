@@ -1,0 +1,144 @@
+# Binary releases (decided 2026-12-21). Pushing a tag v1.2.3 builds shinui 1.2.3 for Linux x86_64
+# and macOS (Apple Silicon and Intel), with CDP8 included, and puts the builds on a draft release
+# to read and publish by hand. "Run workflow" (workflow_dispatch) makes the same builds as
+# artifacts only, for a test.
+#
+# Each archive unpacks to a folder with the app, CDP, and install.sh (scripts/install-release.sh).
+# scripts/install-shinui.sh goes on the release as the one-line installer.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version for a test build (no release is made)"
+        default: "0.0.0-test"
+
+permissions:
+  contents: write
+
+env:
+  # The CDP8 commit in each release; change it by hand to update CDP.
+  CDP_COMMIT: 28bc42c72c1a7cb0fab933acd1c433be958a787b
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, platform: linux-x86_64, target: x86_64-unknown-linux-gnu, arch: "" }
+          - { os: macos-14, platform: macos-arm64, target: aarch64-apple-darwin, arch: arm64 }
+          - { os: macos-15-intel, platform: macos-x86_64, target: x86_64-apple-darwin, arch: x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Set the version from the tag
+        id: version
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then V="${GITHUB_REF_NAME#v}"; else V="${{ inputs.version }}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          python3 - "$V" <<'PY'
+          import json, re, sys
+          v = sys.argv[1]
+          for path in ("package.json", "src-tauri/tauri.conf.json"):
+              d = json.load(open(path))
+              d["version"] = v
+              open(path, "w").write(json.dumps(d, indent=2) + "\n")
+          path = "src-tauri/Cargo.toml"
+          s = open(path).read()
+          open(path, "w").write(re.sub(r'(?m)^version = ".*"$', f'version = "{v}"', s, count=1))
+          PY
+
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev \
+            libasound2-dev libssl-dev patchelf cmake libfuse2 file
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Frontend packages
+        run: bun install --frozen-lockfile
+
+      - name: CDP8
+        run: scripts/build-cdp.sh "$CDP_COMMIT" cdp-out "${{ matrix.arch }}"
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: bunx tauri build --target ${{ matrix.target }} --bundles appimage
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: bunx tauri build --target ${{ matrix.target }} --bundles app,dmg
+
+      - name: Package
+        shell: bash
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          P="${{ matrix.platform }}"
+          R="target/${{ matrix.target }}/release"
+          if [ "$RUNNER_OS" = Linux ]; then
+            scripts/package-release.sh "$V" "$P" "$R/shinui" cdp-out dist
+            cp "$R"/bundle/appimage/*.AppImage "dist/shinui-$V-$P.AppImage"
+            # The CDP source once per release, from the Linux job.
+            cp cdp-out/cdp8-*-source.tar.gz dist/
+          else
+            scripts/package-release.sh "$V" "$P" "$R/bundle/macos/shinui.app" cdp-out dist
+            cp "$R"/bundle/dmg/*.dmg "dist/shinui-$V-$P.dmg"
+          fi
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shinui-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Add the one-line installer
+        run: cp scripts/install-shinui.sh dist/
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: shinui ${{ github.ref_name }}
+          files: dist/*
+          body: |
+            Install on Linux or macOS:
+
+            ```bash
+            curl -fsSL https://github.com/biomassa/shinui/releases/latest/download/install-shinui.sh | bash
+            ```
+
+            Or download the archive for your computer, unpack it, and run `./install.sh` inside.
+            The macOS builds are not signed: the installer clears the quarantine flag. To open
+            the .dmg build without the installer, right-click shinui.app and choose Open once.
+
+            SOURCE.md in each archive says where to get the source of shinui, CDP8 and LAME.

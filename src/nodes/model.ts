@@ -15,13 +15,16 @@ export type Source =
 /** The file an Input reads, if it reads one. */
 export const srcBuffer = (s: Source): number | null => (s.type === "selection" || s.type === "whole" ? s.buffer : null);
 
+/** An Output's Length (decided 2026-12-21): the source's, the source plus silence, or exactly
+ *  that many seconds (padded or cut). Seconds 0–600. */
+export type OutLength = { type: "source" } | { type: "plus"; secs: number } | { type: "exactly"; secs: number };
 export type Dest = { type: "new_buffer" } | { type: "replace_selection"; buffer: number } | { type: "file"; path: string };
 
 export type Kind =
   /** `follow`: the source is the file focused in the editor ("Active file", decided 2026-12-09);
    * `source` then holds that file, kept in step by the window. */
   | { type: "input"; source: Source; follow?: boolean }
-  | { type: "output"; dest: Dest }
+  | { type: "output"; dest: Dest; length?: OutLength }
   | {
       type: "process";
       key: string;
@@ -250,7 +253,7 @@ export function toWire(p: Patch): Patch {
             ? { ...n0, kind: (({ follow: _f, ...k }) => k)(n0.kind) }
             : n0;
       if (n.kind.type === "output" && n.kind.dest.type === "replace_selection")
-        return { ...n, kind: { type: "output", dest: { type: "replace_selection", buffer: inputOf(n.id) ?? 0 } } };
+        return { ...n, kind: { ...n.kind, dest: { type: "replace_selection", buffer: inputOf(n.id) ?? 0 } } };
       // A Mixer's always-free inlet is the window's, not the engine's: the engine gets the inlets up
       // to the last connected one (at least 2), and the settings of those branches (two whole-mix
       // settings, then a gain and an invert per branch).

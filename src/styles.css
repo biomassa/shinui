@@ -231,7 +231,7 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(17, 17, 27, 0.6);
+  background: color-mix(in srgb, var(--crust) 60%, transparent);
 }
 .shortcuts {
   max-width: 820px;
@@ -262,7 +262,7 @@ html, body, #root {
 .jobs { position: relative; }
 .jobs-button {
   display: inline-flex; align-items: center; gap: 6px; height: 20px; box-sizing: border-box; padding: 0 8px; line-height: 1;
-  border: 1px solid var(--mauve); border-radius: 5px; background: rgba(203, 166, 247, 0.12);
+  border: 1px solid var(--mauve); border-radius: 5px; background: color-mix(in srgb, var(--mauve) 12%, transparent);
   color: var(--mauve); font: inherit; font-size: 11.5px; cursor: pointer;
 }
 .jobs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mauve); }
@@ -304,6 +304,8 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
   background: var(--crust); color: var(--subtext0); font-size: 11px; white-space: pre-wrap; user-select: text;
 }
 :root { --mauve: #cba6f7; --red: #f38ba8; --sky: #89dceb; --yellow: #f9e2af; --green: #a6e3a1; --overlay1: #7f849c; }
+/* Set again by the theme (src/theme.ts); these are shinui's own colours. */
+:root { --subtext1: #bac2de; --blue: #89b4fa; --teal: #94e2d5; --pink: #f5c2e7; --lavender: #b4befe; --orange: #fe8019; --strong: #ffffff; }
 
 /* Sidebar tabs, process browser and palette (decided 2026-12-07) */
 .side-tabs { display: flex; align-items: center; gap: 2px; padding: 8px 10px 6px; }
@@ -327,7 +329,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 }
 .tree-head { height: 26px; padding: 0 6px; font-weight: 600; }
 .tree-head.static { cursor: default; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtext0); font-weight: 500; }
-.tree-group { height: 24px; padding: 0 6px 0 18px; color: var(--subtext1, #bac2de); }
+.tree-group { height: 24px; padding: 0 6px 0 18px; color: var(--subtext1); }
 .tree-count { margin-left: auto; font-size: 11px; color: var(--overlay0); }
 .proc-row { min-height: 24px; padding: 3px 8px; justify-content: space-between; }
 .tree-head:hover, .tree-group:hover, .proc-row:hover { background: var(--surface0); }
@@ -358,7 +360,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .panel-row { display: flex; gap: 6px; align-items: center; }
 .panel-params { gap: 12px; }
 .prm { display: flex; flex-direction: column; gap: 4px; }
-.prm-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--subtext1, #bac2de); }
+.prm-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--subtext1); }
 .prm-value {
   width: 92px; height: 22px; padding: 0 6px; border: 1px solid var(--surface1); border-radius: 4px;
   background: var(--crust); color: var(--text); font: inherit; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums;
@@ -393,7 +395,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .btn.primary { height: 34px; background: var(--sky); border-color: var(--sky); color: var(--crust); font-weight: 600; }
 .btn.primary:disabled { background: var(--surface0); border-color: var(--surface1); color: var(--overlay0); }
 .preview-status { font-size: 12px; color: var(--subtext0); min-height: 16px; }
-.preview-status.ready { color: var(--green, #a6e3a1); }
+.preview-status.ready { color: var(--green, var(--green)); }
 .preview-status.failed { color: var(--red); }
 .panel-apply { border-bottom: 0; margin-top: auto; }
 
@@ -409,7 +411,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .auto-spacer { flex: 1; }
 .btn.primary-small { background: var(--sky); border-color: var(--sky); color: var(--crust); font-weight: 600; }
 .auto-svg { position: absolute; top: 0; left: 0; cursor: crosshair; }
-.auto-outside { fill: rgba(17, 17, 27, 0.55); }
+.auto-outside { fill: color-mix(in srgb, var(--crust) 55%, transparent); }
 .auto-edge { stroke: var(--sky); stroke-dasharray: 4 3; }
 .auto-scale { fill: var(--subtext0); font-size: 11px; }
 .auto-line { fill: none; stroke: var(--peach); stroke-width: 2.5; }
@@ -483,7 +485,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .page-head:hover { color: var(--text); }
 .page-caret { width: 10px; }
 .curve-off { display: flex; align-items: center; justify-content: center; height: 30px; color: var(--overlay0); font-size: 11.5px; }
-.lane-bg { fill: rgba(17, 17, 27, 0.55); stroke: var(--surface1); }
+.lane-bg { fill: color-mix(in srgb, var(--crust) 55%, transparent); stroke: var(--surface1); }
 .lane-zero { stroke: var(--surface2); }
 .lane-label { fill: var(--subtext0); font-size: 11px; }
 .lane-hold { stroke: var(--peach); stroke-width: 2; stroke-dasharray: 3 4; opacity: 0.7; }
@@ -496,7 +498,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .arc-menu button:hover { background: var(--surface0); }
 .arc-tick { width: 12px; color: var(--sky); }
 .arc-menu-sep { height: 1px; background: var(--surface1); margin: 4px 2px; }
-.arc-off-band { fill: rgba(243, 139, 168, 0.08); }
+.arc-off-band { fill: color-mix(in srgb, var(--red) 8%, transparent); }
 
 /* Bar fields: the app's number control (decided 2026-12-08). Text is laid out with flex and a
    whole-pixel line height, not centred with a transform: WebKitGTK drops thin strokes of glyphs
@@ -509,14 +511,14 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .bar-name, .bar-value { position: relative; pointer-events: none; white-space: nowrap; line-height: 16px; }
 .bar-name { white-space: normal; }
 /* Nothing is cut (decided 2026-12-08): a name that doesn't fit beside its value wraps. */
-.bar-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--subtext1, #bac2de); }
+.bar-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--subtext1); }
 .bar-value { flex: none; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; color: var(--text); }
 .bar-input {
   position: absolute; inset: 0; width: 100%; border: 0; border-radius: 4px; padding: 0 8px; background: var(--crust);
   color: var(--text); font: inherit; outline: 1px solid var(--sky); text-align: right;
 }
 .bar-row { display: flex; align-items: center; gap: 6px; }
-.prm-oneline { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--subtext1, #bac2de); }
+.prm-oneline { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--subtext1); }
 /* A choice row: name and dropdown on one line when both fit, else the dropdown goes under the name. */
 .prm-oneline { flex-wrap: wrap; row-gap: 4px; }
 .prm-oneline > span { flex: 1 0 auto; max-width: 100%; overflow-wrap: anywhere; line-height: 18px; }
@@ -545,7 +547,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .choice-field.grow { flex: 1; }
 /* A setting driven by a curve (M3). */
 /* Pale and behind the name and value (decided 2026-12-15: curve and outline at 50%). */
-.env-bar { outline: 1px solid rgba(249, 226, 175, 0.5); outline-offset: -1px; cursor: pointer; }
+.env-bar { outline: 1px solid color-mix(in srgb, var(--yellow) 50%, transparent); outline-offset: -1px; cursor: pointer; }
 .env-bar-curve { position: absolute; left: 0; top: 3px; width: 100%; height: calc(100% - 6px); opacity: 0.5; pointer-events: none; z-index: 0; }
 .env-bar .bar-name, .env-bar .bar-value { z-index: 1; }
 .prm-env { position: relative; }
@@ -554,7 +556,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .cell-suffix { margin-left: 3px; color: var(--subtext0); font-size: 11.5px; }
 
 /* The Save As panel (M1′ A). */
-.modal-veil { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(17, 17, 27, 0.55); }
+.modal-veil { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--crust) 55%, transparent); }
 .modal-card {
   width: 360px; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; background: var(--mantle);
   border: 1px solid var(--surface1); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
@@ -590,6 +592,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .ruler.hidden { display: none; }
 .toolbar button.toggle.on { background: var(--surface1); box-shadow: inset 0 0 0 1px var(--sky); color: var(--text); }
 .status-flag { color: var(--sky); font-weight: 600; }
+.status-flag.status-error { color: var(--red); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Menus widen to fit their entries; a label never wraps (2026-12-09). */
 .menu-pop { width: max-content; }
 .menu-label { white-space: nowrap; }
@@ -599,10 +602,10 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .main { position: relative; }
 .marker-flags { position: absolute; top: 48px; height: 24px; overflow: hidden; pointer-events: none; z-index: 5; }
 .marker-flag {
-  position: absolute; top: 3px; height: 18px; padding: 0 6px 0 4px; border-left: 2px solid #fab387; background: rgba(250, 179, 135, 0.18);
-  color: #fab387; font-size: 11.5px; line-height: 18px; white-space: nowrap; cursor: ew-resize; pointer-events: auto; border-radius: 0 3px 3px 0;
+  position: absolute; top: 3px; height: 18px; padding: 0 6px 0 4px; border-left: 2px solid var(--peach); background: color-mix(in srgb, var(--peach) 18%, transparent);
+  color: var(--peach); font-size: 11.5px; line-height: 18px; white-space: nowrap; cursor: ew-resize; pointer-events: auto; border-radius: 0 3px 3px 0;
 }
-.marker-rename { width: 120px; height: 16px; font-size: 11.5px; padding: 0 3px; background: var(--base); color: var(--text); border: 1px solid #fab387; border-radius: 2px; }
+.marker-rename { width: 120px; height: 16px; font-size: 11.5px; padding: 0 3px; background: var(--base); color: var(--text); border: 1px solid var(--peach); border-radius: 2px; }
 .flag-menu { position: fixed; z-index: 9000; }
 
 /* Export panels (M1′ B, 2026-12-10). */
@@ -677,15 +680,15 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 /* Pitch-curve editor and formant picture over the waveform (M1′ L). */
 .curve-graph, .formant-picture { position: absolute; top: 0; z-index: 4; }
 .curve-graph { cursor: crosshair; }
-.curve-dim { fill: rgba(30, 30, 46, 0.72); }
-.curve-grid { stroke: rgba(88, 91, 112, 0.55); stroke-width: 1; }
+.curve-dim { fill: color-mix(in srgb, var(--base) 72%, transparent); }
+.curve-grid { stroke: color-mix(in srgb, var(--surface2) 55%, transparent); stroke-width: 1; }
 .curve-label { fill: var(--subtext0); font-size: 10px; }
-.curve-line { fill: none; stroke: #a6e3a1; stroke-width: 2; }
-.curve-preview { fill: none; stroke: #a6e3a1; stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.85; }
-.curve-point { fill: #a6e3a1; stroke: var(--crust); stroke-width: 1; }
-.curve-point.sel { fill: var(--yellow, #f9e2af); }
+.curve-line { fill: none; stroke: var(--green); stroke-width: 2; }
+.curve-preview { fill: none; stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.85; }
+.curve-point { fill: var(--green); stroke: var(--crust); stroke-width: 1; }
+.curve-point.sel { fill: var(--yellow, var(--yellow)); }
 .curve-unvoiced { stroke: var(--overlay0); stroke-width: 2; }
-.curve-unvoiced.sel { stroke: #f9e2af; }
+.curve-unvoiced.sel { stroke: var(--yellow); }
 .curve-panel { min-height: 0; }
 .curve-table-sec { flex: 1; min-height: 160px; padding-bottom: 6px; }
 .curve-table-head, .curve-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -697,7 +700,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .curve-input { width: 100%; height: 20px; border: 1px solid var(--sky); border-radius: 4px; background: var(--crust); color: var(--text); font: inherit; padding: 0 4px; }
 .curve-transforms { display: flex; flex-direction: column; gap: 2px; }
 .curve-transforms .proc-row { padding: 5px 6px; }
-.prm-note-line.failed { color: #f38ba8; }
+.prm-note-line.failed { color: var(--red); }
 
 /* Record panel, stacked above the Process panel (decided 2026-12-10) */
 .right-col { width: 340px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--mantle); border-left: 1px solid var(--surface0); }
@@ -728,7 +731,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .rec-transport .btn { flex: 1; padding: 0 6px; }
 .btn.rec-go { color: var(--red); }
 .btn.rec-go:disabled { color: var(--overlay0); }
-.btn.rec-go.on { border-color: var(--red); background: rgba(243, 139, 168, 0.15); }
+.btn.rec-go.on { border-color: var(--red); background: color-mix(in srgb, var(--red) 15%, transparent); }
 .rec-time { font: 16px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .rec-status { font-size: 12px; color: var(--subtext0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar button.recording { border-color: var(--red); color: var(--red); }
@@ -742,13 +745,13 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .ht-flags { position: absolute; top: 72px; height: 20px; overflow: hidden; pointer-events: none; z-index: 5; }
 .main.no-ruler .ht-flags { top: 72px; }
 .ht-flag {
-  position: absolute; top: 2px; height: 16px; padding: 0 5px 0 3px; border-left: 2px dashed #fe8019; background: rgba(254, 128, 25, 0.16);
-  color: #fe8019; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; cursor: ew-resize; pointer-events: auto; border-radius: 0 3px 3px 0;
+  position: absolute; top: 2px; height: 16px; padding: 0 5px 0 3px; border-left: 2px dashed var(--orange); background: color-mix(in srgb, var(--orange) 16%, transparent);
+  color: var(--orange); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; cursor: ew-resize; pointer-events: auto; border-radius: 0 3px 3px 0;
 }
 
 /* The lanes editor's top-view map (Spatial Trajectory Painter, 2026-12-10). */
 .lanes-map { pointer-events: none; }
-.lanes-map-bg { fill: rgba(17, 17, 27, 0.85); stroke: var(--surface1); }
+.lanes-map-bg { fill: color-mix(in srgb, var(--crust) 85%, transparent); stroke: var(--surface1); }
 .lanes-map-ring { fill: none; stroke: var(--surface2); stroke-width: 1; }
 .lanes-map-front { stroke: var(--subtext0); stroke-width: 2; }
 .lanes-map-spk { fill: var(--subtext0); }
@@ -759,7 +762,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .page-of { font-size: 12px; color: var(--subtext0); white-space: nowrap; padding: 0 4px; }
 
 /* An analysis's findings before they are markers (2026-12-10): dashed, dimmer flags. */
-.finding-flags .finding-flag { border-left-style: dashed; background: rgba(250, 179, 135, 0.08); opacity: 0.85; pointer-events: none; }
+.finding-flags .finding-flag { border-left-style: dashed; background: color-mix(in srgb, var(--peach) 8%, transparent); opacity: 0.85; pointer-events: none; }
 .report-text { margin: 6px 0 0; padding: 8px; max-height: 260px; overflow: auto; background: var(--crust); border-radius: 6px; font-size: 11px; line-height: 1.4; color: var(--subtext0); white-space: pre-wrap; user-select: text; }
 
 /* Stochastic Composer, native panel (decided 2026-12-11). */
@@ -783,17 +786,17 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .folder-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
 .folder-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--subtext0); direction: rtl; text-align: left; }
 /* A destructive item in a right-click menu (Delete node). */
-.menu-item.danger .menu-label { color: #f38ba8; }
+.menu-item.danger .menu-label { color: var(--red); }
 
 /* The shortcuts panel above the status bar (decided 2026-12-15): one line for what has focus,
    or the full list ("All shortcuts"). */
-.keys-panel { flex: none; border-top: 1px solid var(--surface1); background: var(--mantle, #181825); font-size: 12px; color: var(--subtext0); }
+.keys-panel { flex: none; border-top: 1px solid var(--surface1); background: var(--mantle, var(--mantle)); font-size: 12px; color: var(--subtext0); }
 .keys-line { display: flex; align-items: flex-start; gap: 10px; padding: 5px 12px; }
 .keys-items { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 2px; }
-.keys-item .menu-keys { color: var(--yellow, #f9e2af); margin-right: 2px; }
+.keys-item .menu-keys { color: var(--yellow, var(--yellow)); margin-right: 2px; }
 /* The full list keeps the line's colours: keys yellow, words grey (decided 2026-12-16). */
 .keys-panel .shortcut-row { color: var(--subtext0); }
-.keys-panel .shortcut-row .menu-keys { color: var(--yellow, #f9e2af); }
+.keys-panel .shortcut-row .menu-keys { color: var(--yellow, var(--yellow)); }
 .keys-flex { flex: 1; }
 .keys-toggle { background: none; border: 1px solid var(--surface1); border-radius: 6px; color: var(--text); font: inherit; padding: 1px 10px; cursor: pointer; }
 .keys-toggle:hover { background: var(--surface0); }

@@ -2,7 +2,8 @@
 # Bump third_party/praat-audiotools to upstream main and redo everything derived from it, in order:
 #
 #   1. move the submodule pin to upstream main
-#   2. set PINNED_COMMIT in setup.sh (praat_setup_commit_matches_the_catalog checks it)
+#   2. set PINNED_COMMIT in install.sh and scripts/install-release.sh
+#      (install_script_pin_matches_the_catalog checks both)
 #   3. regenerate the catalog and the excluded-scripts report (convert_praat_audiotools.py)
 #   4. regenerate the Vector Chain presets into docs/vector-chain-presets/
 #      (the_vector_chain_presets_match_the_catalog checks them) and install them into
@@ -32,7 +33,9 @@ else
     echo "== praatAudioTools: ${old:0:7} -> ${new:0:7}"
 fi
 
-sed -i.bak "s/^PINNED_COMMIT=.*/PINNED_COMMIT=$new/" setup.sh && rm setup.sh.bak
+for f in install.sh scripts/install-release.sh; do
+  sed -i.bak "s/^PINNED_COMMIT=.*/PINNED_COMMIT=$new/" "$f" && rm "$f.bak"
+done
 
 echo "== catalog"
 python3 scripts/convert_praat_audiotools.py 2>&1 | grep -v -e SyntaxWarning -e 'Parsed with'

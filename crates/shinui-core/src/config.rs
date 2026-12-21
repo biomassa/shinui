@@ -98,6 +98,8 @@ pub struct Config {
     pub keybindings: HashMap<String, Vec<String>>,
     /// shinui: how much disk the node/preview result cache may use, in GB (Settings, 2026-12-10).
     pub result_cache_gb: u32,
+    /// shinui: the colour theme (View ▸ Theme, 2026-12-21): a preset name or a theme file's.
+    pub theme: String,
 }
 
 impl Default for Config {
@@ -121,6 +123,7 @@ impl Default for Config {
             max_resident_mb: 4096,
             keybindings: HashMap::new(),
             result_cache_gb: 10,
+            theme: "shinui".to_string(),
         }
     }
 }
@@ -170,6 +173,11 @@ fn default_praat_audiotools_dir() -> String {
     if manifest.is_dir() {
         return manifest.display().to_string();
     }
+    // A release install (install.sh from a release archive) puts the scripts here.
+    let installed = data_home().join("praat-audiotools");
+    if installed.is_dir() {
+        return installed.display().to_string();
+    }
     // Walk up from the executable: `target/debug/tui-wave` and `target/release/tui-wave` both
     // sit two levels below the repository root.
     if let Ok(exe) = std::env::current_exe() {
@@ -203,6 +211,62 @@ pub(crate) fn config_home() -> PathBuf {
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
     PathBuf::from(home).join(".config")
+}
+
+/// shinui's data folder, `~/.local/share/shinui` (XDG on every platform, as `config_home`): a
+/// release install keeps the app, CDP, the praatAudioTools scripts and the Vector Chain presets
+/// there.
+pub fn data_home() -> PathBuf {
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+        if !xdg.is_empty() {
+            return PathBuf::from(xdg).join("shinui");
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join(".local").join("share").join("shinui")
+}
+
+/// The theme files: `~/.config/shinui/themes/NAME.toml` is the theme NAME.
+pub fn theme_dir() -> PathBuf {
+    config_home().join("shinui").join("themes")
+}
+
+/// One theme file as read from disk, for the frontend to check (src/theme.ts). `values` is
+/// the file's table; `error` says why there is none.
+#[derive(Debug, Clone, Serialize)]
+pub struct ThemeFileRaw {
+    pub name: String,
+    pub path: String,
+    pub values: Option<toml::Table>,
+    pub error: Option<String>,
+}
+
+/// Reads every `*.toml` in the theme folder, sorted by name. Editor lock and backup files
+/// (".#name.toml") are skipped. A missing folder gives no themes.
+pub fn read_theme_files() -> Vec<ThemeFileRaw> {
+    let Ok(entries) = std::fs::read_dir(theme_dir()) else { return Vec::new() };
+    let mut out: Vec<ThemeFileRaw> = entries
+        .flatten()
+        .filter_map(|e| {
+            let file = e.file_name().to_string_lossy().into_owned();
+            if file.starts_with('.') {
+                return None;
+            }
+            let name = file.strip_suffix(".toml")?.to_string();
+            let path = e.path();
+            let shown = path.display().to_string();
+            if !path.is_file() {
+                return Some(ThemeFileRaw { name, path: shown, values: None, error: Some("not a file".into()) });
+            }
+            let read = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+            Some(match read.and_then(|t| toml::from_str::<toml::Table>(&t).map_err(|e| e.to_string().lines().next().unwrap_or("").to_string())) {
+                Ok(values) => ThemeFileRaw { name, path: shown, values: Some(values), error: None },
+                Err(error) => ThemeFileRaw { name, path: shown, values: None, error: Some(error) },
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
 }
 
 /// Where panics on threads other than the main one are recorded (see
@@ -379,6 +443,7 @@ mod tests {
             max_resident_mb: 4096,
             keybindings: HashMap::new(),
             result_cache_gb: 10,
+            theme: "shinui".to_string(),
         };
         let toml_string = toml::to_string_pretty(&config).unwrap();
         let parsed: Config = toml::from_str(&toml_string).unwrap();
@@ -484,6 +549,7 @@ mod tests {
             max_resident_mb: 4096,
             keybindings: HashMap::new(),
             result_cache_gb: 10,
+            theme: "shinui".to_string(),
         };
         config.save();
         assert_eq!(Config::load(), config);

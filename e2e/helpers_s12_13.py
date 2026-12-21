@@ -272,7 +272,7 @@ def render(s: Session, timeout: float = 150) -> None:
         "return [...document.querySelectorAll('.nw-top button')].some(b=>b.innerText.trim()==='Stop'&&!b.disabled)"),
         timeout, "render didn't finish")
     time.sleep(0.8)
-    st = s.js("const b=document.querySelector('.nw-top .nw-render');return [b.disabled, document.querySelector('.nw-top .nw-sub')?.innerText]")
+    st = s.js("const b=document.querySelector('.nw-top .nw-render');return [b.disabled, document.querySelector('.nw-status-line .nw-count')?.innerText]")
     RENDER_NOTES.append(f"after render: Render disabled={st[0]}, {st[1]!r}")
 
 

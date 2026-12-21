@@ -535,15 +535,57 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] On a narrow window the toolbar wraps onto a second line (Cache and Clear cache stay reachable).
 
 ### Drop a palette node on a port (2026-12-16)
-- [ ] Drag a node from the toolbar or the sidebar onto an outlet it fits → it lands right of the node, cabled from the outlet; the outlet's other cables stay.
+- [ ] Drag a node from the toolbar or the sidebar onto an outlet it fits → it lands right of the node, cabled from the outlet; the outlet's cables now run through it (with Analyse or Resynthesise where needed; a cable it can't feed stays as it was).
 - [ ] Drag a node onto an inlet it fits → it lands left of the node and feeds the inlet; what fed the inlet goes into the new node. One Ctrl+Z undoes it.
 - [ ] Drop Input on Output's inlet → Input feeds Output; the old source stays on the canvas, unconnected.
 - [ ] Drop Analyse on Output's inlet → Analyse → Resynthesise → Output, added without asking.
 - [ ] Drop the Picture chip on a picture outlet → a cabled Picture node; the Envelope chip on a setting's envelope inlet → an Envelope node cabled into the setting.
 - [ ] While dragging, a port the node fits lights up (white ring); a port it doesn't fit stays as is.
 
+### Drag a canvas node onto a port (2026-12-21)
+- [ ] Drag an unconnected node from the canvas onto a cabled inlet → it moves left of that node and goes in between. One Ctrl+Z puts it back, unconnected, where it was.
+- [ ] Select two cabled nodes and drag them onto a cabled outlet → the pair goes in between: the outlet feeds the first, the second feeds what the outlet fed.
+- [ ] While dragging, a dot the node (or chain) can patch into lights up. A node with cables to the rest of the patch only moves.
+
+### Cable routing (2026-12-21)
+- [ ] A cable runs around a node standing between its ends, never behind it, in wide smooth sweeps. View ▸ Orthogonal cables (off at first, remembered) switches to right angles with rounded bends, still around the nodes.
+- [ ] Cables sharing a stretch run side by side, 5 px apart.
+- [ ] A cable being dragged from an outlet is routed the same way, to the pointer.
+
+### Status line (2026-12-21)
+- [ ] The node count, need render and render messages sit in the status line at the bottom of the node window; the toolbar keeps its height when a render finishes.
+
+### Output length (2026-12-21)
+- [ ] Output ▸ Length: "Same as source" (as before), "Source +" with seconds (the chain runs on the source plus that much silence, so tails fit), "Exactly" with seconds (padded or cut to that length). 0–600 s; works for New buffer, Replace selection and File; saved in the patch.
+
+### Delete and patch through (2026-12-20)
+- [ ] Shift+Del on a node between two others → it goes; what fed it now feeds what it fed. One Ctrl+Z brings it back.
+- [ ] Right-click a node → Delete and patch through (also in the Edit menu). Deleting Analyse between Input and Resynthesise puts an Analyse back in between, silently.
+- [ ] Several selected nodes in a chain → the chain closes up; a Mixer downstream takes every source, in new inlets.
+
+### Arrange (2026-12-20)
+- [ ] Right-click the empty canvas → Flow left to right, Flow top to bottom, Tidy in place; the Arrange button after the chips and Edit ▸ Arrange offer the same. Columns (or rows) by signal depth, 60 px apart; one Ctrl+Z undoes it.
+- [ ] Tidy in place: nodes snap to a 20 px grid, nearly-aligned ones line up, overlaps are pushed apart.
+- [ ] With two or more nodes selected only those move; Envelopes sit left of the node they drive, Pictures right of their source.
+
 ## 16. General
 - [ ] Submenus open by click and by the Right key.
+
+### Number bars (2026-12-21)
+- [ ] A setting without a range (Percussive Audio Groove Creator's Tempo_BPM, default 120) → a drag moves about 1.2 per pixel, in whole numbers; with Shift 10× finer, one more decimal.
+- [ ] A small one (Min_silence_s, default 0.05) → about 0.0005 per pixel. A whole-number setting moves one per 10 px at most slowly.
+- [ ] A bar with a range (CDP, Airwindows) → the full range across the bar's width, as before.
+- [ ] Drag on past the screen's edge → the value keeps changing; the pointer is hidden while dragging and comes back where the drag began. Click, double-click to type and Ctrl+click to reset still work.
+
+### Themes (2026-12-21)
+- [ ] View ▸ Theme, in the editor and in the node window, lists shinui, the 19 presets, then the theme files with "(file)"; the kept one has a check mark.
+- [ ] Hover a theme → both windows show it; Esc → back to the kept theme.
+- [ ] Click a theme → both windows keep it; config.toml has `theme = "NAME"`, and it's there after a restart.
+- [ ] Copy docs/themes/everforest-dark.toml to ~/.config/shinui/themes/ → "everforest-dark (file)" is in the menu without a restart. Change a colour in the file while it's in use → both windows change.
+- [ ] A broken theme file (a bad colour, a missing key) → the editor's status line names the file and the error; fixing the file clears it.
+- [ ] `pkill -USR2 -x shinui` reads the theme files again.
+- [ ] The heatmap waveform (View ▸ Gradient) keeps its green, yellow and red in every theme.
+- [ ] A light theme (catppuccin-latte) → text, menus, cables and the waveform are readable.
 
 ### Shortcuts panel (2026-12-15)
 - [ ] On first start the panel shows above the status bar: one line of keys in short words.
@@ -558,3 +600,21 @@ in the gui_blocking review and planned to refine while testing.
 - [ ] Ctrl+/ and View ▸ Shortcuts panel hide and show it; × hides it.
 - [ ] Help ▸ Keyboard shortcuts opens it expanded.
 - [ ] On/off and expanded survive a restart.
+
+## 17. Install (2026-12-20)
+- [ ] `./install.sh` on a fresh Linux checkout: asks before each install, builds gently, links `~/.local/bin/shinui` and adds the menu entry; shinui starts from the menu.
+- [ ] `./install.sh` again → "already up to date", no build.
+- [ ] CDP missing → the three choices; "build CDP8 from source" fills `~/cdp` and the CDP processes run.
+- [ ] Python: the base set (with python-rtmidi), then the analysis, Qt (Generative Exploration Map) and machine-learning tiers asked separately (`--yes` never answers the 2.5 GB one). A Python without tkinter gets a warning naming the 6 window scripts.
+- [ ] On a Mac: shinui.app in ~/Applications opens; Praat processes run (praat_bin set to the Praat.app binary).
+- [ ] Themes step: ~/.config/shinui/themes exists with everforest-dark.toml (an existing file is left alone). With Noctalia installed, it asks to set up the template: templates/shinui.toml and `[theme.templates.user.shinui]` in Noctalia's config.toml (backup config.toml.bak-shinui); a second run says it is already set up.
+- [ ] `./install.sh --uninstall` removes the link (or the .app) and the menu entry; settings, Python and CDP stay.
+
+### Releases (2026-12-21)
+- [ ] Push a tag `v0.1.0` → the Release workflow builds Linux x86_64 (tar.gz + AppImage), macOS arm64 and x86_64 (tar.gz + dmg), and the CDP8 source; a draft release holds them with install-shinui.sh.
+- [ ] Actions ▸ Release ▸ Run workflow (version 0.0.0-test) → the same builds as artifacts, no release.
+- [ ] `curl -fsSL …/releases/latest/download/install-shinui.sh | bash` → finds the archive for this computer; on Linux asks program or AppImage; runs the archive's install.sh.
+- [ ] Unpack an archive, `./install.sh` → app, CDP and praatAudioTools (at the pinned commit) in ~/.local/share/shinui, `cdp_dir` set, link + menu entry (Linux) or ~/Applications/shinui.app (macOS); then Praat, Python, themes. A second run says the scripts are in place.
+- [ ] With a working CDP folder of your own in the settings → it asks: this release's CDP or yours.
+- [ ] shinui from a release finds the praatAudioTools scripts and the Vector Chain presets in ~/.local/share/shinui without settings.
+- [ ] `./install.sh --uninstall` from the archive → removes the app, menu entry, CDP, scripts and presets; keeps settings, themes and Python.

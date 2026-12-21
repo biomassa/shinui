@@ -43,6 +43,7 @@ use tauri::Manager;
 mod data;
 mod patch;
 mod recording;
+mod theme;
 
 struct AppState {
     engine: Arc<Engine>,
@@ -2317,9 +2318,13 @@ pub fn run() {
         .manage(AppState { engine, players: Mutex::new(HashMap::new()), preview: Mutex::new(None), config, clipboard: Mutex::new(Default::default()), streams: Mutex::new(HashMap::new()), audition: Mutex::new(None), stochastic: Mutex::new(None), data: data::DataState::default(), recorder: Mutex::new(Default::default()) })
         .setup(move |app| {
             forward_events(app.handle().clone(), &for_setup);
+            theme::watch(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            theme::theme_files,
+            theme::theme_saved,
+            theme::theme_save,
             test_dialogs,
             praat_pick_dir,
             praat_audio_devices,

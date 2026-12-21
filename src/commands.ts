@@ -19,11 +19,20 @@ export type MenuItem =
   /** Items built when the menu opens (e.g. the open files in Window). */
   | { dynamic: () => DynamicItem[] };
 /** A generated entry: a command, a submenu (`sub`), or a group heading (`heading`). */
+/** A submenu entry. `preview` runs while it has the focus (a theme shows on hover). */
+export interface SubItem {
+  label: string;
+  run: () => void;
+  checked?: boolean;
+  preview?: () => void;
+}
 export interface DynamicItem {
   label: string;
   run?: () => void;
   checked?: boolean;
-  sub?: { label: string; run: () => void }[];
+  sub?: SubItem[];
+  /** Called when the submenu closes without a choice, after an entry's `preview`. */
+  subCancel?: () => void;
   heading?: boolean;
   /** A dim line of text (an empty group's note). */
   note?: boolean;

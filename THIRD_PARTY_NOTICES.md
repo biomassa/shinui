@@ -192,3 +192,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Theme palettes — MIT
+
+The preset themes (src/theme.ts) use colour values from these projects. Colour values are
+included; no code is.
+
+- [Catppuccin](https://github.com/catppuccin/catppuccin), MIT license, Copyright (c) 2021
+  Catppuccin: catppuccin-mocha, -latte, -frappe, -macchiato (and shinui's own colours, which
+  are Catppuccin Mocha).
+- [tideui](https://github.com/allisonhere/tideui) by Allie Bayless, MIT license: nord, dracula,
+  gruvbox-dark, gruvbox-light, tokyo-night, tokyo-night-day, rose-pine, rose-pine-moon,
+  rose-pine-dawn, one-dark, magenta-geode, coral-sunset, lavender-fields-forever, vt100, vt52.
+- [Everforest](https://github.com/sainnhe/everforest) by sainnhe, MIT license: the example
+  theme file docs/themes/everforest-dark.toml.

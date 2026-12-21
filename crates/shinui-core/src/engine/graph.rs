@@ -102,10 +102,25 @@ pub struct ProcessNode {
     pub files: NodeFiles,
 }
 
+/// How long an Output's result is (decided 2026-12-21). `Plus` and `Exactly` give the Inputs
+/// upstream silence at their end before the chain runs ([`Graph::pad_for_lengths`]), so tails
+/// of processes that keep their input's length have room; `Exactly` then pads or cuts the
+/// result to that many seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum OutputLength {
+    #[default]
+    Source,
+    Plus(f64),
+    Exactly(f64),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum NodeKind {
     Input(InputSource),
     Output(OutputDest),
+    /// Silence appended to an Input's audio for the Output lengths downstream (one per Output,
+    /// the longest wins). Added by [`Graph::pad_for_lengths`], never by the user.
+    PadSilence { specs: Vec<OutputLength> },
     Process(ProcessNode),
     /// `pvoc anal`: audio → spectral, with this node's FFT settings.
     Analyse { pvoc: PvocSettings },
@@ -162,6 +177,8 @@ pub struct Graph {
     /// Automation curves, normalized 0–1 on both axes; parameters point at them with
     /// `ParamValue::EnvelopeRef` and they are projected onto each node's input at run time.
     pub envelopes: EnvelopeBank,
+    /// Each Output's length; an Output not in the map keeps its source's length.
+    pub output_lengths: HashMap<NodeId, OutputLength>,
     next_id: u32,
 }
 
@@ -365,6 +382,7 @@ impl Node {
         match &self.kind {
             NodeKind::Input(src) => Ok(Ports::new(vec![], Some(src.outlet()))),
             NodeKind::Output(_) => Ok(Ports::new(vec![Audio], None)),
+            NodeKind::PadSilence { .. } => Ok(Ports::new(vec![Audio], Some(Audio))),
             NodeKind::Analyse { .. } => Ok(Ports::new(vec![Audio], Some(Spectral))),
             NodeKind::Resynthesise => Ok(Ports::new(vec![Spectral], Some(Audio))),
             NodeKind::ExtractPitch => Ok(Ports::new(vec![Audio], Some(Curve))),
@@ -535,6 +553,38 @@ impl Graph {
     pub fn disconnect(&mut self, inlet: PortRef) -> Option<Edge> {
         let i = self.edges.iter().position(|e| e.to == inlet)?;
         Some(self.edges.remove(i))
+    }
+
+    /// Puts a [`NodeKind::PadSilence`] after every audio Input that feeds an Output with a
+    /// length other than `Source`. Its cables now leave from the pad. Ids are new ones past the
+    /// patch's, so they never meet a node of the patch.
+    pub fn pad_for_lengths(&mut self) {
+        let mut outs: Vec<(NodeId, OutputLength)> = self
+            .output_lengths
+            .iter()
+            .filter(|(id, l)| **l != OutputLength::Source && matches!(self.node(**id).map(|n| &n.kind), Some(NodeKind::Output(_))))
+            .map(|(id, l)| (*id, *l))
+            .collect();
+        outs.sort_by_key(|(id, _)| *id);
+        let mut specs: HashMap<NodeId, Vec<OutputLength>> = HashMap::new();
+        for (out, len) in &outs {
+            for n in self.upstream(&[*out]) {
+                if let Some(NodeKind::Input(src)) = self.node(n).map(|x| &x.kind) {
+                    if src.outlet() == PortType::Audio {
+                        specs.entry(n).or_default().push(*len);
+                    }
+                }
+            }
+        }
+        let mut inputs: Vec<(NodeId, Vec<OutputLength>)> = specs.into_iter().collect();
+        inputs.sort_by_key(|(id, _)| *id);
+        for (input, specs) in inputs {
+            let pad = self.add(NodeKind::PadSilence { specs });
+            for e in self.edges.iter_mut().filter(|e| e.from.node == input) {
+                e.from.node = pad;
+            }
+            self.edges.push(Edge { from: PortRef { node: input, port: 0 }, to: PortRef { node: pad, port: 0 } });
+        }
     }
 
     /// Every node that `targets` depend on, the targets included.

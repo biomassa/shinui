@@ -23,7 +23,7 @@
 //! submodule is cloned non-recursively on purpose.
 //!
 //! **A release build reuses the compiled archive from a small cache.** The archive is about
-//! 28 MB, and compiling it takes minutes. `setup.sh` builds in a temporary target directory
+//! 28 MB, and compiling it takes minutes. `setup.sh` (tui-wave) builds in a temporary target directory
 //! and deletes it, so without a cache every install compiles all of it again. The cache is one
 //! file in `~/.cache/tui-wave/airwindows/` (or `$XDG_CACHE_HOME`), named by a hash of everything
 //! that decides the archive: the vendored sources, `shim.cpp`, the compiler, its flags, and the

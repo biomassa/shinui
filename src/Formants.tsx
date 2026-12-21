@@ -1,6 +1,7 @@
 // Formant data in the editor (M1′ L, decided 2026-12-10): the picture over the waveform area
 // (formants: time × bins heat map over the source's length; snapshot: one envelope line, dB
 // up, bins across, unlabelled like tui-wave), and Extract Formants' band-count panel.
+import { alpha, C } from "./theme";
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { X } from "lucide-solid";
 import * as api from "./api";
@@ -48,7 +49,7 @@ export function FormantPicture(props: {
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "rgba(30, 30, 46, 0.82)";
+    ctx.fillStyle = alpha(C.base, 0.82);
     ctx.fillRect(0, 0, w, h);
     if (!v || !v.bins) return;
     if (v.windows > 1) {
@@ -79,8 +80,8 @@ export function FormantPicture(props: {
       const pad = 16;
       const yOf = (db: number) => pad + (Math.min(0, Math.max(-60, db)) / -60) * (h - 2 * pad);
       ctx.font = "10px Inter, \"Noto Sans\", sans-serif";
-      ctx.fillStyle = "#a6adc8";
-      ctx.strokeStyle = "rgba(88, 91, 112, 0.6)";
+      ctx.fillStyle = C.subtext0;
+      ctx.strokeStyle = alpha(C.surface2, 0.6);
       for (const db of [0, -20, -40, -60]) {
         ctx.beginPath();
         ctx.moveTo(0, yOf(db));
@@ -88,7 +89,7 @@ export function FormantPicture(props: {
         ctx.stroke();
         ctx.fillText(`${db} dB`, 4, yOf(db) - 3);
       }
-      ctx.strokeStyle = "#cba6f7";
+      ctx.strokeStyle = C.mauve;
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (let b = 0; b < v.bins; b++) {

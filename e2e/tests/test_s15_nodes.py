@@ -48,7 +48,7 @@ def process_menu(s):
     fresh_window(s)
     m = app.add_chip(s, "Mixer")
     items = rclick_node(s, m["id"])
-    eq([i["label"] for i in items], ["Edit all…", "Help", "Bypass", "Listen here", "Duplicate", "Disconnect all", "Delete node"], "labels")
+    eq([i["label"] for i in items], ["Edit all…", "Help", "Bypass", "Listen here", "Duplicate", "Disconnect all", "Delete node", "Delete and patch through"], "labels")
     keys = {i["label"]: i["keys"] for i in items}
     eq(keys["Help"], "F1", "Help key")
     eq(keys["Bypass"], "B", "Bypass key")
@@ -474,6 +474,12 @@ def mixer_three_legs(s):
 
 
 DROP = "Drop a palette node on a port"
+PT = "Delete and patch through"
+AR = "Arrange"
+CD = "Drag a canvas node onto a port"
+RT = "Cable routing"
+SL = "Status line"
+OL = "Output length"
 
 
 def _audio_edges(j):
@@ -494,7 +500,8 @@ def drop_on_outlet(s):
     eq(len(new), 1, "new nodes")
     m = new[0]
     j = app.patch_json(s, "dro")
-    eq(_audio_edges(j), sorted([(ns["Input"], ns["Output"], 0), (ns["Input"], m["id"], 0)]), "cables")
+    # A cabled outlet: the new node goes in between (decided 2026-12-21).
+    eq(_audio_edges(j), sorted([(ns["Input"], m["id"], 0), (m["id"], ns["Output"], 0)]), "cables")
     pos = {n["id"]: n["pos"] for n in j["nodes"]}
     assert pos[m["id"]][0] > pos[ns["Input"]][0], f"not right of Input: {pos}"
 
@@ -512,6 +519,92 @@ def drop_on_inlet(s):
     time.sleep(0.4)
     eq(sorted(n["title"] for n in app.nodes(s)), ["Input", "Output"], "nodes after one Ctrl+Z")
     eq(app.cables(s), 1, "cables after one Ctrl+Z")
+
+
+@check("15", "Shift+Del on a node between two others", PT)
+def patch_through_chain(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    m = _chip_to(s, "Mixer", f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')[0]
+    app.head(s, m["id"]).click()
+    time.sleep(0.2)
+    s.key("shift+delete")
+    time.sleep(0.5)
+    j = app.patch_json(s, "pt1")
+    eq(sorted(n["id"] for n in j["nodes"]), sorted([ns["Input"], ns["Output"]]), "nodes")
+    eq(_audio_edges(j), [(ns["Input"], ns["Output"], 0)], "cables")
+    s.key("ctrl+z")
+    time.sleep(0.4)
+    eq(len(app.nodes(s)), 3, "nodes after one Ctrl+Z")
+
+
+@check("15", "Right-click a node → Delete and patch through", PT)
+def patch_through_menu(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    a = _chip_to(s, "Analyse", f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')
+    j = app.patch_json(s, "pt2a")
+    an = [n["id"] for n in j["nodes"] if n["kind"]["type"] == "analyse"][0]
+    rs = [n["id"] for n in j["nodes"] if n["kind"]["type"] == "resynthesise"][0]
+    app.head(s, an).rclick()
+    time.sleep(0.2)
+    labels = [i["label"] for i in app.open_menu_items(s)]
+    assert "Delete and patch through" in labels, labels
+    app.click_menu_label(s, "Delete and patch through")
+    time.sleep(0.5)
+    j = app.patch_json(s, "pt2b")
+    # Input (audio) → Resynthesise (spectral): an Analyse goes back in between, silently.
+    kinds = {n["id"]: n["kind"]["type"] for n in j["nodes"]}
+    assert an not in kinds, "the Analyse was not deleted"
+    conv = [i for i, k in kinds.items() if k == "analyse"]
+    eq(len(conv), 1, "conversion nodes")
+    eq(_audio_edges(j), sorted([(ns["Input"], conv[0], 0), (conv[0], rs, 0), (rs, ns["Output"], 0)]), "cables")
+
+
+@check("15", "Right-click the empty canvas → Flow left to right", AR)
+def arrange_flow(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    m = _chip_to(s, "Mixer", f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')[0]
+    app.move_node(s, m["id"], 0, 300)
+    app.move_node(s, ns["Output"], -500, 150)
+    r = s.js("const r=document.querySelector('.nw-canvas').getBoundingClientRect();return [r.right-40,r.bottom-60]")
+    s.click_at(r[0], r[1], button=2)
+    time.sleep(0.3)
+    eq([i["label"] for i in app.open_menu_items(s)], ["Flow left to right", "Flow top to bottom", "Tidy in place"], "labels")
+    app.click_menu_label(s, "Flow left to right")
+    time.sleep(0.5)
+    pos = {n["id"]: n["pos"] for n in app.patch_json(s, "ar1")["nodes"]}
+    assert pos[ns["Input"]][0] < pos[m["id"]][0] < pos[ns["Output"]][0], pos
+    eq(pos[m["id"]][0] - pos[ns["Input"]][0], 260 + 60, "column step")
+    # The button offers the same; top to bottom puts them in rows.
+    s.by_text("Arrange", ".nw-btn", exact=True).click()
+    time.sleep(0.3)
+    app.click_menu_label(s, "Flow top to bottom")
+    time.sleep(0.5)
+    pos = {n["id"]: n["pos"] for n in app.patch_json(s, "ar2")["nodes"]}
+    assert pos[ns["Input"]][1] < pos[m["id"]][1] < pos[ns["Output"]][1], pos
+    s.key("ctrl+z")
+    time.sleep(0.4)
+    back = {n["id"]: n["pos"] for n in app.patch_json(s, "ar3")["nodes"]}
+    assert back[ns["Input"]][0] < back[m["id"]][0] < back[ns["Output"]][0], f"one Ctrl+Z: {back}"
+
+
+@check("15", "Tidy in place", AR)
+def arrange_tidy(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    app.move_node(s, ns["Output"], -300, 17)   # on top of Input, a little off its row
+    s.by_text("Arrange", ".nw-btn", exact=True).click()
+    time.sleep(0.3)
+    app.click_menu_label(s, "Tidy in place")
+    time.sleep(0.5)
+    j = app.patch_json(s, "at")
+    rects = s.js("return [...document.querySelectorAll('.nw-node')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})")
+    a, b = rects
+    assert a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], f"still overlapping: {rects}"
+    for n in j["nodes"]:
+        assert n["pos"][0] % 20 == 0 and n["pos"][1] % 20 == 0, f"not on the grid: {n['pos']}"
 
 
 @check("15", "Drop Input on Output's inlet", DROP)
@@ -673,7 +766,7 @@ SEE = "Seeds, envelope rows and errors"
 
 def _need_render(s) -> int:
     import re
-    m = re.search(r"(\d+) need render", s.text(".nw-top .nw-sub") or "")
+    m = re.search(r"(\d+) need render", s.text(".nw-status-line .nw-count") or "")
     return int(m.group(1)) if m else -1
 
 
@@ -810,7 +903,7 @@ def late_file(s):
     try:
         a.switch_main()
         win = app.node_window(a)
-        sub = lambda: a.js("return (document.querySelector('.nw-sub')||{}).innerText||''")
+        sub = lambda: a.js("return (document.querySelector('.nw-status-line .nw-count')||{}).innerText||''")
         assert "Active:" not in sub(), f"Active before any file: {sub()!r}"
         a.switch_main()
         f = fixtures.write_wav(fixtures.FIX / "late.wav", fixtures.tone(1, 440, 1))
@@ -848,3 +941,154 @@ def reopen(s):
         app.node_window(a)
     finally:
         a.close()
+
+
+def _port_xy(s, nid, css):
+    r = s.find(f'.nw-node[data-id="{nid}"] {css}').rect
+    return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+
+
+def _drag_head_to(s, nid, xy):
+    """Drags a node by its title bar until the pointer is at xy."""
+    r = app.head(s, nid).rect
+    x, y = r["x"] + 40, r["y"] + r["height"] / 2
+    s.drag((x, y), xy)
+    time.sleep(0.4)
+
+
+@check("15", "Drag an unconnected node from the canvas onto a cabled inlet", CD)
+def canvas_node_onto_inlet(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    m = app.add_chip(s, "Mixer", 0, 260)
+    before = {n["id"]: n["pos"] for n in app.patch_json(s, "cn0")["nodes"]}
+    _drag_head_to(s, m["id"], _port_xy(s, ns["Output"], '.nw-port.in[data-inlet="0"]'))
+    j = app.patch_json(s, "cn1")
+    eq(_audio_edges(j), sorted([(ns["Input"], m["id"], 0), (m["id"], ns["Output"], 0)]), "cables")
+    pos = {n["id"]: n["pos"] for n in j["nodes"]}
+    assert pos[m["id"]][0] < pos[ns["Output"]][0], f"not left of Output: {pos}"
+    s.key("ctrl+z")
+    time.sleep(0.4)
+    j = app.patch_json(s, "cn2")
+    eq(_audio_edges(j), [(ns["Input"], ns["Output"], 0)], "cables after one Ctrl+Z")
+    eq({n["id"]: n["pos"] for n in j["nodes"]}, before, "positions after one Ctrl+Z")
+
+
+@check("15", "Select two cabled nodes and drag them onto a cabled outlet", CD)
+def canvas_chain_onto_outlet(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    a = app.add_chip(s, "Mixer", -150, 300)
+    b = app.add_chip(s, "Mixer", 200, 300)
+    s.drag(_port_xy(s, a["id"], ".nw-port.out"), _port_xy(s, b["id"], '.nw-port.in[data-inlet="0"]'))
+    time.sleep(0.3)
+    eq(app.cables(s), 2, "cables before")
+    app.head(s, a["id"]).click()
+    s.click_at(*_head_xy(s, b["id"]), mods="shift")
+    _drag_head_to(s, a["id"], _port_xy(s, ns["Input"], ".nw-port.out"))
+    j = app.patch_json(s, "cc")
+    eq(_audio_edges(j), sorted([(ns["Input"], a["id"], 0), (a["id"], b["id"], 0), (b["id"], ns["Output"], 0)]), "cables")
+
+
+def _head_xy(s, nid):
+    r = app.head(s, nid).rect
+    return r["x"] + 40, r["y"] + r["height"] / 2
+
+
+@check("15", "A cable runs around a node standing between its ends", RT)
+def cable_routes_around(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    app.move_node(s, ns["Input"], -50, 0)   # room between the ends for a node
+    app.move_node(s, ns["Output"], 90, 0)
+    i, o = _port_xy(s, ns["Input"], ".nw-port.out"), _port_xy(s, ns["Output"], ".nw-port.in")
+    # An Envelope node (no audio inlet, so it isn't patched in) onto the Input → Output line.
+    m = app.add_chip(s, "Envelope", 0, 300)
+    _drag_head_to(s, m["id"], ((i[0] + o[0]) / 2 - 90, i[1] + 5))
+    eq(_audio_edges(app.patch_json(s, "rt")), [(ns["Input"], ns["Output"], 0)], "still one cable")
+    # Smooth sweeps by default (decided 2026-12-21), right angles with View ▸ Orthogonal cables.
+    eq(app.menu_item(s, "View", "Orthogonal cables")["checked"], False, "Orthogonal cables at the start")
+    _clear_of_nodes(s)
+    d = _cable_d(s)
+    assert "Q" in d and "A" not in d, f"not smooth: {d}"
+    app.menu(s, "View", "Orthogonal cables")
+    time.sleep(0.3)
+    try:
+        eq(app.menu_item(s, "View", "Orthogonal cables")["checked"], True, "after the click")
+        _clear_of_nodes(s)
+        d = _cable_d(s)
+        import re
+        cmds = re.findall(r"([MLA])([^MLA]*)", d)
+        assert {c for c, _ in cmds} <= {"M", "L", "A"}, d
+        assert any(c == "A" for c, _ in cmds), f"no rounded bends: {d}"
+        prev = None
+        for c, args in cmds:
+            nums = [float(v) for v in re.findall(r"-?[\d.]+", args)]
+            end = nums[-2:]
+            if c == "L" and prev:
+                assert abs(end[0] - prev[0]) < 0.01 or abs(end[1] - prev[1]) < 0.01, f"slanted segment {prev}→{end} in {d}"
+            if c == "A":
+                assert nums[0] <= 10.01, f"bend radius {nums[0]}"
+            prev = end
+    finally:
+        app.menu(s, "View", "Orthogonal cables")   # back to the default for the other tests
+
+
+def _cable_d(s):
+    return s.js("return document.querySelector('svg.nw-cables path.nw-cable').getAttribute('d')")
+
+
+def _clear_of_nodes(s):
+    r = s.js("""const p=document.querySelector('svg.nw-cables path.nw-cable'); const L=p.getTotalLength(); const m=p.getScreenCTM();
+        const pts=[]; for(let k=0;k<=200;k++){const q=p.getPointAtLength(L*k/200); const t=new DOMPoint(q.x,q.y).matrixTransform(m); pts.push([t.x,t.y]);}
+        const rects=[...document.querySelectorAll('.nw-node')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]});
+        return {pts, rects}""")
+    for x, y in r["pts"]:
+        for l, t, rr, b in r["rects"]:
+            assert not (l + 3 < x < rr - 3 and t + 3 < y < b - 3), f"cable point {(x, y)} inside a node {(l, t, rr, b)}"
+
+
+@check("15", "The node count, need render and render messages sit in the status line", SL)
+def status_line(s):
+    fresh_window(s)
+    eq(s.exists(".nw-top .nw-sub") and "need render" in (s.text(".nw-top") or ""), False, "summary still in the toolbar")
+    has(s.text(".nw-status-line .nw-count") or "", "need render", "status line")
+    h = s.js("return getComputedStyle(document.querySelector('.nw-status-line')).height")
+    eq(h, "28px", "status line height")
+
+
+def _wav_secs(path):
+    import wave
+    with wave.open(str(path)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def _set_length(s, nid, how, secs=None):
+    import helpers_s12_13 as h12
+    h12.node_choice(s, nid, "Length", how)
+    if secs is not None:
+        inp = s.find(f'.nw-node[data-id="{nid}"] .nw-length .nw-num')
+        s.js("arguments[0].value=arguments[1]; arguments[0].dispatchEvent(new Event('change',{bubbles:true}))", inp, str(secs))
+        time.sleep(0.4)
+
+
+@check("15", "Output ▸ Length", OL, timeout=400)
+def output_length(s):
+    import fixtures
+    src = fixtures.FIX / "ce-src.wav"
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    eq(s.js(f"""return [...document.querySelectorAll('.nw-node[data-id="{ns["Output"]}"] .prm-oneline')].map(r=>r.querySelector('span').innerText.trim())"""), ["To", "Length"], "Output rows")
+    base = _wav_secs(src)
+    _set_length(s, ns["Output"], "Source +", 2)
+    _render_audio(s, src, "len-plus")
+    got = _wav_secs(fixtures.FIX / "len-plus.wav")
+    assert abs(got - (base + 2)) < 0.01, f"Source + 2 s: {got} s from a {base} s source"
+    s.switch([x for x in s.handles() if x != s.main][0])
+    _set_length(s, ns["Output"], "Exactly", 0.5)
+    _render_audio(s, src, "len-exact")
+    got = _wav_secs(fixtures.FIX / "len-exact.wav")
+    assert abs(got - 0.5) < 0.01, f"Exactly 0.5 s: {got} s"
+    j = app.patch_json(s, "len")
+    out = next(n for n in j["nodes"] if n["kind"]["type"] == "output")
+    eq(out["kind"].get("length"), {"type": "exactly", "secs": 0.5}, "saved length")

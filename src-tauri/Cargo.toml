@@ -19,3 +19,7 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 shinui-core = { path = "../crates/shinui-core" }
 trash = "5"
+notify = "8"
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"

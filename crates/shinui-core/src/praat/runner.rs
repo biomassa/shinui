@@ -974,7 +974,7 @@ pub fn catalog_commit() -> Option<&'static str> {
 ///
 /// Reads `.git` directly rather than shelling out to `git`: this runs on a UI path, `git` may
 /// not be installed, and the two files involved are trivial to parse. A detached HEAD — which is
-/// what `setup.sh` produces, since this is a pinned dependency — holds the SHA
+/// what `install.sh` produces, since this is a pinned dependency — holds the SHA
 /// itself; a branch holds `ref: refs/heads/...`, which is one more file read.
 pub fn checkout_commit(dir: &Path) -> Option<String> {
     let head = std::fs::read_to_string(dir.join(".git").join("HEAD")).ok()?;
@@ -1014,11 +1014,9 @@ pub fn checkout_staleness(dir: &Path) -> Option<(String, String)> {
 
 /// What to tell a user who has no praatAudioTools scripts. Named once so every path that can
 /// report the condition says the same thing.
-pub const SETUP_HINT: &str = "About 439 of this app's processes are scripts from the \
-praatAudioTools project, which the packages do not bundle. Run setup.sh to fetch them: it is \
-in /usr/share/tui-wave/ if you installed a .deb or .rpm, beside the binary if you unpacked a \
-tarball, and attached to every release at https://github.com/biomassa/tui-wave/releases. Or \
-set praat_audiotools_dir in the config to your own checkout.";
+pub const SETUP_HINT: &str = "About 540 of shinui's processes are praatAudioTools scripts, which \
+shinui does not include. Run install.sh again (from the source folder or the release archive) to \
+get them, or set praat_audiotools_dir in config.toml to your own copy.";
 
 pub fn validate_audiotools_dir(dir: &Path) -> Result<(), String> {
     // An empty path renders as nothing at all, so the generic message below became the
@@ -2983,8 +2981,8 @@ mod tests {
     /// that forgets to regenerate the catalog would otherwise ship exactly that.
     ///
     /// Reads the gitlink from the index (`git ls-files -s`), which is the pin a clone checks
-    /// out, not the commit the working checkout happens to be on. (tui-wave checked the
-    /// `PINNED_COMMIT` in its `setup.sh` instead; shinui has no such script.)
+    /// out, not the commit the working checkout happens to be on. `install.sh` carries the
+    /// same pin as `PINNED_COMMIT`; see the test after this one.
     #[test]
     fn praat_submodule_pin_matches_the_catalog() {
         let expected = catalog_commit().expect("the catalog header names its source commit");
@@ -3004,6 +3002,19 @@ mod tests {
              generated from {expected}: check the submodule out at the catalog's commit and \
              `git add` it, or regenerate the catalog"
         );
+    }
+
+    /// `install.sh` checks the submodule against its own `PINNED_COMMIT` (and
+    /// `scripts/bump-praat.sh` moves it), so it must name the catalog's commit too.
+    #[test]
+    fn install_script_pin_matches_the_catalog() {
+        let expected = catalog_commit().expect("the catalog header names its source commit");
+        // The source installer and the release archive's installer.
+        for name in ["install.sh", "scripts/install-release.sh"] {
+            let script = std::fs::read_to_string(std::path::Path::new(crate::REPO_ROOT).join(name)).expect("the install script");
+            let pinned = script.lines().find_map(|l| l.strip_prefix("PINNED_COMMIT=")).expect("a PINNED_COMMIT= line");
+            assert_eq!(pinned.trim(), expected, "{name}'s PINNED_COMMIT is not the catalog's commit");
+        }
     }
 
     /// The Vector Chain presets in `docs/vector-chain-presets/` were generated from the commit the

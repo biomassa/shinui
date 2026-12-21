@@ -519,6 +519,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
                     min={min}
                     max={max}
                     step={(k.step as number) || null}
+                    scale={typeof k.default === "number" ? k.default : null}
                     integer={!!k.integer}
                     exponential={!!log}
                     onChange={(x) => setValue(i, { Number: x })}
@@ -585,6 +586,7 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
                   min={min}
                   max={max}
                   step={(k.step as number) || null}
+                  scale={typeof k.default === "number" ? k.default : null}
                   integer={!!k.integer}
                   exponential={!!log}
                   onChange={(x) => setValue(i, { Number: x })}

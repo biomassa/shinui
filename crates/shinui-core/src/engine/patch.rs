@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::buffers::BufferId;
 use crate::engine::data::DataId;
-use crate::engine::graph::{Graph, GraphError, InputSource, NodeFiles, NodeId, NodeKind, OutputDest, PortRef, PortType, ProcessLookup, ProcessNode};
+use crate::engine::graph::{Graph, GraphError, InputSource, NodeFiles, NodeId, NodeKind, OutputDest, OutputLength, PortRef, PortType, ProcessLookup, ProcessNode};
 use crate::model::cdp::pipeline::FormantExtractionMode;
 use crate::model::cdp::def::ParamValue;
 use crate::model::cdp::envelope_bank::EnvelopeBank;
@@ -44,7 +44,12 @@ pub struct PatchNode {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PatchKind {
     Input { source: PatchSource },
-    Output { dest: PatchDest },
+    Output {
+        dest: PatchDest,
+        /// Older patches have none: the source's length.
+        #[serde(default)]
+        length: PatchLength,
+    },
     Process {
         key: String,
         values: Vec<ParamValue>,
@@ -91,6 +96,35 @@ fn data_name(ty: PortType) -> &'static str {
         PortType::Formants => "formants",
         PortType::Snapshot => "snapshot",
         _ => "curve",
+    }
+}
+
+/// An Output's Length (decided 2026-12-21): see `OutputLength`.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PatchLength {
+    #[default]
+    Source,
+    Plus { secs: f64 },
+    Exactly { secs: f64 },
+}
+
+impl PatchLength {
+    /// Seconds are kept within 0–600, as the node window offers.
+    fn to_length(self) -> OutputLength {
+        let c = |s: f64| if s.is_finite() { s.clamp(0.0, 600.0) } else { 0.0 };
+        match self {
+            PatchLength::Source => OutputLength::Source,
+            PatchLength::Plus { secs } => OutputLength::Plus(c(secs)),
+            PatchLength::Exactly { secs } => OutputLength::Exactly(c(secs)),
+        }
+    }
+    fn from_length(l: OutputLength) -> Self {
+        match l {
+            OutputLength::Source => PatchLength::Source,
+            OutputLength::Plus(secs) => PatchLength::Plus { secs },
+            OutputLength::Exactly(secs) => PatchLength::Exactly { secs },
+        }
     }
 }
 
@@ -166,7 +200,7 @@ impl PatchKind {
     fn to_kind(&self) -> NodeKind {
         match self {
             PatchKind::Input { source } => NodeKind::Input(source.to_source()),
-            PatchKind::Output { dest } => NodeKind::Output(dest.to_dest()),
+            PatchKind::Output { dest, .. } => NodeKind::Output(dest.to_dest()),
             PatchKind::Process { key, values, seed, inlets, photo } => NodeKind::Process(ProcessNode {
                 key: key.clone(),
                 values: values.clone(),
@@ -187,7 +221,9 @@ impl PatchKind {
     fn from_kind(k: &NodeKind) -> Self {
         match k {
             NodeKind::Input(s) => PatchKind::Input { source: PatchSource::from_source(s) },
-            NodeKind::Output(d) => PatchKind::Output { dest: PatchDest::from_dest(d) },
+            NodeKind::Output(d) => PatchKind::Output { dest: PatchDest::from_dest(d), length: PatchLength::Source },
+            // Never in a patch: Graph::pad_for_lengths adds it, and from_graph leaves it out.
+            NodeKind::PadSilence { .. } => PatchKind::Resynthesise,
             NodeKind::Process(p) => PatchKind::Process {
                 key: p.key.clone(),
                 values: p.values.clone(),
@@ -227,6 +263,12 @@ impl Patch {
             }
         }
         g.envelopes = self.envelopes.clone();
+        for n in &self.nodes {
+            if let PatchKind::Output { length, .. } = &n.kind {
+                g.output_lengths.insert(NodeId(n.id), length.to_length());
+            }
+        }
+        g.pad_for_lengths();
         if let Some(v) = self.variation {
             for n in &self.nodes {
                 let Some(node) = g.node_mut(NodeId(n.id)) else { continue };
@@ -243,8 +285,31 @@ impl Patch {
 
     pub fn from_graph(g: &Graph) -> Self {
         Patch {
-            nodes: g.nodes().iter().map(|n| PatchNode { id: n.id.0, kind: PatchKind::from_kind(&n.kind), bypass: n.bypass, pos: n.pos }).collect(),
-            edges: g.edges().iter().map(|e| PatchEdge { from: e.from.node.0, to: e.to.node.0, inlet: e.to.port }).collect(),
+            nodes: g
+                .nodes()
+                .iter()
+                .filter(|n| !matches!(n.kind, NodeKind::PadSilence { .. }))
+                .map(|n| {
+                    let mut kind = PatchKind::from_kind(&n.kind);
+                    if let PatchKind::Output { length, .. } = &mut kind {
+                        *length = PatchLength::from_length(g.output_lengths.get(&n.id).copied().unwrap_or_default());
+                    }
+                    PatchNode { id: n.id.0, kind, bypass: n.bypass, pos: n.pos }
+                })
+                .collect(),
+            // A pad's cables leave from its Input again.
+            edges: {
+                let is_pad = |id: NodeId| matches!(g.node(id).map(|n| &n.kind), Some(NodeKind::PadSilence { .. }));
+                let source_of = |id: NodeId| g.edges().iter().find(|e| e.to.node == id).map_or(id, |e| e.from.node);
+                g.edges()
+                    .iter()
+                    .filter(|e| !is_pad(e.to.node))
+                    .map(|e| {
+                        let from = if is_pad(e.from.node) { source_of(e.from.node) } else { e.from.node };
+                        PatchEdge { from: from.0, to: e.to.node.0, inlet: e.to.port }
+                    })
+                    .collect()
+            },
             envelopes: g.envelopes.clone(),
             variation: None,
         }
@@ -275,7 +340,7 @@ mod tests {
                     bypass: false,
                     pos: (100.0, 0.0),
                 },
-                PatchNode { id: ids[2], kind: PatchKind::Output { dest: PatchDest::NewBuffer }, bypass: false, pos: (200.0, 0.0) },
+                PatchNode { id: ids[2], kind: PatchKind::Output { dest: PatchDest::NewBuffer, length: PatchLength::Source }, bypass: false, pos: (200.0, 0.0) },
             ],
             edges: vec![PatchEdge { from: ids[0], to: ids[1], inlet: 0 }, PatchEdge { from: ids[1], to: ids[2], inlet: 0 }],
             envelopes: EnvelopeBank::default(),
@@ -331,4 +396,36 @@ mod tests {
         assert!(problems.contains(&PatchProblem::DuplicateNode(1)));
         assert!(matches!(problems.iter().find(|p| matches!(p, PatchProblem::Edge { .. })), Some(PatchProblem::Edge { index: 2, error: GraphError::InletTaken { .. } })));
     }
+
+    /// An Output with a Length puts silence after the Inputs upstream; the patch itself, saved
+    /// again, has no pad node and keeps the length (decided 2026-12-21).
+    #[test]
+    fn output_length_pads_the_inputs_upstream_only() {
+        let src = PatchKind::Input { source: PatchSource::File { path: "/x.wav".into() } };
+        let out = |length| PatchKind::Output { dest: PatchDest::NewBuffer, length };
+        let p = Patch {
+            nodes: vec![
+                PatchNode { id: 1, kind: src.clone(), bypass: false, pos: (0.0, 0.0) },
+                PatchNode { id: 2, kind: out(PatchLength::Plus { secs: 3.0 }), bypass: false, pos: (0.0, 0.0) },
+                PatchNode { id: 3, kind: src, bypass: false, pos: (0.0, 0.0) },
+                PatchNode { id: 4, kind: out(PatchLength::Source), bypass: false, pos: (0.0, 0.0) },
+            ],
+            edges: vec![PatchEdge { from: 1, to: 2, inlet: 0 }, PatchEdge { from: 3, to: 4, inlet: 0 }],
+            envelopes: Default::default(),
+            variation: None,
+        };
+        let (g, problems) = p.to_graph(&std::collections::HashMap::<String, crate::model::cdp::def::ProcessDef>::new());
+        assert!(problems.is_empty(), "{problems:?}");
+        let pads: Vec<_> = g.nodes().iter().filter(|n| matches!(n.kind, NodeKind::PadSilence { .. })).collect();
+        assert_eq!(pads.len(), 1, "only the Input feeding the lengthened Output");
+        let pad = pads[0].id;
+        assert!(g.edges().iter().any(|e| e.from.node == NodeId(1) && e.to.node == pad));
+        assert!(g.edges().iter().any(|e| e.from.node == pad && e.to.node == NodeId(2)));
+        assert!(g.edges().iter().any(|e| e.from.node == NodeId(3) && e.to.node == NodeId(4)));
+        let back = Patch::from_graph(&g);
+        assert_eq!(back.nodes.len(), 4);
+        assert_eq!(back.edges.len(), 2);
+        assert!(back.nodes.iter().any(|n| n.kind == PatchKind::Output { dest: PatchDest::NewBuffer, length: PatchLength::Plus { secs: 3.0 } }));
+    }
+
 }

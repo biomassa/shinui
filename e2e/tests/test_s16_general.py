@@ -6,6 +6,8 @@ from fixtures import make_all
 from harness import check, eq, has
 
 SUB = "Shortcuts panel"
+TH = "Themes"
+NB = "Number bars"
 PROFILE = "s16"
 F = {}
 
@@ -190,3 +192,150 @@ def survives(s):
         assert not b.exists(".keys-panel"), "hidden not kept after restart"
     finally:
         b.close()
+
+
+# ---- themes (2026-12-21) -----------------------------------------------------------------------
+
+def _node(s):
+    """Switches to the node window, opening it the first time."""
+    hs = [h for h in s.handles() if h != s.main]
+    if hs:
+        s.switch(hs[0])
+    else:
+        app.node_window(s)
+
+
+def _base(s):
+    return s.js("return getComputedStyle(document.documentElement).getPropertyValue('--base').trim()")
+
+
+def _open_theme_menu(s):
+    s.by_text("View", ".menubar .menu-title", exact=True).click()
+    time.sleep(0.2)
+    s.by_text("Theme", ".menu-pop .menu-item").click()
+    time.sleep(0.2)
+    return [t.strip() for t in s.texts(".menu-sub .menu-item .menu-label")]
+
+
+def _sub_item(s, label):
+    return s.js("""for (const e of document.querySelectorAll('.menu-sub .menu-item'))
+        if (e.querySelector('.menu-label').innerText.trim()===arguments[0]) return e; return null""", label)
+
+
+def _close_menu(s):
+    s.key("esc")
+    s.key("esc")
+    time.sleep(0.2)
+
+
+@check("16", "View ▸ Theme, in the editor and in the node window", TH)
+def theme_menu(s):
+    s.switch_main()
+    names = _open_theme_menu(s)
+    eq(names[:3], ["shinui", "catppuccin-mocha", "catppuccin-latte"], "first themes")
+    eq(len(names), 20, "themes without files")
+    checked = s.js("return [...document.querySelectorAll('.menu-sub .menu-item')].filter(e=>e.querySelector('.menu-check svg')).map(e=>e.innerText.trim())")
+    eq(checked, ["shinui"], "checked")
+    _close_menu(s)
+    _node(s)
+    eq(len(_open_theme_menu(s)), 20, "node window themes")
+    _close_menu(s)
+    s.switch_main()
+
+
+@check("16", "Hover a theme", TH)
+def theme_hover(s):
+    s.switch_main()
+    eq(_base(s), "#1e1e2e", "base at the start")
+    _open_theme_menu(s)
+    _sub_item(s, "nord").hover()
+    time.sleep(0.4)
+    eq(_base(s), "#2e3440", "base while nord is hovered")
+    s.key("esc")
+    s.key("esc")
+    time.sleep(0.4)
+    eq(_base(s), "#1e1e2e", "base after Esc")
+
+
+@check("16", "Click a theme", TH)
+def theme_keep(s):
+    s.switch_main()
+    _open_theme_menu(s)
+    _sub_item(s, "catppuccin-latte").click()
+    time.sleep(0.6)
+    try:
+        eq(_base(s), "#eff1f5", "editor base")
+        cfg = (s.prof / "config" / "shinui" / "config.toml").read_text()
+        has(cfg, 'theme = "catppuccin-latte"', "config.toml")
+        _node(s)
+        eq(_base(s), "#eff1f5", "node window base")
+    finally:
+        s.switch_main()
+        _open_theme_menu(s)
+        _sub_item(s, "shinui").click()
+        time.sleep(0.4)
+
+
+@check("16", "Copy docs/themes/everforest-dark.toml", TH)
+def theme_file_live(s):
+    import shutil
+    from pathlib import Path
+    s.switch_main()
+    d = s.prof / "config" / "shinui" / "themes"
+    d.mkdir(parents=True, exist_ok=True)
+    src = Path(__file__).resolve().parents[2] / "docs" / "themes" / "everforest-dark.toml"
+    shutil.copy(src, d / "everforest-dark.toml")
+    try:
+        s.wait(lambda: "everforest-dark (file)" in (_open_theme_menu(s) or []) or _close_menu(s), 5, "file theme not listed")
+        _close_menu(s)   # the list may be rebuilt while open; pick from a fresh one
+        time.sleep(0.5)
+        _open_theme_menu(s)
+        _sub_item(s, "everforest-dark (file)").click()
+        time.sleep(0.4)
+        eq(_base(s), "#2d353b", "everforest base")
+        t = (d / "everforest-dark.toml").read_text().replace('"#2d353b"', '"#303030"')
+        (d / "everforest-dark.toml").write_text(t)
+        s.wait(lambda: _base(s) == "#303030" or None, 5, "edited file not shown")
+    finally:
+        _open_theme_menu(s)
+        _sub_item(s, "shinui").click()
+        time.sleep(0.3)
+        (d / "everforest-dark.toml").unlink(missing_ok=True)
+
+
+@check("16", "A broken theme file", TH)
+def theme_file_error(s):
+    s.switch_main()
+    d = s.prof / "config" / "shinui" / "themes"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / "broken.toml"
+    f.write_text('background = "#123"\n')
+    try:
+        msg = s.wait(lambda: s.js("return (document.querySelector('footer.status .status-error')||{}).innerText||null"), 5, "no error in the status line")
+        has(msg, "broken.toml", "error")
+        f.unlink()
+        s.wait(lambda: not s.exists("footer.status .status-error") or None, 5, "error stayed after the file went")
+    finally:
+        f.unlink(missing_ok=True)
+
+
+@check("16", "A setting without a range", NB)
+def bar_drag_scaled(s):
+    import helpers_s12_13 as h12
+    _node(s)
+    s.clear_answers()
+    s.answer("Don't save")
+    s.by_text("New", ".nw-top .nw-btn", exact=True).click()
+    time.sleep(0.4)
+    s.clear_answers()
+    p = h12.nw_search_drag(s, "percussive audio groove", "Percussive Audio Groove Creator", h12.canvas_pt(s, 0.5, 0.3))
+    bar = s.find(f'.nw-node[data-id="{p["id"]}"] .bar-field[aria-label="Tempo_BPM"]')
+    val = lambda: float(s.js("return arguments[0].getAttribute('aria-valuenow')", bar))
+    eq(val(), 120.0, "default")
+    r = bar.rect
+    x, y = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+    s.drag((x, y), (x + 50, y), steps=10)
+    time.sleep(0.3)
+    v = val()
+    assert 170 <= v <= 190, f"50 px moved 120 to {v}"
+    eq(v, round(v), "whole numbers while dragging")

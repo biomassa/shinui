@@ -36,7 +36,7 @@ import type { Command, MenuDef } from "./commands";
 import { matches, showKey } from "./commands";
 import { getVersion } from "@tauri-apps/api/app";
 import { hms, niceStep, rulerLabel } from "./format";
-import { C, ROLE } from "./theme";
+import { alpha, C, ROLE, startTheme, themeError, themeMenu, themeVersion } from "./theme";
 
 const GUTTER = 60; // dB scale and "Ch n" width, px
 const SCROLLBAR = 12; // vertical lane scrollbar width, px
@@ -69,7 +69,6 @@ const BUILTIN_TITLE: Record<string, string> = {
 };
 /** tui-wave's keys where they're free here (decided 2026-12-09). */
 /** Head/tail marks (M1′ F): orange, apart from the peach markers. */
-const HT_COLOR = "#fe8019";
 
 const BUILTIN_KEYS: Record<string, string> = {
   builtin_reverse: "Ctrl+R", builtin_normalize: "Ctrl+N", builtin_gain: "Ctrl+G", builtin_trim: "Ctrl+T", builtin_mix_to_mono: "Ctrl+M",
@@ -564,6 +563,7 @@ export default function App() {
 
   // ---- keyboard, drag-and-drop, resize ------------------------------------------------------
 
+  onMount(() => void startTheme());
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -819,6 +819,7 @@ export default function App() {
     const scale = ampScale();
     const heat = gradient();
     summaryTick();
+    themeVersion();
     const token = ++drawToken;
     if (!waveCanvas || w === 0 || h === 0) return;
 
@@ -986,14 +987,14 @@ export default function App() {
     }
     // Marker lines (peach), the one being dragged where it is now.
     const dm = dragMarker();
-    ctx.fillStyle = "#fab387";
+    ctx.fillStyle = C.peach;
     for (const m of markerList()) {
       const pos = dm && dm.from === m.position ? dm.at : m.position;
       const mx = Math.round(xOfFrame(pos));
       if (mx >= 0 && mx <= waveW()) ctx.fillRect(mx, 0, 1, h);
     }
     // An analysis's findings: peach, dashed (not yet markers).
-    ctx.fillStyle = "rgba(250, 179, 135, 0.7)";
+    ctx.fillStyle = alpha(C.peach, 0.7);
     for (const [at] of findings() ?? []) {
       const mx = Math.round(xOfFrame(at));
       if (mx < 0 || mx > waveW()) continue;
@@ -1001,7 +1002,7 @@ export default function App() {
     }
     // Head/tail marks: orange, dashed (decided 2026-12-10).
     const dh = dragHt();
-    ctx.fillStyle = HT_COLOR;
+    ctx.fillStyle = C.orange;
     for (const p of htList()) {
       const pos = dh && dh.from === p ? dh.at : p;
       const mx = Math.round(xOfFrame(pos));
@@ -2148,6 +2149,7 @@ export default function App() {
         { separator: true },
         { command: "ruler" },
         { command: "gradient" },
+        { dynamic: themeMenu },
         { separator: true },
         { command: "sidebar" },
         { command: "shortcutsPanel" },
@@ -2957,6 +2959,11 @@ export default function App() {
         </div>
       </Show>
       <footer class="status">
+        <Show when={themeError()}>
+          <span class="status-flag status-error" title={themeError()!}>
+            {themeError()}
+          </span>
+        </Show>
         <Show when={file()}>
           {(f) => (
             <>

@@ -355,9 +355,14 @@ fn tui_wave_chains_dir() -> std::path::PathBuf {
     config.join("tui-wave").join("cdp_chains")
 }
 
-/// The Vector Chain presets (repository `docs/`; packaging will bundle them as a resource).
+/// The Vector Chain presets: the repository's `docs/` for a build from source, else the data
+/// folder where a release install puts them.
 fn vector_chains_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/vector-chain-presets")
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/vector-chain-presets");
+    if source.is_dir() {
+        return source;
+    }
+    shinui_core::config::data_home().join("vector-chain-presets")
 }
 
 fn chains_in(dir: &std::path::Path, group: &'static str) -> Vec<ChainEntry> {

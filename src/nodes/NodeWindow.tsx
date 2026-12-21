@@ -16,6 +16,8 @@ import ParamList, { labelOf, nodeParams, visibleParams } from "../ParamList";
 import RowMenu, { type RowMenuItem } from "../RowMenu";
 import CurveEditor from "./CurveEditor";
 import MarkerLane from "./MarkerLane";
+import { C, startTheme, themeMenu } from "../theme";
+import { distanceTo, MARGIN, midpoint, roundedPath, routeAll, smoothPath, type Pt, type Rect, type Req } from "./route";
 import BarField, { EnvBar } from "../BarField";
 import ArcsEditor, { ArcsThumb, type Arc, type ArcsSpec } from "../ArcsEditor";
 import { TableGrid, type TableColumn } from "../TableEditor";
@@ -63,6 +65,12 @@ import {
 import "./nodes.css";
 
 const NODE_W = 260;
+/** The Arrange choices, in the Edit menu, the canvas menu and the toolbar button (2026-12-20). */
+const ARRANGE_ITEMS: { label: string; how: "lr" | "tb" | "tidy" }[] = [
+  { label: "Flow left to right", how: "lr" },
+  { label: "Flow top to bottom", how: "tb" },
+  { label: "Tidy in place", how: "tidy" },
+];
 /** Settings shown inside a node; the rest are under "Edit all" (decided 2026-12-08). */
 const SHOWN = 10;
 const PORT_Y0 = 18;
@@ -73,14 +81,29 @@ const FOLDER_KEY = "shinui.patchFolder";
 const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192, 16384];
 const OVERLAPS = [1, 2, 3, 4];
 // Pitch curve green, formants mauve, snapshot mauve dashed (decided 2026-12-10).
-const TYPE_COLOR: Record<PortType, string> = { audio: "#89dceb", spectral: "#fab387", audioSet: "#89dceb", envelope: "#f9e2af", curve: "#a6e3a1", formants: "#cba6f7", snapshot: "#cba6f7" };
+/** Port and cable colours by type; they follow the theme. */
+const TYPE_COLOR: Record<PortType, string> = {
+  get audio() { return C.sky; },
+  get spectral() { return C.peach; },
+  get audioSet() { return C.sky; },
+  get envelope() { return C.yellow; },
+  get curve() { return C.green; },
+  get formants() { return C.mauve; },
+  get snapshot() { return C.mauve; },
+};
 /** Picture outlets and cables (decided 2026-12-09). */
-const PICTURE_COLOR = "#b4befe";
+const pictureColor = () => C.lavender;
 /** A Praat drawing switch, by name: the core's `praat::plan::is_picture_toggle_name`. */
 const isPictureToggleName = (name: string) => ["draw", "show", "visuali"].some((p) => name.toLowerCase().startsWith(p));
 /** A drawing switch: by name, but never a toggle that opens a settings page (2026-12-14). */
 const isPictureToggle = (p: { kind: string; name: string }) => p.kind === "toggle" && isPictureToggleName(p.name) && !(p as unknown as { praat_page_toggle?: boolean }).praat_page_toggle;
-const BACKEND_COLOR: Record<string, string> = { cdp: "#89b4fa", praat: "#cba6f7", airwindows: "#94e2d5", native: "#a6e3a1", builtin: "#f5c2e7" };
+const BACKEND_COLOR: Record<string, string> = {
+  get cdp() { return C.blue; },
+  get praat() { return C.mauve; },
+  get airwindows() { return C.teal; },
+  get native() { return C.green; },
+  get builtin() { return C.pink; },
+};
 
 /** What the larger curve editor edits: an Envelope module, or a setting's own curve. */
 type CurveTarget = { module: number } | { own: [number, number] } | { bp: [number, number] } | { lane: [number, number] };
@@ -436,6 +459,7 @@ export default function NodeWindow() {
     void refreshCache();
   }
 
+  onMount(() => void startTheme());
   onMount(() => {
     void Promise.all([loadProcesses(), refreshBuffers(), refreshCache()]).then(() => {
       retargetStaleInputs();
@@ -668,6 +692,267 @@ export default function NodeWindow() {
     });
   }
 
+  /** Delete and patch through (decided 2026-12-20): the selected nodes go; what fed them is
+   *  cabled to what they fed. A chain of selected nodes closes up. A Mixer downstream takes
+   *  every source, in new inlets; any other inlet takes the first. Audio ↔ spectral gets
+   *  Analyse / Resynthesise in between, silently; a type that can't be converted stays apart. */
+  function deleteAndPatchThrough() {
+    const gone = selected();
+    if (!gone.size) return;
+    const signal = (e: PEdge) => e.param === undefined && !e.pic;
+    // The outside sources behind a selected node, through any selected nodes, by inlet.
+    const sourcesOf = (id: number, seen = new Set<number>()): number[] => {
+      if (seen.has(id)) return [];
+      seen.add(id);
+      const out: number[] = [];
+      for (const e of patch.edges.filter((x) => x.to === id && signal(x)).sort((a, b) => a.inlet - b.inlet)) {
+        for (const s of gone.has(e.from) ? sourcesOf(e.from, seen) : [e.from]) if (!out.includes(s)) out.push(s);
+      }
+      return out;
+    };
+    type Link = { from: number; to: number; inlet: number };
+    const links: Link[] = [];
+    const extra = new Map<number, number>(); // Mixer id → next free inlet
+    for (const e of patch.edges.filter((x) => gone.has(x.from) && !gone.has(x.to) && signal(x))) {
+      const srcs = sourcesOf(e.from);
+      if (!srcs.length) continue;
+      const t = node(e.to);
+      const mixer = t?.kind.type === "process" && t.kind.key === MIXER_KEY;
+      links.push({ from: srcs[0], to: e.to, inlet: e.inlet });
+      if (!mixer) continue;
+      let next = extra.get(e.to) ?? patch.edges.filter((x) => x.to === e.to && signal(x)).reduce((m, x) => Math.max(m, x.inlet + 1), 0);
+      for (const s of srcs.slice(1)) links.push({ from: s, to: e.to, inlet: next++ });
+      extra.set(e.to, next);
+    }
+    remember();
+    batch(() => {
+      setPatch(
+        produce((p) => {
+          let id = nextId(p);
+          const add: PEdge[] = [];
+          for (const l of links) {
+            const a = p.nodes.find((n) => n.id === l.from);
+            const b = p.nodes.find((n) => n.id === l.to);
+            if (!a || !b) continue;
+            const from = outletType(a);
+            const to = b.kind.type === "process" && b.kind.key === MIXER_KEY ? "audio" : inletTypes(b)[l.inlet];
+            if (!from || !to) continue;
+            if (accepts(from, to, b.kind.type === "process" ? { type: b.kind.type, key: b.kind.key } : { type: b.kind.type }, inletTypes(b).length)) {
+              add.push({ from: l.from, to: l.to, inlet: l.inlet });
+              continue;
+            }
+            const via = conversion(from, to);
+            if (!via) continue;
+            const c = id++;
+            const kind: Kind = via === "analyse" ? { type: "analyse", points: 1024, overlap: 3 } : { type: "resynthesise" };
+            p.nodes.push({ id: c, kind, bypass: false, pos: [Math.round((a.pos[0] + b.pos[0]) / 2), Math.round((a.pos[1] + b.pos[1]) / 2)] });
+            add.push({ from: l.from, to: c, inlet: 0 }, { from: c, to: l.to, inlet: l.inlet });
+          }
+          const dropped = p.edges.filter((e) => gone.has(e.from) || gone.has(e.to));
+          for (const e of dropped) if (e.param !== undefined && !gone.has(e.to)) releaseSetting(p, e.to, e.param);
+          p.nodes = p.nodes.filter((n) => !gone.has(n.id));
+          p.edges = [...p.edges.filter((e) => !dropped.includes(e)), ...add];
+          p.envelopes.envelopes = p.envelopes.envelopes.filter((c) => !/^own(\d+)_/.test(c.name) || !gone.has(Number(/^own(\d+)_/.exec(c.name)![1])));
+        }),
+      );
+      setSelected(new Set<number>());
+      setSelectedEdge(null);
+    });
+  }
+
+  // ---- arranging (decided 2026-12-20) ---------------------------------------------------------
+
+  const ARRANGE_GAP = 60;
+  type Arrange = "lr" | "tb" | "tidy";
+  /** A node's drawn size on the canvas (unzoomed). */
+  function sizeOf(id: number): [number, number] {
+    const el = canvas?.querySelector(`.nw-node[data-id="${id}"]`) as HTMLElement | null;
+    return el ? [el.offsetWidth, el.offsetHeight] : [NODE_W, 160];
+  }
+  /** Arrange the selection (two or more nodes) or else the whole patch. One undo step. */
+  function arrange(how: Arrange) {
+    const sel = selected();
+    const scope = new Set(sel.size >= 2 ? sel : patch.nodes.map((n) => n.id));
+    if (!scope.size) return;
+    const pos = new Map<number, [number, number]>();
+    const nodesIn = patch.nodes.filter((n) => scope.has(n.id));
+    const left = Math.min(...nodesIn.map((n) => n.pos[0]));
+    const top = Math.min(...nodesIn.map((n) => n.pos[1]));
+    if (how === "tidy") tidy(nodesIn, pos);
+    else flow(how, nodesIn, scope, pos, left, top);
+    if (!pos.size) return;
+    remember();
+    setPatch(
+      produce((p) => {
+        for (const n of p.nodes) {
+          const q = pos.get(n.id);
+          if (q) n.pos = [Math.round(q[0]), Math.round(q[1])];
+        }
+      }),
+    );
+  }
+  function flow(how: "lr" | "tb", nodesIn: PNode[], scope: Set<number>, pos: Map<number, [number, number]>, left: number, top: number) {
+    const G = ARRANGE_GAP;
+    // Helpers ride with their node: an Envelope left of the node it drives, a Picture right
+    // of its source.
+    const envOf = new Map<number, number[]>();
+    const picOf = new Map<number, number[]>();
+    const helper = new Set<number>();
+    for (const n of nodesIn) {
+      if (n.kind.type === "envelope") {
+        const t = patch.edges.find((e) => e.from === n.id && e.param !== undefined && scope.has(e.to));
+        if (t) (envOf.get(t.to) ?? envOf.set(t.to, []).get(t.to)!).push(n.id), helper.add(n.id);
+      } else if (n.kind.type === "picture") {
+        const s = patch.edges.find((e) => e.to === n.id && e.pic && scope.has(e.from));
+        if (s) (picOf.get(s.from) ?? picOf.set(s.from, []).get(s.from)!).push(n.id), helper.add(n.id);
+      }
+    }
+    const main = nodesIn.filter((n) => !helper.has(n.id));
+    const ids = new Set(main.map((n) => n.id));
+    const links = patch.edges.filter((e) => e.param === undefined && !e.pic && ids.has(e.from) && ids.has(e.to));
+    // Depth: the longest cable path from a node with no inlet cabled.
+    const depth = new Map<number, number>(main.map((n) => [n.id, 0]));
+    for (let pass = 0; pass < main.length; pass++) {
+      let moved = false;
+      for (const e of links) {
+        const d = depth.get(e.from)! + 1;
+        if (d > depth.get(e.to)!) {
+          depth.set(e.to, d);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    const layers: number[][] = [];
+    for (const n of main) (layers[depth.get(n.id)!] ??= []).push(n.id);
+    // Order in a layer: start from where they are, then a few sweeps by the mean place of
+    // their neighbours (fewer crossings).
+    const across = (id: number) => { const n = node(id)!; return how === "lr" ? n.pos[1] : n.pos[0]; };
+    for (const l of layers) l?.sort((x, y) => across(x) - across(y));
+    const rank = new Map<number, number>();
+    const setRanks = () => layers.forEach((l) => l?.forEach((id, i) => rank.set(id, i)));
+    setRanks();
+    for (let sweep = 0; sweep < 4; sweep++) {
+      for (const l of layers) {
+        if (!l) continue;
+        const key = (id: number) => {
+          const nb = links.filter((e) => e.to === id || e.from === id).map((e) => rank.get(e.to === id ? e.from : e.to)!);
+          return nb.length ? nb.reduce((s, v) => s + v, 0) / nb.length : rank.get(id)!;
+        };
+        const keys = new Map(l.map((id) => [id, key(id)]));
+        l.sort((x, y) => keys.get(x)! - keys.get(y)!);
+        setRanks();
+      }
+    }
+    // A slot: [envelopes][node][pictures] side by side, as tall as its tallest stack.
+    const stack = (list: number[] | undefined) => {
+      const sz = (list ?? []).map(sizeOf);
+      return { w: Math.max(0, ...sz.map((s) => s[0])), h: sz.reduce((t, s) => t + s[1], 0) + Math.max(0, sz.length - 1) * G };
+    };
+    const slot = (id: number) => {
+      const [w, h] = sizeOf(id);
+      const e = stack(envOf.get(id));
+      const p = stack(picOf.get(id));
+      return { w, h: Math.max(h, e.h, p.h), envW: e.w, picW: p.w };
+    };
+    const place = (id: number, x: number, y: number) => {
+      // x: where the node itself goes.
+      pos.set(id, [x, y]);
+      let ey = y;
+      for (const h of envOf.get(id) ?? []) {
+        pos.set(h, [x - G - sizeOf(h)[0], ey]);
+        ey += sizeOf(h)[1] + G;
+      }
+      let py = y;
+      for (const h of picOf.get(id) ?? []) {
+        pos.set(h, [x + sizeOf(id)[0] + G, py]);
+        py += sizeOf(h)[1] + G;
+      }
+    };
+    if (how === "lr") {
+      // Columns; each has an envelope lane, a node lane and a picture lane.
+      const cols = layers.map((l) => {
+        const ss = (l ?? []).map(slot);
+        const envW = Math.max(0, ...ss.map((s) => s.envW));
+        const nodeW = Math.max(0, ...ss.map((s) => s.w));
+        const picW = Math.max(0, ...ss.map((s) => s.picW));
+        const h = ss.reduce((t, s) => t + s.h, 0) + Math.max(0, ss.length - 1) * G;
+        return { l: l ?? [], ss, envW, nodeW, picW, h };
+      });
+      const tallest = Math.max(0, ...cols.map((c) => c.h));
+      let x = left;
+      for (const c of cols) {
+        const nodeX = x + (c.envW ? c.envW + G : 0);
+        let y = top + (tallest - c.h) / 2;
+        c.l.forEach((id, i) => {
+          place(id, nodeX, y);
+          y += c.ss[i].h + G;
+        });
+        x = nodeX + c.nodeW + (c.picW ? G + c.picW : 0) + G;
+      }
+    } else {
+      // Rows; slots side by side, each row centred on the widest.
+      const rows = layers.map((l) => {
+        const ss = (l ?? []).map(slot);
+        const width = (s: { w: number; envW: number; picW: number }) => (s.envW ? s.envW + G : 0) + s.w + (s.picW ? G + s.picW : 0);
+        const w = ss.reduce((t, s) => t + width(s), 0) + Math.max(0, ss.length - 1) * G;
+        return { l: l ?? [], ss, w, h: Math.max(0, ...ss.map((s) => s.h)), width };
+      });
+      const widest = Math.max(0, ...rows.map((r) => r.w));
+      let y = top;
+      for (const r of rows) {
+        let x = left + (widest - r.w) / 2;
+        r.l.forEach((id, i) => {
+          const s = r.ss[i];
+          place(id, x + (s.envW ? s.envW + G : 0), y);
+          x += r.width(s) + G;
+        });
+        y += r.h + G;
+      }
+    }
+  }
+  /** Tidy in place: snap to a 20 px grid, line up nodes within 40 px of a shared row or
+   *  column, then push overlapping nodes down until they clear. */
+  function tidy(nodesIn: PNode[], pos: Map<number, [number, number]>) {
+    const GRID = 20;
+    const NEAR = 40;
+    const snap = (v: number) => Math.round(v / GRID) * GRID;
+    const line = (axis: 0 | 1) => {
+      const sorted = [...nodesIn].sort((a, b) => a.pos[axis] - b.pos[axis]);
+      let group: PNode[] = [];
+      const flush = () => {
+        if (!group.length) return;
+        const v = snap(group.reduce((t, n) => t + n.pos[axis], 0) / group.length);
+        for (const n of group) {
+          const q = pos.get(n.id) ?? [n.pos[0], n.pos[1]];
+          q[axis] = v;
+          pos.set(n.id, q);
+        }
+        group = [];
+      };
+      for (const n of sorted) {
+        if (group.length && n.pos[axis] - group[0].pos[axis] > NEAR) flush();
+        group.push(n);
+      }
+      flush();
+    };
+    line(0);
+    line(1);
+    // Overlaps: top to bottom, each node clears the ones already placed.
+    const order = [...nodesIn].sort((a, b) => pos.get(a.id)![1] - pos.get(b.id)![1] || pos.get(a.id)![0] - pos.get(b.id)![0]);
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    for (const n of order) {
+      const [w, h] = sizeOf(n.id);
+      const q = pos.get(n.id)!;
+      for (let guard = 0; guard < 200; guard++) {
+        const hit = placed.find((r) => q[0] < r.x + r.w && q[0] + w > r.x && q[1] < r.y + r.h && q[1] + h > r.y);
+        if (!hit) break;
+        q[1] = snap(hit.y + hit.h + ARRANGE_GAP);
+      }
+      placed.push({ x: q[0], y: q[1], w, h });
+    }
+  }
+
   // ---- envelopes ------------------------------------------------------------------------------
 
   /** A setting's full range (automatable settings have one). */
@@ -690,9 +975,9 @@ export default function NodeWindow() {
     p.envelopes.envelopes = p.envelopes.envelopes.filter((c) => c.name !== ownName(id, i));
   }
   /** Cables an Envelope module into a setting, replacing what drove it. */
-  function connectEnvelope(from: number, to: number, param: number) {
+  function connectEnvelope(from: number, to: number, param: number, remembered = false) {
     if (node(from)?.kind.type !== "envelope" || node(to)?.kind.type !== "process") return;
-    remember();
+    if (!remembered) remember();
     const [lo, hi] = rangeOf(to, param);
     setPatch(
       produce((p) => {
@@ -1097,16 +1382,6 @@ export default function NodeWindow() {
     const d = procDef(n);
     return (d?.params ?? []).flatMap((p, i) => (isPictureToggle(p) ? [i] : []));
   }
-  const cablePath = (a: [number, number], b: [number, number]) => {
-    const dx = Math.max(40, Math.abs(b[0] - a[0]) / 2);
-    return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`;
-  };
-  const bezierAt = (a: [number, number], b: [number, number], t: number): [number, number] => {
-    const dx = Math.max(40, Math.abs(b[0] - a[0]) / 2);
-    const p = [a, [a[0] + dx, a[1]], [b[0] - dx, b[1]], b] as [number, number][];
-    const u = 1 - t;
-    return [0, 1].map((k) => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]) as [number, number];
-  };
   // Envelope inlets sit on setting rows, so their places are measured after layout.
   const [layoutTick, setLayoutTick] = createSignal(0);
   createEffect(on([() => JSON.stringify(patch), view, check, () => Object.keys(defs).length], () => requestAnimationFrame(() => setLayoutTick((t) => t + 1))));
@@ -1128,20 +1403,53 @@ export default function NodeWindow() {
     if (e.pic) return [picOutPos(a), inPos(b, 0)];
     return [outPos(a), inPos(b, e.inlet)];
   };
+  // ---- cable routing (decided 2026-12-21): around the nodes, never behind them ----------------
+  // View ▸ Orthogonal cables: right angles with rounded bends; off (the default), wide sweeps.
+  const ORTHO_KEY = "shinui.orthogonalCables";
+  const [ortho, setOrtho] = createSignal(localStorage.getItem(ORTHO_KEY) === "1");
+  const cablePath = (p: Pt[] | null | undefined) => (p ? (ortho() ? roundedPath(p) : smoothPath(p)) : "");
+  // Node sizes, read after layout; only a real change re-routes.
+  const [sizes, setSizes] = createSignal(new Map<number, [number, number]>(), {
+    equals: (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)?.[0] === v[0] && b.get(k)?.[1] === v[1]),
+  });
+  createEffect(on(layoutTick, () => setSizes(new Map(patch.nodes.map((n) => [n.id, sizeOf(n.id)])))));
+  const rectOf = (n: PNode): Rect => {
+    const [w, h] = sizes().get(n.id) ?? [NODE_W, 120];
+    return { l: n.pos[0], t: n.pos[1], r: n.pos[0] + w, b: n.pos[1] + h };
+  };
+  /** One request per cable: out of the outlet to the right, into the inlet from the left. */
+  const reqFor = (a: Pt, b: Pt, from: PNode, to: PNode): Req => ({
+    a,
+    s: [Math.max(a[0], rectOf(from).r) + MARGIN, a[1]],
+    t: [Math.min(b[0], rectOf(to).l) - MARGIN, b[1]],
+    b,
+  });
+  /** Every cable's route, by edge index (null where a cable has no ends). */
+  const routes = createMemo(() => {
+    const rects = patch.nodes.map(rectOf);
+    const idx: number[] = [];
+    const reqs: Req[] = [];
+    patch.edges.forEach((e, i) => {
+      const ends = edgeEnds(e);
+      const a = node(e.from);
+      const b = node(e.to);
+      if (!ends || !a || !b) return;
+      idx.push(i);
+      reqs.push(reqFor(ends[0], ends[1], a, b));
+    });
+    const out: (Pt[] | null)[] = patch.edges.map(() => null);
+    routeAll(rects, reqs).forEach((p, k) => (out[idx[k]] = p));
+    return out;
+  });
   /** The cable passing within `r` canvas pixels of (x, y), for dropping a node onto it. */
   function cableAt(x: number, y: number, r = 12): number {
     let best = -1;
     let bestD = r;
-    patch.edges.forEach((e, i) => {
-      const ends = edgeEnds(e);
-      if (!ends) return;
-      for (let t = 0; t <= 1; t += 0.02) {
-        const [px, py] = bezierAt(ends[0], ends[1], t);
-        const d = Math.hypot(px - x, py - y);
-        if (d < bestD) {
-          bestD = d;
-          best = i;
-        }
+    routes().forEach((p, i) => {
+      const d = p ? distanceTo(p, x, y) : Infinity;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
       }
     });
     return best;
@@ -1150,6 +1458,15 @@ export default function NodeWindow() {
   // ---- canvas interaction ---------------------------------------------------------------------
 
   const [wire, setWire] = createSignal<{ from: number; x: number; y: number; pic?: boolean } | null>(null);
+  /** The cable being dragged: routed too, to the pointer; a node under the pointer isn't avoided. */
+  const wireRoute = createMemo(() => {
+    const w = wire();
+    const from = w && node(w.from);
+    if (!w || !from) return null;
+    const a: Pt = w.pic ? picOutPos(from) : outPos(from);
+    const rects = patch.nodes.map(rectOf).filter((r) => !(w.x > r.l - MARGIN && w.x < r.r + MARGIN && w.y > r.t - MARGIN && w.y < r.b + MARGIN));
+    return routeAll(rects, [{ a, s: [Math.max(a[0], rectOf(from).r) + MARGIN, a[1]], t: [w.x, w.y], b: null }])[0];
+  });
   const [box, setBox] = createSignal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
   function onCanvasDown(e: MouseEvent) {
@@ -1307,10 +1624,15 @@ export default function NodeWindow() {
           }
         }),
       );
+      const hit = portUnder(ev, sel);
+      const c = hit && chainOf(sel);
+      markDrop(hit && c && planFor(c.ports, hit.t) ? hit.el : null);
     };
-    const up = () => {
+    const up = (ev: MouseEvent) => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
+      markDrop(null);
+      if (moved) void dropDragged(ev, sel);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -1625,20 +1947,37 @@ export default function NodeWindow() {
     const k = it.ins.findIndex((t) => conversion(from, t));
     return k >= 0 ? { inlet: k, via: conversion(from, it.ins[k]) } : null;
   }
+  type Ports = ReturnType<typeof itemPorts>;
+  /** A cable out of `t.node`'s outlet that the new node can take over: it feeds `to` instead. */
+  type Through = { to: number; inlet: number; via: Conv };
   type Plan =
     | { kind: "pic" | "env" }
-    | { kind: "out"; inlet: number; via: Conv }
+    | { kind: "out"; inlet: number; via: Conv; through: Through[] }
     | { kind: "in"; via: Conv; feed: { from: number; inlet: number; via: Conv } | null };
-  function dropPlan(item: DragItem, t: PortTarget): Plan | null {
+  const dropPlan = (item: DragItem, t: PortTarget): Plan | null => planFor(itemPorts(item), t);
+  /** What dropping something with ports `it` on port `t` does, or null when it can't go there. */
+  function planFor(it: Ports, t: PortTarget): Plan | null {
     const n = node(t.node);
     if (!n) return null;
-    if (t.kind === "pic") return "utility" in item && item.utility === "picture" ? { kind: "pic" } : null;
-    if (t.kind === "env") return "utility" in item && item.utility === "envelope" && n.kind.type === "process" ? { kind: "env" } : null;
-    const it = itemPorts(item);
+    if (t.kind === "pic") return it.type === "picture" ? { kind: "pic" } : null;
+    if (t.kind === "env") return it.type === "envelope" && n.kind.type === "process" ? { kind: "env" } : null;
     if (t.kind === "out") {
       const from = outletType(n);
       const m = from && from !== "envelope" ? intoNew(from, it) : null;
-      return m && { kind: "out", ...m };
+      if (!m) return null;
+      // A cabled outlet: the new node goes in between, on every cable it can feed (decided
+      // 2026-12-21); a cable it can't feed, even through a conversion, stays as it is.
+      const through: Through[] = [];
+      for (const e of patch.edges) {
+        if (e.from !== t.node || e.param !== undefined || e.pic || !it.out || it.out === "envelope") continue;
+        const tn = node(e.to);
+        const to = tn && inletTypes(tn)[e.inlet];
+        if (!tn || !to) continue;
+        const ok = accepts(it.out, to, tn.kind, inletTypes(tn).length);
+        const via = ok ? null : conversion(it.out, to);
+        if (ok || via) through.push({ to: e.to, inlet: e.inlet, via });
+      }
+      return { kind: "out", ...m, through };
     }
     const to = inletTypes(n)[t.inlet];
     if (!to || !it.out || it.out === "envelope") return null;
@@ -1652,35 +1991,130 @@ export default function NodeWindow() {
   }
   async function patchAtPort(item: DragItem, t: PortTarget) {
     const plan = dropPlan(item, t);
-    const n = node(t.node);
-    if (!plan || !n) return;
+    if (!plan || !node(t.node)) return;
     if (plan.kind === "pic") return void addPictureNode(t.node);
     if (plan.kind === "env" && t.kind === "env") return createEnvelope(t.node, t.param);
-    const step = NODE_W + 60;
     remember();
+    const ids = await patchIn(t, plan, async (x, y) => {
+      const [cx, cy] = clearSpot(x, y);
+      const id = await addNode(item, cx + NODE_W / 2, cy + 20, true);
+      return { head: id, tail: id };
+    });
+    if (ids) setSelected(new Set([ids.head]));
+  }
+  /** Carries out a port plan. `put` places what was dropped with its head (for an outlet) or its
+   *  tail (for an inlet) near (x, y) and says which nodes are its ends. No undo step of its own. */
+  async function patchIn(t: PortTarget, plan: Plan, put: (x: number, y: number, end: "head" | "tail") => Promise<{ head: number; tail: number }>) {
+    const n = node(t.node);
+    if (!n || plan.kind === "pic" || plan.kind === "env") return null;
+    const step = NODE_W + 60;
     const at = async (what: DragItem, x: number, y: number) => {
       const [cx, cy] = clearSpot(x, y);
       return addNode(what, cx + NODE_W / 2, cy + 20, true);
     };
+    const chain = (from: number, to: number, inlet: number, via: number | null): PEdge[] =>
+      via === null ? [{ from, to, inlet }] : [{ from, to: via, inlet: 0 }, { from: via, to, inlet }];
     if (plan.kind === "out") {
       const conv = plan.via ? await at({ utility: plan.via }, n.pos[0] + step, n.pos[1]) : null;
-      const id = await at(item, n.pos[0] + step * (conv === null ? 1 : 2), n.pos[1]);
-      setPatch("edges", (es) => [...es, ...(conv === null ? [{ from: t.node, to: id, inlet: plan.inlet }] : [{ from: t.node, to: conv, inlet: 0 }, { from: conv, to: id, inlet: plan.inlet }])]);
-      setSelected(new Set([id]));
-      return;
+      const ends = await put(n.pos[0] + step * (conv === null ? 1 : 2), n.pos[1], "head");
+      const tailN = node(ends.tail)!;
+      const convs: (number | null)[] = [];
+      for (const d of plan.through) convs.push(d.via ? await at({ utility: d.via }, tailN.pos[0] + step, tailN.pos[1]) : null);
+      const taken = (e: PEdge) => e.from === t.node && e.param === undefined && !e.pic && plan.through.some((d) => d.to === e.to && d.inlet === e.inlet);
+      setPatch("edges", (es) => [
+        ...es.filter((e) => !taken(e)),
+        ...chain(t.node, ends.head, plan.inlet, conv),
+        ...plan.through.flatMap((d, k) => chain(ends.tail, d.to, d.inlet, convs[k])),
+      ]);
+      return ends;
     }
-    if (t.kind !== "in" || plan.kind !== "in") return;
+    if (t.kind !== "in" || plan.kind !== "in") return null;
     const conv = plan.via ? await at({ utility: plan.via }, n.pos[0] - step, n.pos[1]) : null;
-    const x = n.pos[0] - step * (conv === null ? 1 : 2);
-    const id = await at(item, x, n.pos[1]);
+    const ends = await put(n.pos[0] - step * (conv === null ? 1 : 2), n.pos[1], "tail");
+    const headN = node(ends.head)!;
     const f = plan.feed;
-    const fconv = f?.via ? await at({ utility: f.via }, x - step, n.pos[1]) : null;
+    const fconv = f?.via ? await at({ utility: f.via }, headN.pos[0] - step, headN.pos[1]) : null;
     setPatch("edges", (es) => [
       ...es.filter((e) => !(e.to === t.node && e.inlet === t.inlet && e.param === undefined)),
-      ...(conv === null ? [{ from: id, to: t.node, inlet: t.inlet }] : [{ from: id, to: conv, inlet: 0 }, { from: conv, to: t.node, inlet: t.inlet }]),
-      ...(f ? (fconv === null ? [{ from: f.from, to: id, inlet: f.inlet }] : [{ from: f.from, to: fconv, inlet: 0 }, { from: fconv, to: id, inlet: f.inlet }]) : []),
+      ...chain(ends.tail, t.node, t.inlet, conv),
+      ...(f ? chain(f.from, ends.head, f.inlet, fconv) : []),
     ]);
-    setSelected(new Set([id]));
+    return ends;
+  }
+
+  // ---- canvas nodes dropped on a port are patched there too (decided 2026-12-21) ----------------
+  // A single node, or selected nodes forming one chain, with no cable to the rest of the patch
+  // (envelopes driving their settings may stay). Same rules as palette drops.
+
+  /** The dragged selection as one chain: its ends and what it takes and gives, else null. */
+  function chainOf(sel: Set<number>): { head: number; tail: number; ports: Ports } | null {
+    const outside = patch.edges.some((e) => sel.has(e.from) !== sel.has(e.to) && !(e.param !== undefined && sel.has(e.to)));
+    if (outside) return null;
+    const inner = patch.edges.filter((e) => sel.has(e.from) && sel.has(e.to));
+    if (inner.some((e) => e.param !== undefined || e.pic) || inner.length !== sel.size - 1) return null;
+    const next = new Map<number, number>();
+    const hasIn = new Set<number>();
+    for (const e of inner) {
+      if (next.has(e.from) || hasIn.has(e.to)) return null;
+      next.set(e.from, e.to);
+      hasIn.add(e.to);
+    }
+    const heads = [...sel].filter((id) => !hasIn.has(id));
+    if (heads.length !== 1) return null;
+    let tail = heads[0];
+    let seen = 1;
+    while (next.has(tail)) {
+      tail = next.get(tail)!;
+      seen++;
+    }
+    if (seen !== sel.size) return null;
+    const h = node(heads[0]);
+    const tl = node(tail);
+    if (!h || !tl) return null;
+    const key = h.kind.type === "process" ? h.kind.key : undefined;
+    const out = outletType(tl);
+    return { head: heads[0], tail, ports: { type: h.kind.type, key, ins: inletTypes(h), out } as Ports };
+  }
+  /** The port under the pointer that isn't on one of the dragged nodes. */
+  function portUnder(ev: MouseEvent, sel: Set<number>): { el: Element; t: PortTarget } | null {
+    for (const el of document.elementsFromPoint(ev.clientX, ev.clientY)) {
+      if (!el.closest(".nw-port, .nw-env-port")) continue;
+      const t = portTarget(el);
+      if (t && !sel.has(t.node)) return { el: el.closest(".nw-port, .nw-env-port")!, t };
+    }
+    return null;
+  }
+  /** Moves the dragged nodes so `anchor` sits at a free spot near (x, y). */
+  function moveBlock(sel: Set<number>, anchor: number, x: number, y: number) {
+    const a = node(anchor);
+    if (!a) return;
+    const [cx, cy] = clearSpot(x, y, sel);
+    const [dx, dy] = [cx - a.pos[0], cy - a.pos[1]];
+    setPatch(produce((p) => p.nodes.forEach((n) => sel.has(n.id) && (n.pos = [Math.round(n.pos[0] + dx), Math.round(n.pos[1] + dy)]))));
+  }
+  /** On release of a node drag: patch the dragged chain in at the port under the pointer. */
+  async function dropDragged(ev: MouseEvent, sel: Set<number>) {
+    const hit = portUnder(ev, sel);
+    const c = chainOf(sel);
+    if (!hit || !c) return;
+    const plan = planFor(c.ports, hit.t);
+    if (!plan) return;
+    const n = node(hit.t.node)!;
+    const step = NODE_W + 60;
+    if (plan.kind === "pic") {
+      moveBlock(sel, c.head, n.pos[0] + step, n.pos[1]);
+      setPatch("edges", (es) => [...es.filter((e) => !(e.to === c.head && e.pic)), { from: hit.t.node, to: c.head, inlet: 0, pic: true }]);
+      return;
+    }
+    if (plan.kind === "env" && hit.t.kind === "env") {
+      moveBlock(sel, c.head, n.pos[0] - step, n.pos[1]);
+      connectEnvelope(c.head, hit.t.node, hit.t.param, true);
+      return;
+    }
+    await patchIn(hit.t, plan, async (x, y, end) => {
+      moveBlock(sel, end === "head" ? c.head : c.tail, x, y);
+      return { head: c.head, tail: c.tail };
+    });
   }
 
   // ---- patch files (slice 2) -------------------------------------------------------------------
@@ -2049,12 +2483,22 @@ export default function NodeWindow() {
       enabled: () => [...selected()].some((id) => node(id)?.kind.type === "process"),
     },
     remove: { label: "Delete", keys: ["Del", "Backspace"], run: () => removeSelection(), enabled: () => selected().size > 0 || selectedEdge() !== null },
+    patchThrough: { label: "Delete and patch through", keys: ["Shift+Del"], run: () => deleteAndPatchThrough(), enabled: () => selected().size > 0 },
     duplicate: { label: "Duplicate", keys: ["Ctrl+D"], run: () => duplicateSelection(), enabled: () => selected().size > 0 },
     help: {
       label: "Help",
       keys: ["F1"],
       run: () => openHelp([...selected()][0]),
       enabled: () => selected().size === 1 && node([...selected()][0])?.kind.type === "process",
+    },
+    orthogonalCables: {
+      label: "Orthogonal cables",
+      checked: () => ortho(),
+      run: () => {
+        const on = !ortho();
+        setOrtho(on);
+        localStorage.setItem(ORTHO_KEY, on ? "1" : "0");
+      },
     },
     selectAll: {
       label: "Select all",
@@ -2067,7 +2511,8 @@ export default function NodeWindow() {
   };
   const menus: MenuDef[] = [
     { label: "File", mnemonic: "f", items: [{ command: "newPatch" }, { command: "openPatch" }, { command: "importChain" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { separator: true }, { command: "closeWindow" }] },
-    { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "bypass" }, { command: "remove" }, { command: "selectAll" }] },
+    { label: "Edit", mnemonic: "e", items: [{ command: "undo" }, { command: "redo" }, { separator: true }, { command: "bypass" }, { command: "remove" }, { command: "patchThrough" }, { command: "selectAll" }, { separator: true }, { dynamic: () => [{ label: "Arrange", sub: ARRANGE_ITEMS.map((a) => ({ label: a.label, run: () => arrange(a.how) })) }] }] },
+    { label: "View", mnemonic: "v", items: [{ command: "orthogonalCables" }, { separator: true }, { dynamic: themeMenu }] },
     {
       label: "Presets",
       mnemonic: "p",
@@ -2162,22 +2607,22 @@ export default function NodeWindow() {
     switch (n.kind.type) {
       case "input":
       case "output":
-        return ["I/O", "#a6adc8"];
+        return ["I/O", C.subtext0];
       case "analyse":
       case "resynthesise":
-        return ["Spectral", "#fab387"];
+        return ["Spectral", C.peach];
       case "envelope":
-        return ["Env", "#f9e2af"];
+        return ["Env", C.yellow];
       case "picture":
-        return ["", PICTURE_COLOR];
+        return ["", pictureColor()];
       case "extract_pitch":
       case "extract_formants":
       case "formant_snapshot":
         return [BACKEND_LABEL.cdp, BACKEND_COLOR.cdp];
       case "process": {
-        if (n.kind.key === MIXER_KEY) return ["Mix", "#a6e3a1"];
+        if (n.kind.key === MIXER_KEY) return ["Mix", C.green];
         const s = summary(n.kind.key);
-        return [BACKEND_LABEL[s?.backend ?? ""] ?? "", BACKEND_COLOR[s?.backend ?? ""] ?? "#a6adc8"];
+        return [BACKEND_LABEL[s?.backend ?? ""] ?? "", BACKEND_COLOR[s?.backend ?? ""] ?? C.subtext0];
       }
     }
   }
@@ -2327,13 +2772,13 @@ export default function NodeWindow() {
     if (n.kind.type === "output") {
       const busy = [...jobs.values()].some((j) => !j.preview && j.targets.includes(n.id));
       if (busy && running() > 0) return { text: "Rendering", color: tag(n)[1], fraction: null };
-      return doneOutputs().has(n.id) ? { text: "Done", color: "#a6e3a1", fraction: null } : null;
+      return doneOutputs().has(n.id) ? { text: "Done", color: C.green, fraction: null } : null;
     }
     if (n.kind.type === "input" || n.kind.type === "envelope") return null;
-    if (justDone().has(n.id)) return { text: "Cached", color: "#a6e3a1", fraction: null };
+    if (justDone().has(n.id)) return { text: "Cached", color: C.green, fraction: null };
     const c = nodeCheck(n.id);
     if (!c?.ready) return null;
-    return c.cached ? { text: "Cached", color: "#a6e3a1", fraction: null } : { text: "Needs render", color: "#f9e2af", fraction: null };
+    return c.cached ? { text: "Cached", color: C.green, fraction: null } : { text: "Needs render", color: C.yellow, fraction: null };
   }
 
   // ---- browser --------------------------------------------------------------------------------
@@ -2357,7 +2802,7 @@ export default function NodeWindow() {
         : item.utility === "envelope"
           ? TYPE_COLOR.envelope
           : item.utility === "picture"
-            ? PICTURE_COLOR
+            ? pictureColor()
             : TYPE_COLOR.audio
       : TYPE_COLOR.audio;
   const utilityRows = () => [...UTILITY, ...natives().map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
@@ -2604,7 +3049,7 @@ export default function NodeWindow() {
               </button>
             </Show>
           </div>
-          <CurveEditor width={inPanel ? 300 : 240} height={60} color="#89dceb" points={bpCurve(id, i) ?? []} onChange={(pts) => setBpCurve(id, i, pts)} />
+          <CurveEditor width={inPanel ? 300 : 240} height={60} color={C.sky} points={bpCurve(id, i) ?? []} onChange={(pts) => setBpCurve(id, i, pts)} />
         </div>
       );
     }
@@ -2824,6 +3269,9 @@ export default function NodeWindow() {
   const [nodeMenu, setNodeMenu] = createSignal<{ x: number; y: number; id: number } | null>(null);
   const [envMenu, setEnvMenu] = createSignal<{ x: number; y: number; id: number; i: number } | null>(null);
   /** Right-click a picture outlet or Output's inlet (decided 2026-12-16). */
+  /** Right-click the empty canvas, or the toolbar's Arrange button: the Arrange choices. */
+  const [arrangeMenu, setArrangeMenu] = createSignal<{ x: number; y: number } | null>(null);
+  const arrangeItems = (): RowMenuItem[] => ARRANGE_ITEMS.map((a) => ({ label: a.label, run: () => arrange(a.how) }));
   const [portMenu, setPortMenu] = createSignal<{ x: number; y: number; id: number; port: "picture" | "output" } | null>(null);
   function onPortContext(e: MouseEvent, id: number, port: "picture" | "output") {
     e.preventDefault();
@@ -2838,8 +3286,8 @@ export default function NodeWindow() {
       : [{ label: "Add mixer", run: () => void addMixerBefore(id) }];
   }
   /** Moves (x, y) down until it covers no node. */
-  function clearSpot(x: number, y: number): [number, number] {
-    const covers = (px: number, py: number) => patch.nodes.some((m) => Math.abs(m.pos[0] - px) < NODE_W + 20 && Math.abs(m.pos[1] - py) < 200);
+  function clearSpot(x: number, y: number, except?: Set<number>): [number, number] {
+    const covers = (px: number, py: number) => patch.nodes.some((m) => !except?.has(m.id) && Math.abs(m.pos[0] - px) < NODE_W + 20 && Math.abs(m.pos[1] - py) < 200);
     for (let i = 0; i < 20 && covers(x, y); i++) y += 60;
     return [x, y];
   }
@@ -2894,6 +3342,7 @@ export default function NodeWindow() {
       { label: "Duplicate", keys: "Ctrl+D", run: () => duplicateSelection() },
       { label: "Disconnect all", disabled: !cabled, run: () => disconnectAll(id) },
       { label: "Delete node", keys: "Del", danger: true, run: () => removeSelection() },
+      { label: "Delete and patch through", keys: "Shift+Del", danger: true, run: () => deleteAndPatchThrough() },
     ];
   }
   function onEnvPortContext(e: MouseEvent, id: number, i: number) {
@@ -3045,6 +3494,47 @@ export default function NodeWindow() {
               {(output().dest as { path: string }).path.split(/[\\/]/).pop()}
             </div>
           </Show>
+          {/* Length (decided 2026-12-21): room for tails, or an exact length. */}
+          <div class="prm-oneline">
+            <span>Length</span>
+            <span class="nw-length">
+              <ChoiceField
+                label="Length"
+                options={[
+                  { value: "source", label: "Same as source" },
+                  { value: "plus", label: "Source +" },
+                  { value: "exactly", label: "Exactly" },
+                ]}
+                value={output().length?.type ?? "source"}
+                onChange={(t) =>
+                  setKind(id, (kk) => {
+                    if (kk.type !== "output") return;
+                    const secs = kk.length && kk.length.type !== "source" ? kk.length.secs : 5;
+                    kk.length = t === "source" ? { type: "source" } : { type: t as "plus" | "exactly", secs };
+                  })
+                }
+              />
+              <Show when={output().length && output().length!.type !== "source"}>
+                <input
+                  class="prm-text nw-num"
+                  type="number"
+                  min="0"
+                  max="600"
+                  step="0.1"
+                  aria-label="Seconds"
+                  value={(output().length as { secs: number }).secs}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const v = Math.max(0, Math.min(600, Math.round(Number(e.currentTarget.value) * 10) / 10 || 0));
+                    e.currentTarget.value = String(v);
+                    setKind(id, (kk) => kk.type === "output" && kk.length && kk.length.type !== "source" && (kk.length.secs = v));
+                  }}
+                />
+                <span class="nw-unit">s</span>
+              </Show>
+            </span>
+          </div>
         </Show>
         <Show when={k()?.type === "extract_formants"}>
           <div class="prm-oneline">
@@ -3160,16 +3650,21 @@ export default function NodeWindow() {
             </button>
           )}
         </For>
+        <button
+          class="nw-btn"
+          onClick={(e) => {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setArrangeMenu({ x: r.left, y: r.bottom + 4 });
+          }}
+        >
+          Arrange
+        </button>
         <span class="nw-sep" />
         <span class="nw-name">
           {name()}
           <Show when={dirty()}>
             <span class="nw-dirty" aria-label="unsaved changes" />
           </Show>
-        </span>
-        <span class="nw-sub">
-          · {patch.nodes.length} nodes · {needsRender()} need render
-          {focused() !== null ? ` · Active: ${buffers().find((b) => b.buffer === focused())?.name ?? ""}` : ""}
         </span>
         <Show when={channelOffer() !== null && node(channelOffer()!)}>
           <span class="nw-note nw-offer">
@@ -3192,9 +3687,6 @@ export default function NodeWindow() {
             </span>
           </Show>
         </button>
-        <Show when={doneNote() && !note()}>
-          <span class="nw-done-note">{doneNote()}</span>
-        </Show>
         <button class="nw-btn" classList={{ on: previewing() }} onClick={togglePreview}>
           <Show when={previewing()} fallback={<Play size={16} />}>
             <Square size={16} />
@@ -3277,7 +3769,7 @@ export default function NodeWindow() {
                   )}
                 </For>
               </Show>
-              <button class="nw-group" style={{ color: "#a6adc8" }} onClick={() => toggleGroup("utility")}>
+              <button class="nw-group" style={{ color: C.subtext0 }} onClick={() => toggleGroup("utility")}>
                 <span>Utility</span>
                 <span class="nw-count">{utilityRows().length}</span>
               </button>
@@ -3299,6 +3791,15 @@ export default function NodeWindow() {
           class="nw-canvas"
           style={{ "background-position": `${view().x}px ${view().y}px`, "background-size": `${22 * view().zoom}px ${22 * view().zoom}px` }}
           onMouseDown={onCanvasDown}
+          onContextMenu={(e) => {
+            // Only the empty canvas; nodes, ports and cables have menus of their own.
+            if ((e.target as HTMLElement).closest(".nw-node, .nw-port, .nw-env-port, path")) return;
+            e.preventDefault();
+            setNodeMenu(null);
+            setPortMenu(null);
+            setEnvMenu(null);
+            setArrangeMenu({ x: e.clientX, y: e.clientY });
+          }}
           onWheel={onWheel}
           onDblClick={openFinder}
           onDragOver={(e) => {
@@ -3329,14 +3830,14 @@ export default function NodeWindow() {
                   return (
                     <Show when={ends()}>
                       <path
-                        d={cablePath(ends()![0], ends()![1])}
+                        d={cablePath(routes()[i])}
                         class="nw-cable"
                         classList={{ sel: selectedEdge() === i, set: type() === "audioSet" }}
-                        stroke={type() === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[type()]}
+                        stroke={type() === ("picture" as PortType) ? pictureColor() : TYPE_COLOR[type()]}
                         stroke-dasharray={check().warnings.some((w) => w.edge === i) ? "5 4" : type() === "snapshot" ? "3 3" : undefined}
                       />
                       <path
-                        d={cablePath(ends()![0], ends()![1])}
+                        d={cablePath(routes()[i])}
                         class="nw-cable-hit"
                         onMouseDown={(ev) => {
                           ev.stopPropagation();
@@ -3354,9 +3855,9 @@ export default function NodeWindow() {
                   return (
                     <Show when={from()}>
                       <path
-                        d={cablePath(w().pic ? picOutPos(from()!) : outPos(from()!), [w().x, w().y])}
+                        d={cablePath(wireRoute())}
                         class="nw-cable"
-                        stroke={w().pic ? PICTURE_COLOR : TYPE_COLOR[outletType(from()!) ?? "audio"]}
+                        stroke={w().pic ? pictureColor() : TYPE_COLOR[outletType(from()!) ?? "audio"]}
                       />
                     </Show>
                   );
@@ -3468,7 +3969,7 @@ export default function NodeWindow() {
                         <div class="nw-thumb">
                           <Show when={thumb()}>
                             <svg width="244" height="30" viewBox="0 0 244 30">
-                              <path d={thumb()} fill="#a6e3a1" opacity="0.8" />
+                              <path d={thumb()} fill={C.green} opacity="0.8" />
                             </svg>
                           </Show>
                         </div>
@@ -3557,7 +4058,7 @@ export default function NodeWindow() {
                           class="nw-port in"
                           data-inlet={i()}
                           data-node={n.id}
-                          style={{ top: `${PORT_Y0 + PORT_DY * i() - 8}px`, "border-color": t === ("picture" as PortType) ? PICTURE_COLOR : TYPE_COLOR[t] }}
+                          style={{ top: `${PORT_Y0 + PORT_DY * i() - 8}px`, "border-color": t === ("picture" as PortType) ? pictureColor() : TYPE_COLOR[t] }}
                           classList={{ free: !patch.edges.some((e) => e.to === n.id && e.inlet === i() && e.param === undefined) }}
                           onMouseDown={(e) => grabInlet(e, n.id, i())}
                           onContextMenu={(e) => (live().kind.type === "output" ? onPortContext(e, n.id, "output") : undefined)}
@@ -3569,7 +4070,7 @@ export default function NodeWindow() {
                     </Show>
                     {/* A drawing-capable Praat node's picture outlet; cabling it turns drawing on. */}
                     <Show when={pictureToggles(live()).length}>
-                      <span class="nw-port out" title="Picture" style={{ top: `${PORT_Y0 + PORT_DY - 8}px`, background: PICTURE_COLOR }} onMouseDown={(e) => startWire(e, n.id, true)} onContextMenu={(e) => onPortContext(e, n.id, "picture")} />
+                      <span class="nw-port out" title="Picture" style={{ top: `${PORT_Y0 + PORT_DY - 8}px`, background: pictureColor() }} onMouseDown={(e) => startWire(e, n.id, true)} onContextMenu={(e) => onPortContext(e, n.id, "picture")} />
                     </Show>
                     <Show when={live().kind.type === "picture"}>
                       <span class="nw-resize" title="Resize" onMouseDown={(e) => resizePicture(e, n.id)} />
@@ -3584,8 +4085,9 @@ export default function NodeWindow() {
               {(e, i) => {
                 const p = () => edgeProblem(i);
                 const mid = () => {
-                  const ends = edgeEnds(e());
-                  return ends ? bezierAt(ends[0], ends[1], 0.5) : null;
+                  void e();
+                  const p = routes()[i];
+                  return p ? midpoint(p) : null;
                 };
                 return (
                   <Show when={p() && mid()}>
@@ -3795,6 +4297,7 @@ export default function NodeWindow() {
           <div onMouseDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
             <Show when={nodeMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={nodeMenuItems(m().id)} onClose={() => setNodeMenu(null)} />}</Show>
             <Show when={envMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={envMenuItems(m().id, m().i)} onClose={() => setEnvMenu(null)} />}</Show>
+            <Show when={arrangeMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={arrangeItems()} onClose={() => setArrangeMenu(null)} />}</Show>
             <Show when={portMenu()}>{(m) => <RowMenu x={m().x} y={m().y} items={portMenuItems(m().id, m().port)} onClose={() => setPortMenu(null)} />}</Show>
           </div>
 
@@ -3812,7 +4315,7 @@ export default function NodeWindow() {
               Envelope
             </span>
             <span>
-              <i style={{ background: PICTURE_COLOR }} />
+              <i style={{ background: pictureColor() }} />
               Picture
             </span>
             <span>
@@ -4136,6 +4639,19 @@ export default function NodeWindow() {
           </Show>
         </aside>
       </div>
+      {/* The patch summary and render messages, in a line of fixed height so nothing above moves
+          (decided 2026-12-21). */}
+      <footer class="status nw-status-line">
+        <span class="nw-count">
+          {patch.nodes.length} nodes · {needsRender()} need render
+          {focused() !== null ? ` · Active: ${buffers().find((b) => b.buffer === focused())?.name ?? ""}` : ""}
+        </span>
+        <Show when={doneNote() && !note()}>
+          <span class="nw-done-note" title={doneNote()!}>
+            {doneNote()}
+          </span>
+        </Show>
+      </footer>
     </div>
   );
 }

@@ -1508,6 +1508,75 @@ its name when both don't fit; segmented buttons wrap their text.
   during the drag. One undo step. Chip clicks unchanged.
 - [x] Fixed (user report, 2026-12-16): a Mixer's gain rows stopped following drags once it grew a
   third inlet; ParamList kept the value list from before (it now reads the current one).
+- [x] install.sh (user, 2026-12-20), macOS and Linux, asks before each step: submodules (and
+  the praatAudioTools pin, PINNED_COMMIT, which bump-praat.sh now edits here), Rust, the Tauri
+  system libraries (Linux) or Xcode tools (macOS), Bun else npm, Praat, CDP (build CDP8 from
+  source into ~/cdp, use a folder, or skip), the Python venv with tui-wave's tiers, then the
+  build (gentle: nice, half the cores, 6 GB cap with systemd; --fast lifts it). Linux: link in
+  ~/.local/bin + menu entry; macOS: shinui.app in ~/Applications. Options --yes, --dry-run,
+  --no-build, --rebuild, --fast, --uninstall. Checked on Linux (dry run, real run, re-run skip,
+  uninstall dry run); not yet on a Mac, and the CDP source build not yet run.
+  - [ ] SETUP_HINT (praat/runner.rs) still tells users to run tui-wave's setup.sh.
+  - [x] Themes step (user, 2026-12-21): makes ~/.config/shinui/themes and copies
+    everforest-dark.toml (never over a file). With ~/.config/noctalia, asks (--yes answers) to
+    copy the template and append [theme.templates.user.shinui] to Noctalia's config.toml,
+    after a backup (config.toml.bak-shinui); if the result doesn't parse as TOML, the backup
+    goes back. Uninstall keeps the folder.
+- [x] Delete and patch through (user, 2026-12-20): Shift+Del, node right-click menu (under
+  Delete node) and Edit menu. The selected nodes go; what fed them is cabled to what they fed,
+  through chains of selected nodes. A Mixer downstream takes every source in new inlets; other
+  inlets take the first. Audio ↔ spectral gets Analyse / Resynthesise in between, silently.
+  One undo step.
+- [x] Arrange (user, 2026-12-20): Flow left to right, Flow top to bottom, Tidy in place; in
+  Edit ▸ Arrange, the empty canvas's right-click menu (flat) and an Arrange button after the
+  chips. The selection (2+ nodes) or else the whole patch. Columns/rows by signal depth, 60 px
+  gaps, ordered to cut crossings; Envelopes left of the node they drive, Pictures right of their
+  source. Tidy: 20 px grid, line up within 40 px, overlaps pushed down. One undo step.
+- [x] Cable routing (user, 2026-12-21, src/nodes/route.ts): cables go around nodes, never behind
+  them. Shortest path on a sparse grid of lines 16 px outside each node, with a cost per bend;
+  cables sharing a stretch run side by side, 5 px apart (my value, not asked). The cable being
+  dragged is routed too. View ▸ Orthogonal cables (new View menu in the node window; off by
+  default, remembered in localStorage): on, right angles with 10 px rounded bends; off, wide
+  sweeps (up to 60 px) along the same route.
+- [x] Drop on a cabled outlet (user, 2026-12-21): the new node goes in between on every cable of
+  that outlet it can feed (Analyse / Resynthesise added where needed; a cable it can't feed
+  stays). Canvas nodes too: one node, or selected nodes forming one chain, with no cable to the
+  rest of the patch (envelopes driving its settings may stay), dropped on any port, cabled or
+  not, patches in like a palette drop and moves beside the target. The dot lights up while
+  dragging. One undo step with the move.
+- [x] Node window status line (user, 2026-12-21): the node count, need render, Active and the
+  render messages moved from the toolbar to a 28 px status line at the bottom, so the toolbar
+  keeps its height. Messages stay until the next render.
+- [x] Binary releases (user, 2026-12-21): .github/workflows/release.yml. Tag v* → draft
+  release; workflow_dispatch → artifacts only. Linux x86_64 (ubuntu-22.04; tar.gz + AppImage),
+  macOS arm64 (macos-14) and x86_64 (macos-15-intel), tar.gz + dmg, unsigned. Version from the
+  tag. CDP8 at 28bc42c built in CI (scripts/build-cdp.sh; no CMAKE_BUILD_TYPE, since CDP8 adds
+  -stdlib=libc++ for Release, which GCC rejects; install.sh had the same fault) and included,
+  with its source tarball on the release. scripts/package-release.sh makes each archive:
+  app, cdp/, install.sh (scripts/install-release.sh), install-common.sh (shared with
+  install.sh), themes, Vector Chain presets, licenses (CDP8, LAME), SOURCE.md.
+  scripts/install-shinui.sh is the one-line installer. The app finds the praatAudioTools
+  scripts and the presets in ~/.local/share/shinui (config::data_home). Tested here: CDP build,
+  packaging, the archive's install.sh (install, re-run, uninstall). Not yet run on GitHub or a
+  Mac.
+- [x] Output ▸ Length (user, 2026-12-21): Same as source / Source + N s / Exactly N s
+  (0–600 s, 0.1 s steps; seconds start at 5, my value). Plus and Exactly put silence after
+  every audio Input upstream (engine `NodeKind::PadSilence`, added by `Graph::pad_for_lengths`
+  at patch → graph, never saved; with several Outputs the longest padding wins); Exactly then
+  pads or cuts the result at delivery. Every destination. Patch files: `length` on Output.
+- [x] Number bar drags (user, 2026-12-21): a bar without a range (4,544 of 4,628 Praat
+  settings) drags at a hundredth of its default per pixel (a default of 0: ten steps; whole
+  numbers at least 0.1), rounded to that resolution; Shift 10× finer. Pointer lock once a drag
+  passes 3 px, so it goes on past the screen's edge. Ranged bars unchanged.
+- [x] Themes (user, 2026-12-21, after Godoist; docs/THEMES.md): View ▸ Theme in both windows,
+  hover previews in both windows, click keeps (config.toml `theme`), closing goes back. shinui
+  (today's colours) + Godoist's 19 presets (Catppuccin full palettes; the tideui ones mixed
+  from their 8 colours). Theme files ~/.config/shinui/themes/NAME.toml with 20 role keys (11
+  required; left-out hues are shinui's, made readable), "(file)" in the menu, errors in the
+  editor's status line. The folder is watched (notify) and SIGUSR2 reloads (signal-hook).
+  Examples: docs/themes/everforest-dark.toml, docs/themes/noctalia.toml (Noctalia template).
+  The heatmap waveform keeps its own colours. Picture backgrounds stay white (Praat draws on
+  white).
 - [x] No audio inlet on the processes that never read their Sound (user, 2026-12-17): Bayesian
   Drone Weaver, OT Corpus Concatenator, Timbral Similarity Browser, Sound atom composer,
   Spectral Gesture Forge, Spectral Noise Shaping, Semantic timbre retrieval, Acoustic Pedagogy

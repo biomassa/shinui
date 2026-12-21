@@ -227,6 +227,16 @@ pub fn compute_keys(
                 h.str("analyse").u64(u64::from(pvoc.points)).u64(u64::from(pvoc.overlap));
                 h.str(&(ctx.program_identity)(Backend::Cdp));
             }
+            NodeKind::PadSilence { specs } => {
+                h.str("pad_silence");
+                for l in specs {
+                    match l {
+                        crate::engine::graph::OutputLength::Source => h.str("source"),
+                        crate::engine::graph::OutputLength::Plus(n) => h.str("plus").f64(*n),
+                        crate::engine::graph::OutputLength::Exactly(n) => h.str("exactly").f64(*n),
+                    };
+                }
+            }
             NodeKind::Resynthesise => {
                 h.str("resynthesise");
                 h.str(&(ctx.program_identity)(Backend::Cdp));

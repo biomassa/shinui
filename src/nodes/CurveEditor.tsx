@@ -2,6 +2,7 @@
 // and in a larger floating editor, and so does ∿ automation inside a node. Click adds a point,
 // drag moves it (between its neighbours), double-click removes it (two points always stay). The
 // input's waveform can show behind.
+import { C } from "../theme";
 import { For, Show } from "solid-js";
 
 export default function CurveEditor(props: {
@@ -18,7 +19,7 @@ export default function CurveEditor(props: {
   minPoints?: number;
 }) {
   let svg!: SVGSVGElement;
-  const color = () => props.color ?? "#f9e2af";
+  const color = () => props.color ?? C.yellow;
   const pad = 6;
   const W = () => props.width - pad * 2;
   const H = () => props.height - pad * 2;
@@ -98,11 +99,11 @@ export default function CurveEditor(props: {
         props.onChange(props.points.filter((_, j) => j !== i));
       }}
     >
-      <rect x="0" y="0" width={props.width} height={props.height} rx="4" fill="#11111b" />
+      <rect x="0" y="0" width={props.width} height={props.height} rx="4" fill={C.crust} />
       <Show when={wave()}>
-        <path d={wave()} fill="#a6e3a1" opacity="0.18" />
+        <path d={wave()} fill={C.green} opacity="0.18" />
       </Show>
-      <line x1={pad} x2={props.width - pad} y1={y(0.5)} y2={y(0.5)} stroke="#313244" />
+      <line x1={pad} x2={props.width - pad} y1={y(0.5)} y2={y(0.5)} stroke={C.surface0} />
       <Show when={props.free && props.points.length}>
         {/* Held constant outside the first and last point, as the script does. */}
         <line x1={pad} x2={x(props.points[0][0])} y1={y(props.points[0][1])} y2={y(props.points[0][1])} stroke={color()} stroke-width="1.5" stroke-dasharray="3 3" />

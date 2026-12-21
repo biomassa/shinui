@@ -994,6 +994,15 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
         }
         let _ = std::fs::write(path, bytes);
     }
+    // An Output's `Exactly` length pads or cuts the result (decided 2026-12-21).
+    let value = match render.graph.output_lengths.get(&out_node) {
+        Some(crate::engine::graph::OutputLength::Exactly(secs)) => match value {
+            Value::Audio(a) => Value::Audio(crate::engine::exec::fit_length(&a, *secs)),
+            Value::AudioSet(items) => Value::AudioSet(items.iter().map(|a| crate::engine::exec::fit_length(a, *secs)).collect()),
+            v => v,
+        },
+        _ => value,
+    };
     let delivery = match (dest, value) {
         (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name)] },
         (OutputDest::NewBuffer, Value::AudioSet(items)) => Delivery::NewBuffers {

@@ -163,6 +163,10 @@ impl NodeExecutor for RealExecutor {
                 let snap = out.formant_buffer_bytes.ok_or_else(|| NodeError::Unsupported("oneform get returned nothing".into()))?;
                 plain(Value::Formants(FormantValue { kind: FormantBufferKind::Snapshot, bytes: Arc::new(snap) }))
             }
+            NodeKind::PadSilence { specs } => {
+                let audio = audio_input(task, 0)?;
+                plain(Value::Audio(pad_silence(audio, specs)))
+            }
             NodeKind::Input(_) | NodeKind::Output(_) => {
                 return Err(NodeError::Unsupported("buffer inputs and outputs are handled by the scheduler".into()))
             }
@@ -988,5 +992,75 @@ mod tests {
         let empty = AudioValue::new(vec![Vec::new()], 48_000);
         let r = run(task(process(native::MIXER_KEY, values), Some(mixer), vec![Value::Audio(empty.clone()), Value::Audio(empty)]));
         assert!(matches!(r, Err(NodeError::NoAudio)), "{r:?}");
+    }
+}
+
+/// An Input's audio with silence at its end, for the Output lengths downstream: `Plus(n)` asks
+/// for n seconds, `Exactly(n)` for what reaches n seconds; the longest wins.
+pub fn pad_silence(audio: &AudioValue, specs: &[crate::engine::graph::OutputLength]) -> AudioValue {
+    use crate::engine::graph::OutputLength;
+    let dur = audio.duration_secs();
+    let secs = specs
+        .iter()
+        .map(|l| match *l {
+            OutputLength::Source => 0.0,
+            OutputLength::Plus(n) => n,
+            OutputLength::Exactly(n) => (n - dur).max(0.0),
+        })
+        .fold(0.0_f64, f64::max);
+    let extra = (secs * f64::from(audio.sample_rate)).round() as usize;
+    if extra == 0 {
+        return audio.clone();
+    }
+    let mut out = audio.clone();
+    out.channels = Arc::new(audio.channels.iter().map(|c| c.iter().copied().chain(std::iter::repeat_n(0.0, extra)).collect()).collect());
+    out
+}
+
+/// A result padded with silence or cut to `secs` (an Output's `Exactly` length).
+pub fn fit_length(audio: &AudioValue, secs: f64) -> AudioValue {
+    let frames = (secs.max(0.0) * f64::from(audio.sample_rate)).round() as usize;
+    let mut out = audio.clone();
+    out.channels = Arc::new(audio.channels.iter().map(|c| {
+        let mut v: Vec<f32> = c.iter().copied().take(frames).collect();
+        v.resize(frames, 0.0);
+        v
+    }).collect());
+    out.tail_frames = out.tail_frames.min(frames);
+    out.head_tail_marks.retain(|&m| m < frames);
+    out.markers.retain(|&m| m < frames);
+    out
+}
+
+#[cfg(test)]
+mod length_tests {
+    use super::*;
+    use crate::engine::graph::OutputLength;
+
+    fn one_second() -> AudioValue {
+        AudioValue::new(vec![vec![0.5; 1000], vec![0.25; 1000]], 1000)
+    }
+
+    #[test]
+    fn plus_adds_that_much_silence_and_the_longest_wins() {
+        let a = pad_silence(&one_second(), &[OutputLength::Plus(0.5), OutputLength::Plus(2.0)]);
+        assert_eq!(a.frames(), 3000);
+        assert_eq!(a.channels[1][999], 0.25);
+        assert_eq!(a.channels[1][1000], 0.0);
+    }
+
+    #[test]
+    fn exactly_pads_only_up_to_its_length() {
+        assert_eq!(pad_silence(&one_second(), &[OutputLength::Exactly(4.0)]).frames(), 4000);
+        assert_eq!(pad_silence(&one_second(), &[OutputLength::Exactly(0.5)]).frames(), 1000);
+        assert_eq!(pad_silence(&one_second(), &[OutputLength::Source]).frames(), 1000);
+    }
+
+    #[test]
+    fn fit_length_pads_or_cuts() {
+        assert_eq!(fit_length(&one_second(), 2.5).frames(), 2500);
+        let cut = fit_length(&one_second(), 0.25);
+        assert_eq!(cut.frames(), 250);
+        assert_eq!(cut.channels.len(), 2);
     }
 }

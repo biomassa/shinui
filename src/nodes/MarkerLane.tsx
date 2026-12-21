@@ -2,6 +2,7 @@
 // Click empty space adds a time, drag moves one, double-click removes one; with marker letters
 // (a/b) a click on a time cycles its letter a → b → none, as in the editor (decided 2026-12-07).
 // The input's waveform can show behind.
+import { C } from "../theme";
 import { For, Show } from "solid-js";
 
 export const PLAIN = " ";
@@ -89,16 +90,16 @@ export default function MarkerLane(props: {
         if (i >= 0) props.onChange(props.marks.filter((_, j) => j !== i));
       }}
     >
-      <rect x="0" y="0" width={props.width} height={props.height} rx="4" fill="#11111b" />
+      <rect x="0" y="0" width={props.width} height={props.height} rx="4" fill={C.crust} />
       <Show when={wave()}>
-        <path d={wave()} fill="#a6e3a1" opacity="0.18" />
+        <path d={wave()} fill={C.green} opacity="0.18" />
       </Show>
       <For each={props.marks}>
         {([l, t]) => (
           <g>
-            <line x1={x(t)} x2={x(t)} y1="3" y2={props.height - 3} stroke="#f9e2af" stroke-width="2" />
+            <line x1={x(t)} x2={x(t)} y1="3" y2={props.height - 3} stroke={C.yellow} stroke-width="2" />
             <Show when={l && l !== PLAIN}>
-              <text x={x(t) + 4} y="14" fill="#f9e2af" font-size="12">
+              <text x={x(t) + 4} y="14" fill={C.yellow} font-size="12">
                 {l}
               </text>
             </Show>

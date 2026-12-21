@@ -210,7 +210,7 @@ pub fn chain_to_patch(chain: &CdpChain, catalog: &CdpCatalog) -> Patch {
     let end = b.walk(&chain.steps, &Vec::new(), input, 0);
     let forced = chain.steps.iter().filter_map(def_of).any(|d| d.generates() || d.output_new_buffer);
     let dest = if chain.output == ChainOutput::NewBuffer || forced { PatchDest::NewBuffer } else { PatchDest::ReplaceSelection { buffer: 0 } };
-    let out = b.add(PatchKind::Output { dest }, 0);
+    let out = b.add(PatchKind::Output { dest, length: Default::default() }, 0);
     b.wire(end, out, 0);
 
     // Columns by depth (longest path from a source), rows as assigned.

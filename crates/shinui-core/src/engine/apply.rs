@@ -310,6 +310,7 @@ mod tests {
                 NodeKind::Output(OutputDest::ReplaceSelection(_)) => "splice",
                 NodeKind::Output(_) => "other-output",
                 NodeKind::ExtractPitch | NodeKind::ExtractFormants { .. } | NodeKind::FormantSnapshot { .. } => "data",
+                NodeKind::PadSilence { .. } => "pad",
             })
             .collect();
         assert_eq!(kinds, ["input", "process", "analyse2048", "resynth", "splice"]);

@@ -1,7 +1,8 @@
 /target
 
-# Claude Code local settings / session data
+# Claude Code: local settings, session data and the CLAUDE.md notes, in every folder
 .claude/
+*CLAUDE.md
 
 # CDP CLI binaries (170+ prebuilt tools, ~200MiB)
 /cdp/

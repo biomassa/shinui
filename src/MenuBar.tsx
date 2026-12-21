@@ -3,7 +3,7 @@
 // Keyboard: Alt+letter or F10 opens, arrows move, Enter runs, Esc closes.
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Check } from "lucide-solid";
-import type { Command, MenuDef, MenuItem } from "./commands";
+import type { Command, MenuDef, MenuItem, SubItem } from "./commands";
 import { showKey } from "./commands";
 
 interface Row {
@@ -15,7 +15,8 @@ interface Row {
   separator?: boolean;
   heading?: boolean;
   note?: boolean;
-  sub?: { label: string; run: () => void }[];
+  sub?: SubItem[];
+  subCancel?: () => void;
 }
 
 export default function MenuBar(props: { menus: MenuDef[]; commands: Record<string, Command> }) {
@@ -29,7 +30,7 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
   const rows = (items: MenuItem[]): Row[] =>
     items.flatMap((item): Row[] => {
       if ("separator" in item) return [{ label: "", enabled: false, separator: true }];
-      if ("dynamic" in item) return item.dynamic().map((d) => d.separator ? { label: "", enabled: false, separator: true } : ({ label: d.label, run: d.run, enabled: !d.heading && !d.note, checked: d.checked, heading: d.heading || d.note, note: d.note, sub: d.sub }));
+      if ("dynamic" in item) return item.dynamic().map((d) => d.separator ? { label: "", enabled: false, separator: true } : ({ label: d.label, run: d.run, enabled: !d.heading && !d.note, checked: d.checked, heading: d.heading || d.note, note: d.note, sub: d.sub, subCancel: d.subCancel }));
       const c = props.commands[item.command];
       if (!c) return [];
       return [{ label: c.label, keys: c.keys?.[0], run: c.run, enabled: c.enabled ? c.enabled() : true, checked: c.checked?.() }];
@@ -44,7 +45,30 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
     setOpen(i);
     setFocus(current().findIndex((r) => !r.separator && r.enabled));
   }
+  /** The cancel of a submenu whose entry is being previewed (a theme on hover). */
+  let previewed: (() => void) | null = null;
+  const endPreview = () => {
+    const c = previewed;
+    previewed = null;
+    c?.();
+  };
+  /** Focuses a submenu entry; one with a preview shows it. */
+  function focusSub(row: Row | undefined, j: number) {
+    setSubFocus(j);
+    const x = row?.sub?.[j];
+    if (x?.preview) {
+      previewed = row?.subCancel ?? null;
+      x.preview();
+    }
+  }
+  /** Runs a submenu entry: the menu closes without going back from its preview. */
+  function runSub(x: SubItem) {
+    previewed = null;
+    close();
+    x.run();
+  }
   const close = () => {
+    endPreview();
     setSub(null);
     setOpen(null);
   };
@@ -52,7 +76,7 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
     if (r.sub) {
       // By label: generated rows are new objects each time the list is built.
       setSub(current().findIndex((x) => x.sub && x.label === r.label));
-      setSubFocus(0);
+      setSubFocus(Math.max(0, r.sub.findIndex((x) => x.checked)));
       return;
     }
     if (!r.enabled || !r.run) return;
@@ -96,13 +120,14 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
       const s = sub();
       const subRows = s !== null ? (current()[s]?.sub ?? []) : [];
       if (s !== null && subRows.length) {
-        if (e.key === "Escape" || e.key === "ArrowLeft") setSub(null);
-        else if (e.key === "ArrowDown") setSubFocus((subFocus() + 1) % subRows.length);
-        else if (e.key === "ArrowUp") setSubFocus((subFocus() - 1 + subRows.length) % subRows.length);
+        if (e.key === "Escape" || e.key === "ArrowLeft") {
+          endPreview();
+          setSub(null);
+        } else if (e.key === "ArrowDown") focusSub(current()[s], (subFocus() + 1) % subRows.length);
+        else if (e.key === "ArrowUp") focusSub(current()[s], (subFocus() - 1 + subRows.length) % subRows.length);
         else if (e.key === "Enter" || e.key === " ") {
           const r = subRows[subFocus()];
-          close();
-          r?.run();
+          if (r) runSub(r);
         }
         return;
       }
@@ -167,9 +192,15 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
                         onMouseEnter={() => {
                           setFocus(k());
                           if (r.sub) {
-                            setSub(k());
-                            setSubFocus(0);
-                          } else setSub(null);
+                            if (sub() !== k()) {
+                              endPreview();
+                              setSub(k());
+                              setSubFocus(Math.max(0, r.sub.findIndex((x) => x.checked)));
+                            }
+                          } else {
+                            endPreview();
+                            setSub(null);
+                          }
                         }}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => run(r)}
@@ -190,15 +221,18 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
                                   class="menu-item"
                                   role="menuitem"
                                   classList={{ focus: subFocus() === j() }}
-                                  onMouseEnter={() => setSubFocus(j())}
+                                  onMouseEnter={() => focusSub(r, j())}
                                   onMouseDown={(e) => e.preventDefault()}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    close();
-                                    x.run();
+                                    runSub(x);
                                   }}
                                 >
-                                  <span class="menu-check" />
+                                  <span class="menu-check">
+                                    <Show when={x.checked}>
+                                      <Check size={14} />
+                                    </Show>
+                                  </span>
                                   <span class="menu-label">{x.label}</span>
                                   <span class="menu-keys" />
                                 </button>

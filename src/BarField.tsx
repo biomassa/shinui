@@ -1,7 +1,10 @@
 // A number as one bar (decided 2026-12-08, the app's number control everywhere): the name on the
 // left, the value on the right, the bar filled to the value. Drag sideways to change it (Shift:
 // 10× finer), double-click to type (Enter keeps, Esc drops). Without a range the bar stays empty
-// and a drag moves by the step, or 1 % of the value.
+// and a drag is scaled to the default (decided 2026-12-21): 100 px ≈ the default's size, rounded
+// to that resolution while dragging. A drag holds the pointer (pointer lock), so it can go on
+// past the screen's edge; the pointer comes back where the drag began.
+import { C } from "./theme";
 import { createSignal, Show } from "solid-js";
 
 export default function BarField(props: {
@@ -19,6 +22,8 @@ export default function BarField(props: {
   suffix?: string;
   /** Ctrl+click: back to the default (decided 2026-12-08). */
   onReset?: () => void;
+  /** The setting's default: how fast a drag without a range goes. */
+  scale?: number | null;
 }) {
   const [typing, setTyping] = createSignal(false);
   let bar!: HTMLDivElement;
@@ -49,25 +54,48 @@ export default function BarField(props: {
     }
     const width = Math.max(60, bar.clientWidth);
     let last = e.clientX;
-    // Bounded: position along the bar; unbounded: steps.
+    let started = false;
+    // Bounded: position along the bar; unbounded: scaled to the default.
     let pos = bounded() ? Math.min(1, Math.max(0, toPos(props.value))) : 0;
     let raw = props.value;
+    // Per pixel without a range: a hundredth of the default; with a default of 0, ten steps
+    // (or a hundredth); whole numbers at least a tenth, so 10 px moves one.
+    const perPx = () => {
+      const d = Math.abs(props.scale ?? 0);
+      const base = d > 0 ? d / 100 : props.step && props.step > 0 ? props.step * 10 : 0.01;
+      return props.integer ? Math.max(base, 0.1) : base;
+    };
     const move = (ev: MouseEvent) => {
-      const dx = ev.clientX - last;
+      const locked = document.pointerLockElement === bar;
+      const dx = locked ? ev.movementX : ev.clientX - last;
       last = ev.clientX;
+      if (!started) {
+        if (Math.abs(ev.clientX - e.clientX) < 3 && !locked) return;
+        started = true;
+        // Held for the drag: it goes on past the screen's edge. Not on a plain click, so
+        // double-click to type still works.
+        try {
+          void (bar.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
+        } catch {
+          /* not offered: the drag stops at the edge */
+        }
+      }
       const k = ev.shiftKey ? 0.1 : 1;
       if (bounded()) {
         pos = Math.min(1, Math.max(0, pos + (dx / width) * k));
         props.onChange(clean(fromPos(pos)));
       } else {
-        const unit = props.step && props.step > 0 ? props.step : Math.max(Math.abs(raw) * 0.01, props.integer ? 1 : 0.001);
-        raw += (dx / 4) * unit * k;
-        props.onChange(clean(raw));
+        const unit = perPx() * k;
+        raw += dx * unit;
+        // Rounded to the drag's resolution: 1.2 per px gives whole numbers.
+        const res = Math.pow(10, Math.floor(Math.log10(unit)));
+        props.onChange(clean(Math.round(raw / res) * res));
       }
     };
     const up = () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
+      if (document.pointerLockElement === bar) document.exitPointerLock();
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -199,7 +227,7 @@ export function EnvBar(props: {
       }}
     >
       <svg class="env-bar-curve" viewBox="0 0 1000 100" preserveAspectRatio="none">
-        <polyline points={line()} fill="none" stroke="#f9e2af" stroke-width="2" vector-effect="non-scaling-stroke" />
+        <polyline points={line()} fill="none" stroke={C.yellow} stroke-width="2" vector-effect="non-scaling-stroke" />
       </svg>
       <span class="bar-name">{props.name}</span>
       <span class="bar-value">
