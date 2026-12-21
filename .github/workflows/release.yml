@@ -93,21 +93,22 @@ jobs:
           V="${{ steps.version.outputs.version }}"
           P="${{ matrix.platform }}"
           R="target/${{ matrix.target }}/release"
+          # Not dist/: the frontend build writes there.
           if [ "$RUNNER_OS" = Linux ]; then
-            scripts/package-release.sh "$V" "$P" "$R/shinui" cdp-out dist
-            cp "$R"/bundle/appimage/*.AppImage "dist/shinui-$V-$P.AppImage"
+            scripts/package-release.sh "$V" "$P" "$R/shinui" cdp-out release-out
+            cp "$R"/bundle/appimage/*.AppImage "release-out/shinui-$V-$P.AppImage"
             # The CDP source once per release, from the Linux job.
-            cp cdp-out/cdp8-*-source.tar.gz dist/
+            cp cdp-out/cdp8-*-source.tar.gz release-out/
           else
-            scripts/package-release.sh "$V" "$P" "$R/bundle/macos/shinui.app" cdp-out dist
-            cp "$R"/bundle/dmg/*.dmg "dist/shinui-$V-$P.dmg"
+            scripts/package-release.sh "$V" "$P" "$R/bundle/macos/shinui.app" cdp-out release-out
+            cp "$R"/bundle/dmg/*.dmg "release-out/shinui-$V-$P.dmg"
           fi
-          ls -la dist
+          ls -la release-out
 
       - uses: actions/upload-artifact@v4
         with:
           name: shinui-${{ matrix.platform }}
-          path: dist/*
+          path: release-out/*
           if-no-files-found: error
 
   release:
