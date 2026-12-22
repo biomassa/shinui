@@ -341,6 +341,34 @@ def own_curve(s):
     s.key("esc")
 
 
+@check("15", "The larger curve editor after dragging a point", SUB)
+def curve_panel_after_drag(s):
+    """Dragging a point used to leave a dead panel: × threw "Stale read from <Show>" (2026-12-22)."""
+    fresh_window(s)
+    m = app.add_chip(s, "Mixer")
+    port = f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]'
+    for how in ("x", "esc"):
+        s.find(port).rclick()
+        app.click_menu_label(s, "Draw its own curve")
+        s.wait(lambda: s.exists(".nw-curve-panel"), 3, "no curve editor")
+        r = s.find(".nw-curve-panel svg.curve-editor").rect
+        s.click_at(r["x"] + 200, r["y"] + 100)
+        time.sleep(0.2)
+        s.drag((r["x"] + 200, r["y"] + 100), (r["x"] + 260, r["y"] + 180))
+        time.sleep(0.2)
+        before = s.find(".nw-curve-panel").rect
+        t = s.find(".nw-curve-panel .nw-editall-head span").rect
+        s.drag((t["x"] + 40, t["y"] + 8), (t["x"] + 90, t["y"] + 48))
+        time.sleep(0.3)
+        after = s.find(".nw-curve-panel").rect
+        assert abs(after["x"] - before["x"] - 50) < 3 and abs(after["y"] - before["y"] - 40) < 3, f"panel did not move: {before} -> {after}"
+        if how == "x":
+            s.find(".nw-curve-panel .nw-x").click()
+        else:
+            s.key("esc")
+        s.wait(lambda: not s.exists(".nw-curve-panel"), 3, f"panel still open after {how}")
+
+
 @check("15", "Disconnect → the cable or own curve goes", SUB)
 def disconnect_one(s):
     fresh_window(s)

@@ -2,7 +2,8 @@
 // toggles, each showing its value when on: Amp (level), Ramp (level it ramps to), Transpose
 // (× multiplier or + Hz) and Add (adds the transposed partials; needs Transpose). CDP refuses a
 // row with every toggle off; such a row is marked.
-import { Index, Show } from "solid-js";
+import { Index } from "solid-js";
+import { Show } from "./Show";
 import type { TableColumn } from "./TableEditor";
 import { cleanCell } from "./TableEditor";
 

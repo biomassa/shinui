@@ -1,7 +1,8 @@
 // The OPEN tab: every open buffer, the current one highlighted. Wording from the mockup,
 // agreed 2026-12-07 as the starting text. Filter, rename, right-click menu and list keys added
 // in M1′ K (decided 2026-12-10).
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For } from "solid-js";
+import { Show } from "./Show";
 import { Search, X } from "lucide-solid";
 import type { BufferId, BufferInfo, DataId, DataInfo } from "./api";
 import { duration, khz } from "./format";

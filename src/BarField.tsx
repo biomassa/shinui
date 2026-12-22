@@ -5,7 +5,8 @@
 // to that resolution while dragging. A drag holds the pointer (pointer lock), so it can go on
 // past the screen's edge; the pointer comes back where the drag began.
 import { C } from "./theme";
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
+import { Show } from "./Show";
 
 export default function BarField(props: {
   name: string;

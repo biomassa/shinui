@@ -1,6 +1,7 @@
 // The jobs list (status bar) and the cards for results and failures. Wording agreed
 // 2026-12-07 (from the editor mockup).
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup } from "solid-js";
+import { Show } from "./Show";
 import type { JSX } from "solid-js";
 import { TriangleAlert, X } from "lucide-solid";
 import * as api from "./api";

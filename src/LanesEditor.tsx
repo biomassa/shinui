@@ -3,7 +3,8 @@
 // point, drag moves it, double-click or Delete removes it. Outside its first and last point a
 // curve is held constant (dotted), as the script does. An optional lane starts empty (off): the
 // first point turns it on, removing the last turns it off again.
-import { createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, Index, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 
 export interface Lane {
   label: string;

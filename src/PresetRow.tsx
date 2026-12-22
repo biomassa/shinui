@@ -1,7 +1,8 @@
 // The preset row shared by the editor's process panel and the node window (decided 2026-12-09):
 // "Preset: Default" with Factory / Yours groups, Save, and for one of yours Rename and Delete.
 // Saving over a name of yours asks "Replace “<name>”?" Replace / Cancel.
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
+import { Show } from "./Show";
 import { ask } from "./dialog";
 import ChoiceField from "./ChoiceField";
 

@@ -1,6 +1,7 @@
 // The BROWSE tab: a folder's sub-folders and audio files, with filter, rename, Trash and
 // audition (M1′ K, decided 2026-12-10).
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 import { ArrowUp, AudioLines, Folder, Search, Volume2, VolumeX } from "lucide-solid";
 import { message, open } from "./dialog";
 import * as api from "./api";

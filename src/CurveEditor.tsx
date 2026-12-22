@@ -2,7 +2,8 @@
 // waveform (dimmed) in Hz on a log scale, and a panel on the right with the time / Hz table,
 // Transform…, Undo, Redo, Save Curve… and Done. Its own undo; while it is open Ctrl+Z /
 // Ctrl+Shift+Z undo the curve, Delete removes the selected point and Esc closes it.
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 import { createStore, reconcile } from "solid-js/store";
 import { X } from "lucide-solid";
 import * as api from "./api";

@@ -1,6 +1,7 @@
 // The export panels (M1′ B, decided 2026-12-10): Export… (FLAC / MP3, after the save dialog),
 // Export Regions… and Export Channels… (into a folder). Wording as agreed.
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, on } from "solid-js";
+import { Show } from "./Show";
 import { ask, message, open as openDialog } from "./dialog";
 import * as api from "./api";
 import type { BufferInfo } from "./api";

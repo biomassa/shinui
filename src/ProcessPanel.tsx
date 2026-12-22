@@ -2,7 +2,8 @@
 // Presets, parameters (grouped by the script's own notes), analysis settings for spectral
 // processes, extra inputs, auto-preview (0.4 s after the last change, played on request,
 // looped, with A/B against the dry selection), Apply to Selection / New buffer, Apply.
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup } from "solid-js";
+import { Show } from "./Show";
 import { createStore, reconcile } from "solid-js/store";
 import { message, open as openDialog, save as saveDialog } from "./dialog";
 import { ChevronDown, ChevronRight, Play, Square, X } from "lucide-solid";

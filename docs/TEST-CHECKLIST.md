@@ -527,6 +527,7 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] Right-click a setting's envelope inlet → Create envelope, Draw its own curve, Disconnect.
 - [ ] Create envelope → an Envelope node left of the node, cabled into the setting, flat at the setting's value (the render doesn't change). A second one on the same node goes below the first. One Ctrl+Z undoes it.
 - [ ] Draw its own curve → the larger curve editor for the setting's own curve.
+- [ ] The larger curve editor after dragging a point: its title bar still moves it, × and Esc close it (it used to stay open, 2026-12-22).
 - [ ] Disconnect → the cable or own curve goes, the setting keeps its value; greyed when nothing drives it.
 - [ ] Bayesian Drone Weaver, OT Corpus Concatenator, Timbral Similarity Browser, Sound atom composer, Spectral Gesture Forge, Spectral Noise Shaping, Semantic timbre retrieval, Acoustic Pedagogy: no audio inlet; in the editor they run with no file open (2026-12-17).
 - [ ] A saved patch with a cable into one of those → opens without that cable, no message; its source stays.

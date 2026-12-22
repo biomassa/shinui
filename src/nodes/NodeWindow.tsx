@@ -2,7 +2,8 @@
 // Output nodes on a canvas, after the approved mockup (Patcher.dc.html) and the choices of
 // 2026-12-08 (PLAN.md, M3). The engine checks the patch after every edit (`graph_check`) and
 // renders it on Render, or the node being listened at, automatically.
-import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, type JSX } from "solid-js";
+import { Show } from "../Show";
 import { createStore, produce, reconcile, unwrap } from "solid-js/store";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";

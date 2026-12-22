@@ -2,7 +2,8 @@
 // (formants: time × bins heat map over the source's length; snapshot: one envelope line, dB
 // up, bins across, unlabelled like tui-wave), and Extract Formants' band-count panel.
 import { alpha, C } from "./theme";
-import { createEffect, createSignal, on, Show } from "solid-js";
+import { createEffect, createSignal, on } from "solid-js";
+import { Show } from "./Show";
 import { X } from "lucide-solid";
 import * as api from "./api";
 import type { DataInfo, FormantViewData } from "./api";

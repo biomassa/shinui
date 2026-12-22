@@ -1,6 +1,7 @@
 // The Processes tab of the sidebar (decided 2026-12-07): search, recents, and a tree of
 // backend ▸ the tool's own groups ▸ processes.
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For } from "solid-js";
+import { Show } from "./Show";
 import { ChevronDown, ChevronRight, Search } from "lucide-solid";
 import type { ProcessSummary } from "./api";
 import { BACKEND_LABEL, byKey, processes, processGroups, recentProcesses, search } from "./processes";

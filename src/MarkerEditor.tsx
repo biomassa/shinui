@@ -2,7 +2,8 @@
 // 2026-12-07): click adds a marker, drag moves it, double-click or Delete removes it. Focus
 // Freeze's markers carry a letter (a: freeze after this time, b: before it); clicking the letter
 // switches it. Times are seconds from the selection's start and stay strictly ascending.
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 
 /** A marker with no letter (a plain time). Matches the core's `PLAIN_MARK`. */
 export const PLAIN = " ";

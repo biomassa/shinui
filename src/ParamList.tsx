@@ -1,7 +1,8 @@
 // The parameters of one process: the process panel's list, and (M3) a node's inspector. Praat's
 // settings pages become collapsible sections; time-based kinds open their editors over the
 // waveform when `editors` is given, and otherwise show their thumbnails only.
-import { createEffect, createSignal, For, on, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, on, type JSX } from "solid-js";
+import { Show } from "./Show";
 import { open as openDialog } from "./dialog";
 import type { ParamDef, ParamValue, ProcessDef } from "./api";
 import * as api from "./api";

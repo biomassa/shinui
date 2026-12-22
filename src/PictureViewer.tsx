@@ -1,6 +1,7 @@
 // A Praat picture, large over the waveform area (decided 2026-12-07): fitted at first, the
 // wheel zooms around the pointer, drag pans, Esc or the close button closes it.
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 import { X } from "lucide-solid";
 import { message, open } from "./dialog";
 import * as api from "./api";

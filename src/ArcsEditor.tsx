@@ -5,7 +5,8 @@
 // chip opens a menu: Line / Mass / Stochastic Mass, then "Remove arc"), "+ arc" (the lowest free
 // number; up to 6), Cancel, Done. Click adds a point, drag moves it, double-click or Delete
 // removes it. Removing an arc leaves the others' numbers alone (their voices are seeded by them).
-import { createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, Index, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 
 export interface Arc {
   pitch: [number, number][];

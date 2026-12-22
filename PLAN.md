@@ -1560,7 +1560,9 @@ its name when both don't fit; segmented buttons wrap their text.
   packaging, the archive's install.sh (install, re-run, uninstall). Not yet run on GitHub or a
   Mac.
   v0.1.0 published 2026-12-21 (all three builds pass on GitHub). First Mac test: the app
-  could not find Praat, see the v0.1.1 entry.
+  could not find Praat, see the v0.1.1 entry. Later the same day (user): v0.1.0 unpublished,
+  its draft and the v0.1.1 run deleted (tags v0.1.0 and v0.1.1 kept), v0.1.2 published
+  with everything below.
 - [x] Windows open maximized (user, 2026-12-21): both windows, all systems; after that each
   reopens at its last size and place (tauri-plugin-window-state).
 - [x] praat-audiotools bump fddec51 → f09e8a8 (user, 2026-12-21): upstream deleted 22 scripts
@@ -1584,6 +1586,10 @@ its name when both don't fit; segmented buttons wrap their text.
   --ff-only && ./install.sh`; shinui keeps running. Settings ▸ Updates ▸ "Check for updates
   at start", on by default (localStorage shinui.checkUpdates). curl does the HTTP. The
   heading "Updates" in Settings was my choice. Not tested: the terminal launch, a Mac.
+- [x] v0.1.3, panels that stayed open (user, 2026-12-22): after dragging a point in the node
+  window's larger curve editor, × threw Solid's "Stale read from <Show>" and the panel stayed
+  on screen, dead. src/Show.tsx replaces Solid's Show in both windows (a function child keeps
+  the last value until it is removed); import Show from there, not from solid-js.
 - [x] Output ▸ Length (user, 2026-12-21): Same as source / Source + N s / Exactly N s
   (0–600 s, 0.1 s steps; seconds start at 5, my value). Plus and Exactly put silence after
   every audio Input upstream (engine `NodeKind::PadSilence`, added by `Graph::pad_for_lengths`

@@ -3,7 +3,8 @@
 // table its own way: segments (Start/End positions in the sound) as spans across the
 // selection, everything else as stems (first column across, second up). In the wide editor,
 // click adds a row, drag moves it, double-click or Delete removes it; the full grid sits below.
-import { createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, Index, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 
 export interface TableColumn {
   name: string;

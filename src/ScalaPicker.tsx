@@ -1,7 +1,8 @@
 // The Scala scale drop-down (Scala Scale Auralizer, decided 2026-12-10): bundled scales, then
 // the user's loaded .scl files (remembered across sessions; a missing file drops off), then
 // "Load .scl…" and "Remove from list".
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createResource, createSignal, For } from "solid-js";
+import { Show } from "./Show";
 import { open as openDialog } from "./dialog";
 import * as api from "./api";
 

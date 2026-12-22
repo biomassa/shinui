@@ -1,7 +1,8 @@
 // Stochastic Composer, native (praatAudioTools Stochastic_Composer v1.4, decided 2026-12-11):
 // recordings proposed at random from a corpus folder; audition, accept or reject; Finish gives one
 // new file. The session lives in the backend and is kept while shinui runs.
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createSignal, For, onMount } from "solid-js";
+import { Show } from "./Show";
 import { message, open as openDialog } from "./dialog";
 import * as api from "./api";
 

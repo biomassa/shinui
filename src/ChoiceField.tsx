@@ -2,7 +2,8 @@
 // native <select>, whose box and menu use the system font. Long names wrap instead of being cut;
 // the open list floats above everything (it's rendered on <body>), wraps long options and scrolls.
 // Keys: Enter, Space or ↓ open; ↑/↓ move; Enter picks; Esc closes.
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup } from "solid-js";
+import { Show } from "./Show";
 import { Portal } from "solid-js/web";
 
 export interface ChoiceOption {

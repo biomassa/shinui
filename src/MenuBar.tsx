@@ -1,7 +1,8 @@
 // The in-window menu bar (decided 2026-12-07): themed, mouse and keyboard driven.
 // Mouse: click a title to open, move across titles while open, click an item or outside.
 // Keyboard: Alt+letter or F10 opens, arrows move, Enter runs, Esc closes.
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 import { Check } from "lucide-solid";
 import type { Command, MenuDef, MenuItem, SubItem } from "./commands";
 import { showKey } from "./commands";

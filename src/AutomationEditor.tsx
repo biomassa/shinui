@@ -3,7 +3,8 @@
 // or Delete removes it, Shift+drag moves finely, Ctrl snaps (time to the ruler's ticks, value to
 // tenths of the range). Bar: name, range, Remove automation, Cancel, Done. Esc cancels, Enter
 // finishes. Points are (seconds from the selection's start, value), CDP's breakpoint format.
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 
 export interface AutomationSpec {
   name: string;

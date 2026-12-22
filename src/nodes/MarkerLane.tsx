@@ -3,7 +3,8 @@
 // (a/b) a click on a time cycles its letter a → b → none, as in the editor (decided 2026-12-07).
 // The input's waveform can show behind.
 import { C } from "../theme";
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
+import { Show } from "../Show";
 
 export const PLAIN = " ";
 

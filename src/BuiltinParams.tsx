@@ -1,7 +1,8 @@
 // Settings of the built-in processes (M1′ D, decided 2026-12-09; mockup
 // `builtin_process_panels_mockup`): Gain's Both / Per channel, Mix to Mono's and Mix to Stereo's
 // rows per channel, Auto-trim's measured threshold and live summary, and the simple rows.
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, on } from "solid-js";
+import { Show } from "./Show";
 import BarField from "./BarField";
 import ChoiceField from "./ChoiceField";
 import * as api from "./api";

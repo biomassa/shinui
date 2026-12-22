@@ -3,7 +3,8 @@
 // drag moves it (between its neighbours), double-click removes it (two points always stay). The
 // input's waveform can show behind.
 import { C } from "../theme";
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
+import { Show } from "../Show";
 
 export default function CurveEditor(props: {
   points: [number, number][];

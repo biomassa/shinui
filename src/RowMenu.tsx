@@ -1,5 +1,6 @@
 // A right-click menu for a sidebar row (M1′ K): closes on a pick, a click elsewhere or Esc.
-import { For, onCleanup, onMount, Show } from "solid-js";
+import { For, onCleanup, onMount } from "solid-js";
+import { Show } from "./Show";
 import { Check } from "lucide-solid";
 
 export interface RowMenuItem {

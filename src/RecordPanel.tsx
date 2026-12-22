@@ -1,6 +1,7 @@
 // The Record panel, stacked above the Process panel (PLAN.md M1′ N, decided 2026-12-10;
 // mockup `shinui_record_panel_labels`).
-import { createEffect, For, on, Show } from "solid-js";
+import { createEffect, For, on } from "solid-js";
+import { Show } from "./Show";
 import { ChevronDown, ChevronRight, X } from "lucide-solid";
 import type { BufferInfo } from "./api";
 import * as rec from "./recorder";

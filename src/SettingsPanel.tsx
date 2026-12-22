@@ -1,6 +1,7 @@
 // File ▸ Settings… (M1′ M, decided 2026-12-10): programs, limits, your own processes, the
 // remembered view and playback toggles, and key assignments. Layout and wording as agreed.
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createSignal, For, onMount } from "solid-js";
+import { Show } from "./Show";
 import { ask, open as openDialog } from "./dialog";
 import { invoke } from "@tauri-apps/api/core";
 
