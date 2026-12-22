@@ -554,7 +554,15 @@ python_command$ = \"py\"
         let mut flagged = 0;
         // Outside `py/` but driving a Python helper all the same, so it needs the venv too.
         const PYTHON_ELSEWHERE: &[&str] = &["Vector Chain/Generative_Exploration_Map.praat"];
+        // Names its interpreters as procedure arguments, which the rewrite doesn't read; a source
+        // edit leaves only `python3`, the venv's on the run's PATH.
+        const PYTHON_FROM_PATH: &[&str] = &["py/Relational_Gesture_Diffusion.praat"];
         for def in &catalog.processes {
+            if PYTHON_FROM_PATH.contains(&def.bin.as_str()) {
+                assert!(def.praat_source_edits.iter().any(|(old, new)| old.starts_with("if macintosh") && new.starts_with("if 0")), "{}", def.key);
+                assert!(!def.praat_python_rewrite, "{}", def.key);
+                continue;
+            }
             let in_py_group = def.bin.starts_with("py/") || PYTHON_ELSEWHERE.contains(&def.bin.as_str());
             assert_eq!(
                 def.praat_python_rewrite, in_py_group,
@@ -598,7 +606,8 @@ python_command$ = \"py\"
         // 67 -> 68 on 2026-12-15: the fddec51 bump brought `Cellular_Ensemble`.
         // 68 -> 67 on 2026-12-21: the f09e8a8 bump brought `Concertato` and deleted
         // `paulstretch` and the lowercase duplicate `recomposer`.
-        assert_eq!(flagged, 67, "the py group plus PYTHON_ELSEWHERE is 67 processes");
+        // 67 -> 68 on 2026-12-22: `Interactive_Vocal_Tract_Lab`, with the Qt libraries admitted.
+        assert_eq!(flagged, 68, "the py group plus PYTHON_ELSEWHERE is 68 processes");
     }
 
     /// End to end through the planner: a py-group process must come out asking for a rewritten

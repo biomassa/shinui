@@ -727,6 +727,8 @@ export default function ProcessPanel(props: {
     try {
       const f = await api.resultFindings(key);
       setReport(f.report);
+      // Marks of a new file (Relational Gesture Diffusion's gestures) aren't this file's.
+      if (!applyLabel()) return;
       const rate = props.buffer?.sampleRate ?? 48000;
       props.showFindings(f.marks.map(([t, n]) => [rangeStart() + Math.round(t * rate), n]));
     } catch {

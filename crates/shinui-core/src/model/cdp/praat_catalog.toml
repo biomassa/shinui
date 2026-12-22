@@ -96297,6 +96297,58 @@ kind = "toggle"
 default = false
 
 [[process]]
+key = "praat_py_interactive_vocal_tract_lab"
+bin = "py/Interactive_Vocal_Tract_Lab.praat"
+title = "Interactive Vocal Tract Lab"
+category = "praat"
+subcategory = "py"
+short_description = "From an Acoustic Laboratory to a Real-Time Articulatory Instrument"
+description = "Launches the Python application interactive_vocal_tract_lab.py.  In it a tube of 40 cross-sections (glottis -> lips) is played continuously: drag the tongue, jaw, lips, pharynx and larynx, draw the area function, record and transform articulatory gestures.  Praat's lossy VocalTract model turns the geometry into the transfer function that filters the excitation - internal sources or the selected Sound (a sustained cello note through moving cavities, a voice, percussion...).  \"Return to Praat\" in the application sends the chosen results back here as new objects."
+interactive = true
+praat_python_rewrite = true
+praat_form_locks = [["Keep_session_files", 0]]
+output_new_buffer = true
+input = "wav"
+praat_report = true
+praat_source_edits = [["    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"], ["        appendInfoLine: \"Closed without 'Return to Praat' - nothing imported.\"\n", "        writeFile: \"{run_dir}/cancelled.txt\", \"closed\"\n"], ["    if mainSound > 0\n        selectObject: mainSound\n    endif\nelsif snd > 0\n    selectObject: snd\nendif\n", "endif\nnSounds = 0\nif nImported > 0\n    nSounds = numberOfSelected (\"Sound\")\nendif\nif nSounds = 0\n    writeFile: \"{run_dir}/cancelled.txt\", \"no sound\"\n    exitScript: \"No Sound was sent back.\"\nendif\nif mainSound = 0\n    mainSound = selected (\"Sound\", 1)\nendif\nselectObject: mainSound\nif nSounds > 1\n    writeFile: \"{run_dir}/main_name.txt\", selected$ (\"Sound\")\nendif\nRename: \"result\"\nif snd > 0\n    removeObject: snd\nendif\n"]]
+praat_extra_sounds = ["", "_"]
+praat_input_any = [[["Initial_source", [9]]]]
+praat_name_inputs = true
+praat_extra_names_verbatim = true
+praat_uncached = true
+praat_run_only = { when = [[]], running = "Lab open…", done = "● Sounds opened", button = "Open lab", opens = true }
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+param_notes = [
+  { before = 0, text = "The lab opens in its own window." },
+  { before = 0, text = "Press Return to Praat in the lab to bring the sounds back." },
+]
+
+[[process.params]]
+name = "Initial_geometry"
+description = ""
+automatable = false
+kind = "choice"
+options = ["A /a/", "E /e/", "I /i/", "O /o/", "U /u/", "Neutral tract", "Uniform tube"]
+default = 0
+
+[[process.params]]
+name = "Initial_source"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Glottal-like pulse", "Sawtooth", "Pulse train", "White noise", "Pink noise", "Breath-like noise", "Mixed pulse + noise", "Impulse", "Selected Sound"]
+default = 0
+
+[[process.params]]
+name = "Creative_limits"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process]]
 key = "praat_py_internalpolyphony"
 bin = "py/InternalPolyphony.praat"
 title = "InternalPolyphony"
@@ -100833,6 +100885,254 @@ description = ""
 automatable = false
 kind = "toggle"
 default = false
+
+[[process]]
+key = "praat_py_relational_gesture_diffusion"
+bin = "py/Relational_Gesture_Diffusion.praat"
+title = "Relational Gesture Diffusion"
+category = "praat"
+subcategory = "py"
+short_description = "Relational Gesture Diffusion composes independent electroacoustic gestures from the relations between recordings of a sound corpus"
+description = "Relational Gesture Diffusion composes independent electroacoustic gestures from the relations between recordings of a sound corpus. Each gesture takes three different recordings (A, B, C). In a cycle, one asks (Query), one is compared (Key) and one supplies the sound (Value). The gesture is diffused from noise as one whole, and a coupling profile decides how strongly neighbouring moments hold together: constantly, as formation and dissolution, or with an internal rupture. Real silence separates the gestures.\n\nThe method is approximate, coupled, empirical mixture diffusion. It is not a trained neural diffusion model."
+praat_form_locks = [["Play_result", 0]]
+output_new_buffer = true
+input = "none"
+praat_textgrid_tiers = [1]
+praat_report = true
+praat_source_edits = [["    trusted = askForTrust ()\n", "    trusted = 1\n"], ["if macintosh\n    @addPython: \"/opt/homebrew/bin/python3\", 1\n", "if 0\n    @addPython: \"/opt/homebrew/bin/python3\", 1\n"], ["    corpusDir$ = chooseFolder$: \"Choose the corpus folder (at least three recordings)\"\n", "    corpusDir$ = \"\"\n"], ["    exportDir$ = chooseFolder$: \"Choose the folder for the exported gestures\"\n", "    exportDir$ = \"\"\n"], ["    ... + \"cache_mode=\" + cacheKey$ [corpus_cache] + newline$\n", "    ... + \"cache_mode=\" + cacheKey$ [corpus_cache] + newline$\n    ... + \"cache_dir={praat_state}/praat-prefs/relational_gesture_cache\" + newline$\n"], ["    gridId = Read from file: runDir$ + \"/listening_sequence.TextGrid\"\n", "    gridId = Read from file: runDir$ + \"/listening_sequence.TextGrid\"\n    Replace interval texts: 1, 1, 0, \"silence\", \"\", \"literals\"\n"], ["if create_listening_sequence\n    plusObject: gridId\nendif\n", "selectObject: outId [1]\nif nOut > 1\n    writeFile: \"{run_dir}/main_name.txt\", selected$ (\"Sound\")\nendif\nRename: \"result\"\n"]]
+praat_extra_sounds = ["", "_G"]
+praat_extra_names_verbatim = true
+praat_apply_only_rows = ["Output_folder", "Export_individual_gestures"]
+praat_pause_titles = ["Advanced settings"]
+output = "wav"
+stereo_native = true
+output_is_stereo = false
+param_notes = [
+  { before = 0, text = "Corpus: folder with at least 3 recordings" },
+  { before = 12, text = "Output folder: for exported gestures" },
+  { before = 17, text = "Latent space: one PCA per triplet is the original method;" },
+  { before = 17, text = "a shared one places all gestures in the same space, with less detail." },
+  { before = 18, text = "Longer recordings contribute one excerpt of about this length per gesture (5-60 s)." },
+  { before = 19, text = "Lowers quiet moments inside a gesture (0 = off ... 1). Never raises a level." },
+]
+
+[[process.params]]
+name = "Corpus_folder"
+required_when = ["", "Choose a corpus folder."]
+description = ""
+automatable = false
+kind = "folder_path"
+
+[[process.params]]
+name = "Source_selection"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Random", "Similar", "Contrast", "Balanced (two similar, one contrasting)"]
+default = 3
+
+[[process.params]]
+name = "Number_of_gestures"
+description = ""
+automatable = false
+kind = "number"
+min = 1.0
+max = 200.0
+step = 1.0
+default = 6.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "left_Gesture_duration_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.2
+max = 60.0
+step = 0.01
+default = 5.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "right_Gesture_duration_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.2
+max = 60.0
+step = 0.01
+default = 8.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Coupling_profile"
+description = ""
+automatable = false
+kind = "choice"
+options = ["Constant", "Formation and Dissolution", "Internal Rupture", "Mixed"]
+default = 3
+
+[[process.params]]
+name = "Coupling_strength"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 4.0
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "left_Silence_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 60.0
+step = 0.01
+default = 0.75
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "right_Silence_s"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 60.0
+step = 0.01
+default = 2.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Stereo_width"
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.4
+step = 0.01
+default = 1.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Output_gain_dB"
+description = ""
+automatable = false
+kind = "number"
+min = -60.0
+max = 40.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Random_seed"
+description = ""
+automatable = false
+kind = "number"
+min = -inf
+max = inf
+step = 1.0
+default = 1.0
+exponential = false
+scale = "plain"
+integer = true
+
+[[process.params]]
+name = "Output_folder"
+required_when = ["", "Choose an output folder, or turn Export individual gestures off."]
+required_if = [[["Export_individual_gestures", [1]]]]
+description = ""
+automatable = false
+kind = "folder_path"
+
+[[process.params]]
+name = "Export_individual_gestures"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Create_listening_sequence"
+description = ""
+automatable = false
+kind = "toggle"
+default = true
+
+[[process.params]]
+name = "Advanced_settings"
+praat_page_toggle = true
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Draw_visualization"
+description = ""
+automatable = false
+kind = "toggle"
+default = false
+
+[[process.params]]
+name = "Representation"
+praat_pause_block = 0
+shown_any = [[["Advanced_settings", [1]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Per triplet (original)", "Shared by the whole corpus"]
+default = 0
+
+[[process.params]]
+name = "Longest source excerpt s"
+praat_pause_block = 0
+shown_any = [[["Advanced_settings", [1]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 5.0
+max = 60.0
+step = 0.01
+default = 40.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Dynamic expansion"
+praat_pause_block = 0
+shown_any = [[["Advanced_settings", [1]]]]
+description = ""
+automatable = false
+kind = "number"
+min = 0.0
+max = 1.0
+step = 0.01
+default = 0.0
+exponential = false
+scale = "plain"
+
+[[process.params]]
+name = "Corpus cache"
+praat_pause_block = 0
+shown_any = [[["Advanced_settings", [1]]]]
+description = ""
+automatable = false
+kind = "choice"
+options = ["Persistent - reuse the analysis", "Temporary - store nothing", "Rebuild the persistent cache"]
+default = 0
 
 [[process]]
 key = "praat_py_rhythmicvoiceflattener"

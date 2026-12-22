@@ -294,6 +294,9 @@ def remembered(s):
     for label, top in (("Snap to zero crossings", "Edit"), ("Loop", "Play"), ("Cursor follows playback", "Play"), ("View follows playback", "Play")):
         app.menu(s, top, label)
         want[label] = h.toggle_state(s, label, top)
+    # Session.close kills WebKit's storage process too, which writes localStorage up to a second
+    # late. Quitting shinui, or killing only shinui, keeps the settings (checked 2026-12-22).
+    time.sleep(1.5)
     s.close()
     t = Session(PROFILE, keep_profile=True)
     try:

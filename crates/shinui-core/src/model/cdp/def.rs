@@ -1557,6 +1557,10 @@ pub struct ProcessDef {
     /// effect is outside its result (PlayMultichannel plays the selection, decided 2026-12-13).
     #[serde(default)]
     pub praat_uncached: bool,
+    /// Rows a preview runs without (a folder empty, a toggle off): each run would write files
+    /// into the user's folder (Relational Gesture Diffusion's exports, 2026-12-22).
+    #[serde(default)]
+    pub praat_apply_only_rows: Vec<String>,
     /// The panel shows the script's "Sound: name (N ch, rate Hz, duration s)" line for the
     /// selection (PlayMultichannel's dialog, decided 2026-12-13).
     #[serde(default)]
@@ -1976,6 +1980,30 @@ impl ProcessDef {
         !matches!(self.input, IoKind::None | IoKind::Photo)
     }
 
+    /// The values a preview runs with: the `praat_apply_only_rows` emptied.
+    pub fn preview_values(&self, values: &[ParamValue]) -> Vec<ParamValue> {
+        let blank = |v: &ParamValue| match v {
+            ParamValue::Toggle(_) => ParamValue::Toggle(false),
+            ParamValue::Text(_) => ParamValue::Text(String::new()),
+            ParamValue::FilePath(_) => ParamValue::FilePath(String::new()),
+            other => other.clone(),
+        };
+        values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| match self.params.get(i) {
+                Some(p) if self.praat_apply_only_rows.contains(&p.name) => blank(v),
+                _ => v.clone(),
+            })
+            .collect()
+    }
+
+    /// Whether the TextGrid's marks belong in the new file the result opens as (Relational
+    /// Gesture Diffusion), and not in the analysed file ("Add chord markers").
+    pub fn marks_its_new_file(&self) -> bool {
+        self.output_new_buffer && !self.praat_textgrid_tiers.is_empty() && self.praat_apply_label.is_none()
+    }
+
     /// How many Sounds a mode-dependent process reads with these values: none, the selection,
     /// or the selection and the Second input (`praat_second_input_any`).
     pub fn mode_input_count(&self, values: &[ParamValue]) -> usize {
@@ -2297,6 +2325,7 @@ mod tests {
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
+            praat_apply_only_rows: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2441,6 +2470,7 @@ mod tests {
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
+            praat_apply_only_rows: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2589,6 +2619,7 @@ mod tests {
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
+            praat_apply_only_rows: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2708,6 +2739,7 @@ mod tests {
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
+            praat_apply_only_rows: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2835,6 +2867,7 @@ mod tests {
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
+            praat_apply_only_rows: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,
@@ -2947,6 +2980,7 @@ mod tests {
             praat_always_picture: false,
             praat_name_inputs: false,
             praat_extra_names_verbatim: false,
+            praat_apply_only_rows: Vec::new(),
             praat_mono_when: None,
             praat_run_only: None,
             praat_uncached: false,

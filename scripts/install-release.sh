@@ -28,7 +28,7 @@
 #
 # The process catalog compiled into shinui comes from one praatAudioTools commit. Praat fills a
 # script's form by position, so scripts at another commit give plausible, wrong audio rather
-# than an error. scripts/bump-praat.sh keeps PINNED_COMMIT in step with the catalog.
+# than an error. scripts/update-upstream.sh keeps PINNED_COMMIT in step with the catalog.
 
 set -euo pipefail
 

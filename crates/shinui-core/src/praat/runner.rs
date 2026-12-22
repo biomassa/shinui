@@ -619,7 +619,9 @@ fn run_job_body(
         temp_dir,
         cancel,
         overdue,
-    )?;
+    )
+    // The user closed the script's window without a result (Interactive Vocal Tract Lab).
+    .map_err(|e| if temp_dir.join("cancelled.txt").exists() { PraatError::Cancelled } else { e })?;
 
     match std::fs::metadata(&output_path) {
         Ok(meta) if meta.len() > 0 => {}
@@ -2118,6 +2120,138 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// Relational Gesture Diffusion (2026-12-22): a folder of tones and nothing selected. The
+    /// sequence comes back with a mark per gesture and none for the silences; without it, each
+    /// gesture is a Sound of its own. A preview leaves the export rows out.
+    #[test]
+    fn relational_gesture_diffusion_renders_a_folder() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/Relational_Gesture_Diffusion.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("shinui-rgd-{}", std::process::id()));
+        let export = root.join("out");
+        std::fs::create_dir_all(root.join("in")).unwrap();
+        for (k, f0) in [180.0f32, 300.0, 520.0, 820.0].into_iter().enumerate() {
+            let x: Vec<f32> = (0..264_600)
+                .map(|i| {
+                    let t = i as f32 / 44_100.0;
+                    let burst = (-(t % (0.3 + 0.15 * k as f32)) * 12.0).exp();
+                    (std::f32::consts::TAU * f0 * t).sin() * 0.4 * (0.3 + burst)
+                })
+                .collect();
+            let doc = Document { channels: vec![x].into(), sample_rate: 44_100, ..Default::default() };
+            crate::model::io::save_wav(&doc, root.join(format!("in/c{k}.wav"))).unwrap();
+        }
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_relational_gesture_diffusion").expect("in catalog");
+        let idx = |n: &str| def.params.iter().position(|p| p.name == n).unwrap();
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        assert!(!def.reads_audio_with(&values));
+        assert!(def.marks_its_new_file());
+        values[idx("Corpus_folder")] = ParamValue::Text(root.join("in").to_string_lossy().into_owned());
+        values[idx("Number_of_gestures")] = ParamValue::Number(3.0);
+        values[idx("left_Gesture_duration_s")] = ParamValue::Number(1.0);
+        values[idx("right_Gesture_duration_s")] = ParamValue::Number(2.0);
+        let run_with = |values: &[ParamValue], n: u32| {
+            let mut job = job_with("", Duration::from_secs(300));
+            job.prefs_dir = prepare_prefs_dir(&root.join(format!("prefs{n}")), &checkout);
+            job.python_venv_bin = python_venv_bin(&state_dir());
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), 0).expect("plans");
+            run(&job).expect("runs")
+        };
+        let out = run_with(&values, 1);
+        assert_eq!(out.result.len(), 2, "stereo");
+        assert!(out.extras.is_empty(), "{:?}", out.extra_names);
+        assert_eq!(out.marks.iter().map(|m| m.1.as_str()).collect::<Vec<_>>(), ["G1", "G2", "G3"]);
+
+        values[idx("Create_listening_sequence")] = ParamValue::Toggle(false);
+        values[idx("Export_individual_gestures")] = ParamValue::Toggle(true);
+        values[idx("Output_folder")] = ParamValue::Text(export.to_string_lossy().into_owned());
+        let preview = def.preview_values(&values);
+        assert_eq!(preview[idx("Export_individual_gestures")], ParamValue::Toggle(false));
+        assert_eq!(preview[idx("Corpus_folder")], values[idx("Corpus_folder")]);
+        run_with(&preview, 2);
+        assert!(!export.exists(), "a preview exports nothing");
+        let out = run_with(&values, 3);
+        assert_eq!(out.main_name.as_deref(), Some("Relational_Gestures_seed1_G1"));
+        assert_eq!(out.extra_names, ["Relational_Gestures_seed1_G2", "Relational_Gestures_seed1_G3"]);
+        assert_eq!(out.extras.len(), 2);
+        assert!(out.marks.is_empty());
+        assert_eq!(std::fs::read_dir(&export).unwrap().count(), 1, "one export folder");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Interactive Vocal Tract Lab (2026-12-22), driven by its own automation instead of a person:
+    /// each Sound sent back comes with its Praat name, the input is not among them, and a lab
+    /// closed without a Sound ends the run as cancelled.
+    #[test]
+    fn vocal_tract_lab_returns_its_sounds() {
+        use crate::model::cdp::ParamValue;
+        require_praat!();
+        let checkout = Path::new(crate::REPO_ROOT).join("third_party/praat-audiotools");
+        if !checkout.join("py/Interactive_Vocal_Tract_Lab.praat").is_file() {
+            eprintln!("skipping: submodule not initialised");
+            return;
+        }
+        let Some(python) = python_venv_interpreter(&state_dir()) else {
+            eprintln!("skipping: no shinui Python venv");
+            return;
+        };
+        if !std::process::Command::new(&python).args(["-c", "import PySide6, pyqtgraph"]).status().is_ok_and(|s| s.success()) {
+            eprintln!("skipping: no Qt libraries");
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("shinui-ivtl-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let def = catalog.find("praat_py_interactive_vocal_tract_lab").expect("in catalog");
+        let mut values: Vec<_> = def.params.iter().map(|p| p.default_value()).collect();
+        assert!(!def.reads_audio_with(&values), "a built-in source needs no file");
+        let tone: Vec<f32> = (0..22_050).map(|i| (std::f32::consts::TAU * 131.0 * i as f32 / 44_100.0).sin() * 0.4).collect();
+        let run_with = |values: &[ParamValue], spec: &str, n: u32| {
+            let picked = def.mode_input_count(values);
+            let mut job = job_with("", Duration::from_secs(120));
+            job.prefs_dir = prepare_prefs_dir(&root.join(format!("prefs{n}")), &checkout);
+            job.inputs = vec![vec![tone.clone()]; picked];
+            job.planned = crate::model::praat::plan_praat_job_with(def, values, &checkout, Some(&python), picked).expect("plans");
+            job.planned.staged.push(("spec.json".into(), spec.as_bytes().to_vec()));
+            if picked > 0 {
+                job.planned.staged.push(("input_name_1.txt".into(), b"cello".to_vec()));
+            }
+            job.planned.source_edits.push((
+                "nocheck runSubprocess: pythonCmd$, pythonScript$, manifestFile$\n".into(),
+                "nocheck runSubprocess: pythonCmd$, pythonScript$, manifestFile$, \"--automate\", \"{run_dir}/spec.json\"\n".into(),
+            ));
+            run(&job)
+        };
+        let several = r#"{"action":"render","preset":3,"trajectory":1,"outputs":{"filtered":true,"gesture_render":true,"excitation":true,"geometry":true,"formant":true}}"#;
+        let out = run_with(&values, several, 1).expect("runs with nothing open");
+        assert_eq!(out.main_name.as_deref(), Some("vocal_tract_vocal_tract"));
+        assert_eq!(out.extra_names, ["vocal_tract_gesture", "vocal_tract_excitation"]);
+
+        values[1] = ParamValue::Choice(8);
+        let out = run_with(&values, several, 2).expect("runs on the selection");
+        assert_eq!(out.main_name.as_deref(), Some("cello_vocal_tract"));
+        assert_eq!(out.extra_names, ["cello_gesture", "cello_excitation"]);
+        assert!(out.result[0].iter().any(|x| x.abs() > 0.01));
+        let only = run_with(&values, r#"{"action":"render","outputs":{"excitation":true}}"#, 3).expect("one sound");
+        assert!(only.extras.is_empty() && only.main_name.is_none(), "{:?}", only.extra_names);
+
+        for (n, spec) in [(4, r#"{"action":"cancel"}"#), (5, r#"{"action":"render","outputs":{"geometry":true}}"#)] {
+            assert!(matches!(run_with(&values, spec, n), Err(PraatError::Cancelled)), "{spec}");
+        }
+        assert!(!matches!(run_with(&values, r#"{"action":"fail"}"#, 6), Ok(_) | Err(PraatError::Cancelled)), "a crash is an error");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// VoidMosaic (2026-12-13): runs with nothing open from a corpus folder row; the default
     /// preset (Standard Mosaic, shown in the rows) renders a stereo mosaic of its target length,
     /// with the picture when Draw_visualization is on and the Info summary as the report.
@@ -3049,7 +3183,7 @@ mod tests {
     }
 
     /// `install.sh` checks the submodule against its own `PINNED_COMMIT` (and
-    /// `scripts/bump-praat.sh` moves it), so it must name the catalog's commit too.
+    /// `scripts/update-upstream.sh` moves it), so it must name the catalog's commit too.
     #[test]
     fn install_script_pin_matches_the_catalog() {
         let expected = catalog_commit().expect("the catalog header names its source commit");
@@ -3063,7 +3197,7 @@ mod tests {
 
     /// The Vector Chain presets in `docs/vector-chain-presets/` were generated from the commit the
     /// catalog names, and each still fits the catalog: every step names a process that exists
-    /// and carries one value per parameter. A bump that skips `scripts/bump-praat.sh` (or its
+    /// and carries one value per parameter. A bump that skips `scripts/update-upstream.sh` (or its
     /// preset step) fails here instead of leaving presets whose values land in the wrong rows.
     #[test]
     fn the_vector_chain_presets_match_the_catalog() {
@@ -3121,7 +3255,7 @@ mod tests {
         assert!(seen > 0, "no presets in {}", dir.display());
         assert!(
             problems.is_empty(),
-            "Vector Chain presets are stale; run scripts/bump-praat.sh (or \
+            "Vector Chain presets are stale; run scripts/update-upstream.sh (or \
              explicate_vector_chains.py --chains docs/vector-chain-presets):\n{}",
             problems.join("\n")
         );
@@ -3424,6 +3558,8 @@ mod tests {
                     _ => p.kind.default_value(),
                 })
                 .collect();
+            // Two for a process whose default mode reads the Second input (Rhythmic Imprinting).
+            let picked = def.mode_input_count(&values).max(1);
             // An interactive process opens a window and waits for a person, so it has no
             // timeout (see `ProcessDef::interactive`) and would hang this sweep forever. There
             // is nothing to check automatically about one anyway.
@@ -3461,7 +3597,7 @@ mod tests {
                 // Re-planned per width rather than planned once and reused: a plan is derived
                 // from the def and its values and not from the audio, but re-deriving keeps the
                 // two runs independent, so neither can inherit anything the other left behind.
-                let mut planned = match crate::model::praat::plan_praat_job_with(def, &values, &checkout, python_venv_interpreter(&state_dir()).as_deref(), 1) {
+                let mut planned = match crate::model::praat::plan_praat_job_with(def, &values, &checkout, python_venv_interpreter(&state_dir()).as_deref(), picked) {
                     Ok(planned) => planned,
                     Err(err) => {
                         failures.push(format!("{} [{width}]: plan failed: {err}", def.key));
@@ -3512,7 +3648,7 @@ mod tests {
                                 vals,
                                 &checkout,
                                 python_venv_interpreter(&state_dir()).as_deref(),
-                                1,
+                                picked,
                             )
                             .ok()?;
                             let job = PraatJob {

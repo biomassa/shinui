@@ -328,12 +328,16 @@ impl Engine {
     }
 
     /// Opens a cached audio result as a new buffer named `name` (a run-only process whose
-    /// result is kept: Wave Gesture Path Performer's take, decided 2026-12-13). `None` when the
-    /// result is gone or is not one sound.
-    pub fn open_result(&self, key: CacheKey, name: &str) -> Option<BufferId> {
+    /// result is kept: Wave Gesture Path Performer's take, decided 2026-12-13); several sounds
+    /// open under their own names (Interactive Vocal Tract Lab). `None` when the result is gone
+    /// or is not audio.
+    pub fn open_result(&self, key: CacheKey, name: &str) -> Option<Vec<BufferId>> {
         let out = self.result(key)?;
-        let audio = out.value.audio()?;
-        Some(open_buffer(&self.shared, audio, 32, name))
+        match &out.value {
+            Value::Audio(a) => Some(vec![open_buffer(&self.shared, a, 32, name, &[])]),
+            Value::AudioSet(items) => Some(open_set(&self.shared, items, 32, name, &out.side.item_names)),
+            _ => None,
+        }
     }
 
     /// Disk cache use (bytes, limit).
@@ -689,7 +693,7 @@ impl Engine {
             Decision::Discard => None,
             Decision::OpenAsNewBuffer => {
                 let _ = p.job;
-                Some(open_buffer(sh, &p.value, p.bits_per_sample, &p.name))
+                Some(open_buffer(sh, &p.value, p.bits_per_sample, &p.name, &[]))
             }
         }
     }
@@ -986,6 +990,11 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
     let bits = render.snapshots.values().find(|s| s.data.is_none()).map_or(32, |s| s.bits_per_sample);
     let name = render.result_name.clone();
     let item_names = render.values[&edge.from.node].side.item_names.clone();
+    // A generator's own marks become markers in the file it opens as.
+    let marks = match &render.graph.node(edge.from.node).unwrap().kind {
+        NodeKind::Process(p) if crate::engine::graph::ProcessLookup::process(&*sh.catalog, &p.key).is_some_and(|d| d.marks_its_new_file()) => render.values[&edge.from.node].side.marks.clone(),
+        _ => Vec::new(),
+    };
     // A file kept only when an Apply delivers the result (Corpus Concatenative Codec's Draw
     // contour); best-effort, like the other side files.
     if let (Some(path), Some(bytes)) = (&render.values[&edge.from.node].side.keep_path, &render.values[&edge.from.node].side.sidecar) {
@@ -1004,14 +1013,10 @@ fn deliver(sh: &Shared, sched: &mut Sched, job: JobId, out_node: NodeId) {
         _ => value,
     };
     let delivery = match (dest, value) {
-        (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name)] },
+        (OutputDest::NewBuffer, Value::Audio(a)) => Delivery::NewBuffers { node: out_node, buffers: vec![open_buffer(sh, &a, bits, &name, &marks)] },
         (OutputDest::NewBuffer, Value::AudioSet(items)) => Delivery::NewBuffers {
             node: out_node,
-            buffers: items.iter().enumerate().map(|(i, a)| open_buffer(sh, a, bits, &match item_names.get(i) {
-                Some(n) if item_names.len() == items.len() => n.replace("{name}", &name),
-                _ if name.contains("{n}") => name.replace("{n}", &(i + 1).to_string()),
-                _ => format!("{name} {}", i + 1),
-            })).collect(),
+            buffers: open_set(sh, &items, bits, &name, &item_names),
         },
         (OutputDest::File(path), Value::Audio(a)) => match write_file(&path, &a) {
             Ok(()) => Delivery::File { node: out_node, path },
@@ -1197,12 +1202,35 @@ fn splice_snapshot(render: &Render, out_node: NodeId, buffer: BufferId) -> Optio
     None
 }
 
-fn open_buffer(sh: &Shared, a: &AudioValue, bits_per_sample: u16, name: &str) -> BufferId {
+/// Opens each sound of a set, under its own name when the run named them all.
+fn open_set(sh: &Shared, items: &[AudioValue], bits: u16, name: &str, item_names: &[String]) -> Vec<BufferId> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let own = match item_names.get(i) {
+                Some(n) if item_names.len() == items.len() => n.replace("{name}", name),
+                _ if name.contains("{n}") => name.replace("{n}", &(i + 1).to_string()),
+                _ => format!("{name} {}", i + 1),
+            };
+            open_buffer(sh, a, bits, &own, &[])
+        })
+        .collect()
+}
+
+/// `marks`: markers for the new file, in seconds; those past its end are left out.
+fn open_buffer(sh: &Shared, a: &AudioValue, bits_per_sample: u16, name: &str, marks: &[(f64, String)]) -> BufferId {
+    let markers = marks
+        .iter()
+        .map(|(secs, label)| crate::model::document::Marker { position: (secs.max(0.0) * f64::from(a.sample_rate)).round() as usize, label: label.clone() })
+        .filter(|m| m.position < a.frames())
+        .collect();
     let doc = Document {
         channels: a.channels.as_ref().clone().into(),
         sample_rate: a.sample_rate,
         bits_per_sample,
         dirty: true,
+        markers,
         ..Document::default()
     };
     let id = {

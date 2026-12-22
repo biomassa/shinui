@@ -188,7 +188,7 @@ pub fn build_apply(
     let inlets = matches!(def.input, IoKind::VariadicWav).then(|| sources.len() as u8);
     let process = g.add(NodeKind::Process(ProcessNode {
         key: req.key.clone(),
-        values: req.values.clone(),
+        values: if req.preview { def.preview_values(&req.values) } else { req.values.clone() },
         // A process whose effect is outside its result gets a fresh key each run, so the cache
         // never stands in for it (PlayMultichannel, 2026-12-13). The seed reaches only the key.
         seed: if def.praat_uncached {

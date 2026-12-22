@@ -34,7 +34,7 @@ fn main() {
          # (MIT license, (c) Chris Johnson) as consolidated by airwin2rack (MIT license,\n\
          # (c) Paul Walker) -- see THIRD_PARTY_NOTICES.md.\n\
          # Source submodule third_party/airwin2rack at commit {sha}.\n\
-         # Do not hand-edit; re-run the generator instead (./update-airwindows.sh). To add or\n\
+         # Do not hand-edit; re-run the generator instead (scripts/update-upstream.sh). To add or\n\
          # override a process without touching this file, add a *.toml with the same\n\
          # [[process]] schema to $XDG_CONFIG_HOME/tui-wave/cdp/.\n"
     ));

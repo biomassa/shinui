@@ -582,7 +582,7 @@ fn decide(pending: u64, open_as_new: bool, state: tauri::State<'_, AppState>) ->
 /// Opens a run-only process's cached result as a new file, named after the process (Wave
 /// Gesture Path Performer's take, decided 2026-12-13).
 #[tauri::command]
-fn open_result(key: String, process: String, state: tauri::State<'_, AppState>) -> Result<BufferId, String> {
+fn open_result(key: String, process: String, state: tauri::State<'_, AppState>) -> Result<Vec<BufferId>, String> {
     let k = CacheKey::parse(&key).ok_or("bad result key")?;
     let name = state.engine.catalog().process(&process).map_or_else(|| process.clone(), |d| d.title.clone());
     state.engine.open_result(k, &name).ok_or_else(|| "that result is no longer cached".into())

@@ -230,6 +230,25 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] Changed: Entropy Modulated Reverb (now Open in Praat), Cellular Ensemble, Recomposer.
 - [ ] Gone from the catalog: the 22 scripts upstream deleted (e.g. Spectral Painter v0.2, Whisper Morph, paulstretch). A saved patch that used one shows an error on that node.
 
+### Airwindows 5f121f3 (2026-12-22): new effects
+- [ ] BezEQ4 (Filter), Meltdown, PurestConsole4 and TapeDustFix are in the process list; a preview of b.wav gives sound.
+
+### Relational Gesture Diffusion
+- [ ] "Choose a corpus folder." and Apply greyed until a folder is picked; it runs with nothing open.
+- [ ] Apply → a stereo file with a marker per gesture (G1, G2…), none for the silences. A file open before gets no dashed marks.
+- [ ] Create_listening_sequence off → one file per gesture, "Relational_Gestures_seed1_G1", "…_G2"…
+- [ ] Export_individual_gestures on with no folder → "Choose an output folder, or turn Export individual gestures off."
+- [ ] With an output folder: changing rows exports nothing; Apply writes one new folder in it.
+- [ ] **Listen.**
+
+### Interactive Vocal Tract Lab (needs the Qt libraries)
+- [ ] Picking it or changing rows opens nothing; the button says Open lab.
+- [ ] Open lab with nothing open → the lab's window, "Lab open…", the button says Stop; Stop closes the window, with no error.
+- [ ] Return to Praat with several sounds → "● Sounds opened"; each opens as a file under the script's name ("vocal_tract_gesture"…).
+- [ ] Initial_source "Selected Sound" → Open lab needs a file; the sounds are named after it; the file itself is unchanged.
+- [ ] Closing the lab without Return to Praat → no file, no error.
+- [ ] Play with the lab: drag the tongue, record a gesture, send it back.
+
 ### Bolero Delay Machine (offline only)
 - [ ] A render of b.wav: Apply → new stereo file.
 - [ ] Compositional preset "Competing Memories" → Playback_preset Undercurrent, Range_s 37, Interval_s 11.3.

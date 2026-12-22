@@ -354,6 +354,7 @@ pub(crate) fn native_def(key: &str, bin: &str, title: &str, short: &str, descrip
         praat_always_picture: false,
         praat_name_inputs: false,
         praat_extra_names_verbatim: false,
+        praat_apply_only_rows: Vec::new(),
         praat_mono_when: None,
         praat_run_only: None,
         praat_uncached: false,

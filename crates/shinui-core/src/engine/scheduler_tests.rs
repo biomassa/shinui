@@ -242,7 +242,7 @@ fn a_cached_result_opens_as_a_named_buffer() {
     let Delivery::Preview { key: Some(key), .. } = delivered(&ev)[0] else { panic!("{ev:?}") };
     let opened = engine.open_result(key, "Take").expect("opens");
     let store = engine.buffers();
-    let buf = store.get(opened).unwrap();
+    let buf = store.get(opened[0]).unwrap();
     assert_eq!(buf.display_name(), "Take");
     assert_eq!(buf.doc().channels[0][0], 1.5);
     drop(store);

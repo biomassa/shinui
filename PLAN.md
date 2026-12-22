@@ -1509,7 +1509,7 @@ its name when both don't fit; segmented buttons wrap their text.
 - [x] Fixed (user report, 2026-12-16): a Mixer's gain rows stopped following drags once it grew a
   third inlet; ParamList kept the value list from before (it now reads the current one).
 - [x] install.sh (user, 2026-12-20), macOS and Linux, asks before each step: submodules (and
-  the praatAudioTools pin, PINNED_COMMIT, which bump-praat.sh now edits here), Rust, the Tauri
+  the praatAudioTools pin, PINNED_COMMIT, which update-upstream.sh edits here), Rust, the Tauri
   system libraries (Linux) or Xcode tools (macOS), Bun else npm, Praat, CDP (build CDP8 from
   source into ~/cdp, use a folder, or skip), the Python venv with tui-wave's tiers, then the
   build (gentle: nice, half the cores, 6 GB cap with systemd; --fast lifts it). Linux: link in
@@ -1586,6 +1586,25 @@ its name when both don't fit; segmented buttons wrap their text.
   --ff-only && ./install.sh`; shinui keeps running. Settings ▸ Updates ▸ "Check for updates
   at start", on by default (localStorage shinui.checkUpdates). curl does the HTTP. The
   heading "Updates" in Settings was my choice. Not tested: the terminal launch, a Mac.
+- [x] scripts/update-upstream.sh (user, 2026-12-22): one local command for new praatAudioTools
+  and Airwindows versions (`praat` or `airwindows` for one of them); replaces bump-praat.sh and
+  no longer writes to tui-wave's folder. Moves the submodules, regenerates the catalogs, pins and
+  presets, lists what changed (upstream_changes.py), runs the Rust tests, then each new or changed
+  Praat script once, silently; scripts with a window are listed. Deletions are followed and
+  listed. Never commits. Replayed over fddec51 → f09e8a8: 7 scripts run, 5 listed.
+- [x] Airwindows 91b3343 → 5f121f3 with it: 514 → 518 (Meltdown, PurestConsole4, TapeDustFix;
+  BezEQ4, documented upstream now). 1030 Rust tests pass. ConsoleR, Dynamics4 and MidBump are not
+  documented upstream yet, so the catalog leaves them out.
+- [x] The two left-out praatAudioTools scripts are in (user, 2026-12-22), 525 → 527. Relational
+  Gesture Diffusion: corpus folder required, runs with nothing open, a marker per gesture in the
+  new file, separate gestures under the script's names; previews leave the export rows out
+  (`praat_apply_only_rows`), so only Apply writes into the output folder (user). Interactive Vocal Tract
+  Lab: opens only from Open lab (`praat_run_only`), each sound sent back opens as a file, the
+  selection is sent only with Initial_source "Selected Sound", closing it ends the run as
+  cancelled (`cancelled.txt` in the run's folder). praat-parselmouth joined the installer's Qt
+  group (~290 MB).
+- [x] Tests (2026-12-22): "forgets a setting after restart" was the harness: it killed WebKit
+  before it had written localStorage. `remembered` waits 1.5 s before closing.
 - [x] v0.1.3, panels that stayed open (user, 2026-12-22): after dragging a point in the node
   window's larger curve editor, × threw Solid's "Stale read from <Show>" and the panel stayed
   on screen, dead. src/Show.tsx replaces Solid's Show in both windows (a function child keeps

@@ -155,6 +155,13 @@ PY_ALLOWED_IMPORTS = {
     # is ~210 MB. Checked on Python 3.14 / numpy 2.4 before it was admitted (`stumpy.stump`
     # runs).
     "stumpy",
+    # Limits numpy's threads, for `Relational_Gesture_Diffusion`; scikit-learn installs it.
+    "threadpoolctl",
+    # Qt tier -- the window of `Interactive_Vocal_Tract_Lab`, and its measured formants
+    # (`praat-parselmouth`, optional in the script). Added 2026-12-22.
+    "PySide6",
+    "pyqtgraph",
+    "parselmouth",
     # ML tier -- torch (5 processes), and the codec/synthesis stacks built on it. Kept behind
     # its own prompt: `torch` alone is roughly 2.5 GB, and several of these additionally need
     # model files the library install does not provide (IRCAM's RAVE wants a `.ts` the user
@@ -178,7 +185,7 @@ PY_ALLOWED_IMPORTS = {
     # 3.14.7. One process depends on this stack; nothing else in the plugin imports either.
 }
 
-# Standard-library modules that mean the helper opens a window and waits for the user.
+# Modules that mean the helper opens a window and waits for the user.
 #
 # These do NOT disqualify a script -- the windows genuinely work, being a separate Python
 # process with its own display, unlike Praat's own `beginPause` which segfaults under `--run`.
@@ -190,7 +197,7 @@ PY_ALLOWED_IMPORTS = {
 # numpy/scipy/soundfile and stdlib", so it shipped as an ordinary process. The window opened,
 # the runner killed Praat at its timeout, and pressing Apply afterwards wrote into a closed
 # pipe -- "broken pipe" (user report, 2026-08-03).
-PY_INTERACTIVE_IMPORTS = {"tkinter", "turtle", "idlelib"}
+PY_INTERACTIVE_IMPORTS = {"tkinter", "turtle", "idlelib", "PySide6"}
 
 
 def python_imports(path: Path) -> set[str]:
@@ -1521,6 +1528,105 @@ PAUSE_HOISTS: dict[str, dict] = {
         "report": True,
         "new_buffer": True,
         "why": "Next_action row answers the pause",
+    },
+    # Relational Gesture Diffusion (decided 2026-12-22): runs with nothing open, from a required
+    # corpus folder; its advanced page always in the panel; the output folder required only for
+    # exported gestures; no folder dialogs during the run. The gestures (not the silences) are
+    # markers in the new file. Without the listening sequence each gesture opens as a file under
+    # its Praat name. Keep_working_files hidden off (the run's folder goes away); the analysis
+    # cache in shinui's Praat folder.
+    "py/Relational_Gesture_Diffusion.praat": {
+        "page_toggles": ["Advanced_settings"],
+        "titles": {0: "Advanced settings"},
+        "input_none": True,
+        "folder_rows": {0: ["Corpus_folder", "Output_folder"]},
+        "omit_rows": {0: ["Keep working files"]},
+        "required_when": {"Corpus_folder": ["", "Choose a corpus folder."]},
+        "required_if": {"Output_folder": ([[["Export_individual_gestures", [1]]]],
+                                          "Choose an output folder, or turn Export individual gestures off.")},
+        "replace_notes": {
+            "Corpus: folder with at least 3 recordings (blank = choose it in a dialog)":
+                "Corpus: folder with at least 3 recordings",
+            "Output folder (blank = result only in Praat, unless gestures are exported)":
+                "Output folder: for exported gestures",
+        },
+        # The script's own checks.
+        "row_limits": {"Number_of_gestures": (1, 200), "Coupling_strength": (0, 4),
+                       "Stereo_width": (0, 1.4), "Output_gain_dB": (-60, 40),
+                       "left_Gesture_duration_s": (0.2, 60), "right_Gesture_duration_s": (0.2, 60),
+                       "left_Silence_s": (0, 60), "right_Silence_s": (0, 60),
+                       "Longest source excerpt s": (5, 60), "Dynamic expansion": (0, 1)},
+        "lock_values": {"Play_result": False},
+        # Each run with an output folder writes a new folder in it: only Apply exports (user).
+        "apply_only": ["Output_folder", "Export_individual_gestures"],
+        "source_edits": [
+            ('    trusted = askForTrust ()\n', '    trusted = 1\n'),
+            # The Mac's own Pythons come first; "python3" is shinui's (first on the run's PATH).
+            ('if macintosh\n    @addPython: "/opt/homebrew/bin/python3", 1\n',
+             'if 0\n    @addPython: "/opt/homebrew/bin/python3", 1\n'),
+            ('    corpusDir$ = chooseFolder$: "Choose the corpus folder (at least three recordings)"\n',
+             '    corpusDir$ = ""\n'),
+            ('    exportDir$ = chooseFolder$: "Choose the folder for the exported gestures"\n',
+             '    exportDir$ = ""\n'),
+            ('    ... + "cache_mode=" + cacheKey$ [corpus_cache] + newline$\n',
+             '    ... + "cache_mode=" + cacheKey$ [corpus_cache] + newline$\n'
+             '    ... + "cache_dir={praat_state}/praat-prefs/relational_gesture_cache" + newline$\n'),
+            # Gestures only: a blank interval is no marker.
+            ('    gridId = Read from file: runDir$ + "/listening_sequence.TextGrid"\n',
+             '    gridId = Read from file: runDir$ + "/listening_sequence.TextGrid"\n'
+             '    Replace interval texts: 1, 1, 0, "silence", "", "literals"\n'),
+            # The first Sound as "result", so the driver tells it from the other gestures ("_G").
+            ("if create_listening_sequence\n    plusObject: gridId\nendif\n",
+             'selectObject: outId [1]\nif nOut > 1\n    writeFile: "{run_dir}/main_name.txt", selected$ ("Sound")\nendif\n'
+             'Rename: "result"\n'),
+        ],
+        "textgrid_tiers": [1],
+        "extra_sounds": ["", "_G"],
+        "extra_names_verbatim": True,
+        "report": True,
+        "new_buffer": True,
+        "why": "advanced page; corpus folder required; gestures as markers",
+    },
+    # Interactive Vocal Tract Lab (decided 2026-12-22): its own Qt window. Every Sound sent back
+    # opens as a new file under its Praat name; tables, formants and the like are not kept. It
+    # reads the selection only with Initial_source = Selected Sound. Closed without a Sound, the
+    # run ends as cancelled (`cancelled.txt`). Keep_session_files hidden off.
+    "py/Interactive_Vocal_Tract_Lab.praat": {
+        "blocks": [],
+        "no_pauses": True,
+        "input_any": [[["Initial_source", [9]]]],
+        "name_inputs": True,
+        "lock_values": {"Keep_session_files": False},
+        "replace_notes": {
+            "Select one Sound (or none), press OK: the lab opens and Praat waits.":
+                "The lab opens in its own window.",
+            'Results come back when you press "Return to Praat" in the lab.':
+                "Press Return to Praat in the lab to bring the sounds back.",
+        },
+        "source_edits": [
+            ("    trustGranted = askForTrust ()\n", "    trustGranted = 1\n"),
+            ("        appendInfoLine: \"Closed without 'Return to Praat' - nothing imported.\"\n",
+             '        writeFile: "{run_dir}/cancelled.txt", "closed"\n'),
+            # The first Sound as "result" (the others keep a "_" in their names); the input goes.
+            ("    if mainSound > 0\n        selectObject: mainSound\n    endif\nelsif snd > 0\n    selectObject: snd\nendif\n",
+             'endif\nnSounds = 0\nif nImported > 0\n    nSounds = numberOfSelected ("Sound")\nendif\n'
+             'if nSounds = 0\n    writeFile: "{run_dir}/cancelled.txt", "no sound"\n    exitScript: "No Sound was sent back."\nendif\n'
+             'if mainSound = 0\n    mainSound = selected ("Sound", 1)\nendif\nselectObject: mainSound\n'
+             'if nSounds > 1\n    writeFile: "{run_dir}/main_name.txt", selected$ ("Sound")\nendif\nRename: "result"\n'
+             'if snd > 0\n    removeObject: snd\nendif\n'),
+        ],
+        "extra_sounds": ["", "_"],
+        "extra_names_verbatim": True,
+        "report": True,
+        "new_buffer": True,
+        "short_description": "From an Acoustic Laboratory to a Real-Time Articulatory Instrument",
+        # Only its button opens it: an automatic preview would open the window on every change.
+        "interactive": True,
+        "run_only_when": ([[]], "Lab open…", "● Sounds opened"),
+        "run_only_button": "Open lab",
+        "run_only_opens": True,
+        "uncached": True,
+        "why": "its own window; every Sound sent back opens as a file",
     },
     # VoidMosaic (decided 2026-12-13): runs with nothing open (it reads a corpus folder, not the
     # selection); the folder a required row (no dialog during the run); its Preset is the
@@ -3054,7 +3160,8 @@ def build_hoisted_processes(rel, top: str, stem: str, source: str, form_params: 
         return [Process(key=key_for(top, stem), bin=str(rel).replace("\\", "/"),
                         title=title_for(stem), group=GROUP_DIRS[top], params=params,
                         inputs=inputs, description=description,
-                        short_description=short_description_from(description, title_for(stem)),
+                        short_description=hoist.get("short_description") or short_description_from(description, title_for(stem)),
+                        interactive=bool(hoist.get("interactive")),
                         # Same rule as the generic path below -- a pause-hoisted script is still
                         # whatever kind of process it was, and omitting this is how
                         # `FM_Texture_Generator` alone stayed `wav` when the folder went
@@ -5148,8 +5255,7 @@ NEVER_PLANNED: dict[str, str] = {
     # writes a launch JSON, starts `corpus_map.py` **detached** (`runSystem_nocheck ... &`) and
     # returns, so the Qt window it opens outlives the run and no Sound object ever comes back:
     # the process would report "produced no Sound object" every time, correctly. Excluded for
-    # what it is rather than for the call, which is why PySide6/pyqtgraph/sounddevice stay out
-    # of PY_ALLOWED_IMPORTS -- installing them cannot bring this back.
+    # what it is, not for its libraries: PySide6 and pyqtgraph are in PY_ALLOWED_IMPORTS.
     "py/CorpusMap.praat":
         "launches a detached Qt window and returns no Sound; nothing comes back to the editor",
     # New in the 749cbd0 bump. It picks its material from folders of sound files through
@@ -6266,6 +6372,8 @@ def render_catalog(processes: list[Process], sha: str) -> str:
             out.append("praat_name_inputs = true")
         if ph.get("extra_names_verbatim"):
             out.append("praat_extra_names_verbatim = true")
+        if ph.get("apply_only"):
+            out.append(f"praat_apply_only_rows = [{', '.join(toml_string(n) for n in ph['apply_only'])}]")
         if ph.get("uncached"):
             out.append("praat_uncached = true")
         if ph.get("sound_line"):

@@ -255,14 +255,14 @@ step_python() {
       fi
     fi
     info ""
-    QT_TIER="PySide6-Essentials:PySide6 pyqtgraph:pyqtgraph"
+    QT_TIER="PySide6-Essentials:PySide6 pyqtgraph:pyqtgraph praat-parselmouth:parselmouth"
     # shellcheck disable=SC2086
     missing=$(missing_from_tier $QT_TIER)
     if [ -z "$missing" ]; then
       ok "Qt libraries already installed"
     else
-      info "Optional: Qt libraries (~250 MB) — ${BLUE}$missing${RESET}"
-      info "  for ${GREEN}Generative Exploration Map${RESET} (it opens its own window)"
+      info "Optional: Qt libraries (~290 MB) — ${BLUE}$missing${RESET}"
+      info "  for ${GREEN}Generative Exploration Map, Interactive Vocal Tract Lab${RESET} (they open their own windows)"
       if confirm "Install the Qt libraries?"; then
         for pkg in $missing; do
           run_with_progress "installing ${BLUE}$pkg${RESET}" "$PIP" install --disable-pip-version-check --progress-bar off "$pkg" \
