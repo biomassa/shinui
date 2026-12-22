@@ -522,7 +522,7 @@ SHOW_TOGGLES = [
     ("anti similarity spectral", "Anti Similarity", "Show details"),
     ("intelligent mastering maximizer", "Mastering", "Show_dynamics_settings"),
     ("self oscillating fdn", "FDN", "Show parameters"),
-    ("undertone field (2)", "Undertone", "Show_advanced_settings"),
+    ("undertone field", "Undertone", "Show_advanced_settings"),
     ("creative convolution", "Convolution", "Show parameters"),
     ("velvet", "Velvet", "Show parameters"),
     ("spatial dramaturgy", "Dramaturgy", "Show details"),
