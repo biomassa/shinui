@@ -1532,12 +1532,31 @@ its name when both don't fit; segmented buttons wrap their text.
   chips. The selection (2+ nodes) or else the whole patch. Columns/rows by signal depth, 60 px
   gaps, ordered to cut crossings; Envelopes left of the node they drive, Pictures right of their
   source. Tidy: 20 px grid, line up within 40 px, overlaps pushed down. One undo step.
-- [x] Cable routing (user, 2026-12-21, src/nodes/route.ts): cables go around nodes, never behind
-  them. Shortest path on a sparse grid of lines 16 px outside each node, with a cost per bend;
-  cables sharing a stretch run side by side, 5 px apart (my value, not asked). The cable being
-  dragged is routed too. View ▸ Orthogonal cables (new View menu in the node window; off by
-  default, remembered in localStorage): on, right angles with 10 px rounded bends; off, wide
-  sweeps (up to 60 px) along the same route.
+- [x] Cable routing (user, 2026-12-21; redone 2026-12-23, src/nodes/route.ts): cables go around
+  nodes, never behind them; the cable being dragged too. View ▸ Orthogonal cables (off by
+  default, localStorage) picks one of two separate routers:
+  - off: free curves, in three steps. (1) Each cable's way: a plain S, else past the node corners,
+    the shortest with few turns and crossings. (2) Two cables that cross twice swap the stretch
+    between. (3) All are relaxed like springy wires (`relax`): stiffness evens out the bends,
+    nodes push to 22 px (10 px always), cables beside each other to 13 px. User's pictures of
+    2026-12-23: no sharp corners, hooks or extra bends; cables cross clearly or stay apart. While
+    a node is dragged, cables it doesn't touch keep their curves; all are laid out on release.
+  - on: right angles, 8 px bends. Shortest path on a grid of lines 16 px outside each node and
+    halfway between them, with costs for bends (70) and crossings (60); a run on another
+    outlet's port line costs 4×. Then cables along each other are spread 8 px apart (user), less in
+    narrow gaps, each pair on the sides where they cross least. Cables of one outlet run side
+    by side, no shared trunk (user). Lanes stay 16 px from the nodes, clear of the port circles
+    (user, 2026-12-23), closer only in narrow gaps.
+  Time per layout, right angles: 2 ms at 10 nodes / 14 cables, 14 ms at 50 / 70. Curves: 4-15 ms
+  in patches of 8-12 cables, 0.2-0.7 s at 50 / 70 with long cables; a drag step there 25 ms.
+- [x] Zooming out keeps proportions (user, 2026-12-23): below 100 % the canvas is a scale()
+  transform, since WebKit draws no text under 9 px with CSS zoom; from 100 % up still CSS zoom.
+- [x] New nodes find free space (user, 2026-12-23, src/nodes/place.ts): every node shinui places
+  itself (port menus, port drops, inserted Analyse / Resynthesise / Mix Multichannel to Stereo,
+  toolbar chips) goes to the free spot nearest to the wanted one, 40 px from all nodes, not
+  behind the port it belongs to. It is measured first, hidden, since its size is known only
+  once drawn. Nothing else moves; the canvas pans just far enough to show it. Before, every node
+  counted as 200 px tall and Create envelope didn't look at all.
 - [x] Drop on a cabled outlet (user, 2026-12-21): the new node goes in between on every cable of
   that outlet it can feed (Analyse / Resynthesise added where needed; a cable it can't feed
   stays). Canvas nodes too: one node, or selected nodes forming one chain, with no cable to the

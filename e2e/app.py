@@ -127,10 +127,13 @@ def move_node(s: Session, nid: int, dx: int, dy: int) -> None:
 
 
 def add_chip(s: Session, label: str, dx: int = 0, dy: int = 0) -> dict:
-    """Click-adds a utility node (middle of the view), then moves it by dx, dy so nodes don't stack."""
+    """Click-adds a utility node (the free spot nearest to the middle of the view), then moves it by dx, dy."""
     before = {n["id"] for n in nodes(s)}
     s.by_text(label, ".nw-chip", exact=True).click()
     new = s.wait(lambda: [n for n in nodes(s) if n["id"] not in before] or None, 5, f"{label} chip added nothing")[0]
+    # It is hidden until it has found its place.
+    s.wait(lambda: s.js(f"""return getComputedStyle(document.querySelector('.nw-node[data-id="{new["id"]}"]')).visibility""") == "visible", 5, f"{label} stayed hidden")
+    new = [n for n in nodes(s) if n["id"] == new["id"]][0]
     if dx or dy:
         move_node(s, new["id"], dx, dy)
     return new

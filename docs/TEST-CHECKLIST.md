@@ -574,10 +574,25 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] Select two cabled nodes and drag them onto a cabled outlet → the pair goes in between: the outlet feeds the first, the second feeds what the outlet fed.
 - [ ] While dragging, a dot the node (or chain) can patch into lights up. A node with cables to the rest of the patch only moves.
 
-### Cable routing (2026-12-21)
-- [ ] A cable runs around a node standing between its ends, never behind it, in wide smooth sweeps. View ▸ Orthogonal cables (off at first, remembered) switches to right angles with rounded bends, still around the nodes.
-- [ ] Cables sharing a stretch run side by side, 5 px apart.
+### Cable routing (2026-12-23)
+- [ ] A cable runs around a node standing between its ends, never behind it. View ▸ Orthogonal cables off (at first): a free curve the shortest way, straight from port to port when nothing is in the way.
+- [ ] Orthogonal cables off: no cable makes a sharp corner, a hook at a port or an extra bend, and two cables either cross at a clear angle or stay apart.
+- [ ] Orthogonal cables off: while a node is dragged, only its own cables and those it gets in the way of move; the others settle on release.
+- [ ] View ▸ Orthogonal cables on (remembered): right angles with small rounded bends, still around the nodes.
+- [ ] Orthogonal cables on: cables next to each other run 8 px apart, closer in narrow gaps. Cables from different outlets never share a line.
+- [ ] Orthogonal cables on: cables going up along a node to its upper envelope inlets pass clear of the circles of the lower ones.
 - [ ] A cable being dragged from an outlet is routed the same way, to the pointer.
+- [ ] Drag a node around in a patch with many cables: the cables follow without lag, in both modes.
+
+### Zoom in the node window (2026-12-23)
+- [ ] Zooming out keeps proportions. The nodes, their text and the cables shrink together; no label wraps that didn't at 100 %.
+
+### New nodes find free space (2026-12-23)
+- [ ] Add mixer on Output's inlet with nodes in the way: the Mixer goes to the nearest free spot, 40 px from its neighbours; no other node moves.
+- [ ] Add picture node and Create envelope with nodes in the way: the same.
+- [ ] Drop a process on a port with nodes in the way, also when Analyse / Resynthesise comes with it: the same. A process dropped on empty canvas stays where it was dropped.
+- [ ] Click a toolbar chip twice: the second node goes beside the first.
+- [ ] If the free spot is outside the view, the canvas moves just far enough to show the new node; the zoom stays.
 
 ### Status line (2026-12-21)
 - [ ] The node count, need render and render messages sit in the status line at the bottom of the node window; the toolbar keeps its height when a render finishes.

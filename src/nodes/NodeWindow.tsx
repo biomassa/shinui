@@ -18,7 +18,8 @@ import RowMenu, { type RowMenuItem } from "../RowMenu";
 import CurveEditor from "./CurveEditor";
 import MarkerLane from "./MarkerLane";
 import { C, startTheme, themeMenu } from "../theme";
-import { distanceTo, MARGIN, midpoint, roundedPath, routeAll, smoothPath, type Pt, type Rect, type Req } from "./route";
+import { nearestFree } from "./place";
+import { distanceTo, MARGIN, midpoint, routeAll, type Pt, type Rect, type Req, type Route } from "./route";
 import BarField, { EnvBar } from "../BarField";
 import ArcsEditor, { ArcsThumb, type Arc, type ArcsSpec } from "../ArcsEditor";
 import { TableGrid, type TableColumn } from "../TableEditor";
@@ -664,6 +665,50 @@ export default function NodeWindow() {
     return id;
   }
 
+  // Nodes shinui places itself go to the free spot nearest to the wanted one (decided 2026-12-23).
+  // The room a node needs is known once it's drawn, so it stays hidden until it has its place.
+  const [placing, setPlacing] = createSignal<ReadonlySet<number>>(new Set());
+  const drawn = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  const rectNow = (n: PNode): Rect => {
+    const [w, h] = sizeOf(n.id);
+    return { l: n.pos[0], t: n.pos[1], r: n.pos[0] + w, b: n.pos[1] + h };
+  };
+  const drawnRects = (except: Set<number>): Rect[] => patch.nodes.filter((n) => !except.has(n.id)).map(rectNow);
+  /** Moves a new node from where it was wanted to the nearest free spot. No undo step of its own.
+   *  `dir`: 1 after an outlet, -1 before an inlet, 0 anywhere. */
+  async function settle(id: number, dir: -1 | 0 | 1) {
+    setPlacing((s) => new Set([...s, id]));
+    try {
+      await drawn();
+      const n = node(id);
+      if (!n) return;
+      const [x, y] = nearestFree(drawnRects(new Set([id])), n.pos[0], n.pos[1], ...sizeOf(id), dir);
+      setPatch("nodes", (m) => m.id === id, "pos", [Math.round(x), Math.round(y)]);
+      showNode(id);
+    } finally {
+      setPlacing((s) => new Set([...s].filter((x) => x !== id)));
+    }
+  }
+  /** Adds a node with its top left corner at (x, y), or the free spot nearest to it. */
+  async function addPlaced(item: DragItem, x: number, y: number, dir: -1 | 0 | 1, remembered = false): Promise<number> {
+    const id = await addNode(item, x + NODE_W / 2, y + 20, remembered);
+    await settle(id, dir);
+    return id;
+  }
+  /** Pans just far enough to show the whole node; the zoom stays (decided 2026-12-23). */
+  function showNode(id: number) {
+    const n = node(id);
+    if (!n) return;
+    const PAD = 20;
+    const r = canvas.getBoundingClientRect();
+    const v = view();
+    const [w, h] = sizeOf(id);
+    const pan = (at: number, size: number, room: number) => (at < PAD || size > room - 2 * PAD ? PAD - at : Math.min(0, room - PAD - at - size));
+    const dx = pan(v.x + n.pos[0] * v.zoom, w * v.zoom, r.width);
+    const dy = pan(v.y + n.pos[1] * v.zoom, h * v.zoom, r.height);
+    if (dx || dy) setView({ ...v, x: v.x + dx, y: v.y + dy });
+  }
+
   function connect(from: number, to: number, inlet: number) {
     if (from === to) return;
     if (patch.edges.some((e) => e.from === from && e.to === to && e.inlet === inlet)) return;
@@ -726,6 +771,7 @@ export default function NodeWindow() {
       extra.set(e.to, next);
     }
     remember();
+    const added: number[] = [];
     batch(() => {
       setPatch(
         produce((p) => {
@@ -745,6 +791,7 @@ export default function NodeWindow() {
             const via = conversion(from, to);
             if (!via) continue;
             const c = id++;
+            added.push(c);
             const kind: Kind = via === "analyse" ? { type: "analyse", points: 1024, overlap: 3 } : { type: "resynthesise" };
             p.nodes.push({ id: c, kind, bypass: false, pos: [Math.round((a.pos[0] + b.pos[0]) / 2), Math.round((a.pos[1] + b.pos[1]) / 2)] });
             add.push({ from: l.from, to: c, inlet: 0 }, { from: c, to: l.to, inlet: l.inlet });
@@ -759,6 +806,9 @@ export default function NodeWindow() {
       setSelected(new Set<number>());
       setSelectedEdge(null);
     });
+    void (async () => {
+      for (const c of added) await settle(c, 0);
+    })();
   }
 
   // ---- arranging (decided 2026-12-20) ---------------------------------------------------------
@@ -1020,13 +1070,12 @@ export default function NodeWindow() {
     const x = r ? (r.restore ?? lo) : numberOf(n.kind.values[i], lo);
     const y = Math.min(1, Math.max(0, (x - lo) / (hi - lo || 1)));
     const m = nextId(patch);
-    const stacked = patch.edges.filter((e) => e.to === id && e.param !== undefined && node(e.from)?.kind.type === "envelope").length;
     remember();
     setPatch(
       produce((p) => {
         releaseSetting(p, id, i);
         p.edges = p.edges.filter((e) => !(e.to === id && e.param === i));
-        p.nodes.push({ id: m, kind: { type: "envelope", points: [[0, y], [1, y]] }, bypass: false, pos: [n.pos[0] - NODE_W - 80, n.pos[1] + stacked * 150] });
+        p.nodes.push({ id: m, kind: { type: "envelope", points: [[0, y], [1, y]] }, bypass: false, pos: [n.pos[0] - NODE_W - 80, n.pos[1]] });
         const q = p.nodes.find((z) => z.id === id);
         if (q?.kind.type !== "process") return;
         q.kind.values[i] = { EnvelopeRef: { name: envName(m), min: lo, max: hi, invert: false, restore: x } };
@@ -1035,6 +1084,7 @@ export default function NodeWindow() {
     );
     setSelected(new Set([m]));
     setSelectedEdge(null);
+    void settle(m, -1);
   }
   /** Right-click an envelope inlet ▸ Disconnect: the cable or the setting's own curve goes. */
   function disconnectSetting(id: number, i: number) {
@@ -1405,10 +1455,10 @@ export default function NodeWindow() {
     return [outPos(a), inPos(b, e.inlet)];
   };
   // ---- cable routing (decided 2026-12-21): around the nodes, never behind them ----------------
-  // View ▸ Orthogonal cables: right angles with rounded bends; off (the default), wide sweeps.
+  // View ▸ Orthogonal cables: right angles with rounded bends; off (the default), free curves the
+  // shortest way (2026-12-23).
   const ORTHO_KEY = "shinui.orthogonalCables";
   const [ortho, setOrtho] = createSignal(localStorage.getItem(ORTHO_KEY) === "1");
-  const cablePath = (p: Pt[] | null | undefined) => (p ? (ortho() ? roundedPath(p) : smoothPath(p)) : "");
   // Node sizes, read after layout; only a real change re-routes.
   const [sizes, setSizes] = createSignal(new Map<number, [number, number]>(), {
     equals: (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k)?.[0] === v[0] && b.get(k)?.[1] === v[1]),
@@ -1419,27 +1469,47 @@ export default function NodeWindow() {
     return { l: n.pos[0], t: n.pos[1], r: n.pos[0] + w, b: n.pos[1] + h };
   };
   /** One request per cable: out of the outlet to the right, into the inlet from the left. */
-  const reqFor = (a: Pt, b: Pt, from: PNode, to: PNode): Req => ({
+  const reqFor = (a: Pt, b: Pt, from: PNode, to: PNode, pic?: boolean): Req => ({
+    net: `${from.id}${pic ? "p" : ""}`,
     a,
     s: [Math.max(a[0], rectOf(from).r) + MARGIN, a[1]],
     t: [Math.min(b[0], rectOf(to).l) - MARGIN, b[1]],
     b,
   });
+  /** Whether nodes are being dragged: then cables they don't touch keep their curves, and all are
+   *  laid out again on release. */
+  const [dragging, setDragging] = createSignal(false);
+  type Laid = { rects: Rect[]; reqs: Req[]; keys: string[]; got: Route[]; ortho: boolean; whole: boolean };
+  let laid: Laid | null = null;
+  const close = (a: Pt | null, b: Pt | null) => (a && b ? Math.abs(a[0] - b[0]) < 0.75 && Math.abs(a[1] - b[1]) < 0.75 : a === b);
   /** Every cable's route, by edge index (null where a cable has no ends). */
   const routes = createMemo(() => {
     const rects = patch.nodes.map(rectOf);
     const idx: number[] = [];
     const reqs: Req[] = [];
+    const keys: string[] = [];
     patch.edges.forEach((e, i) => {
       const ends = edgeEnds(e);
       const a = node(e.from);
       const b = node(e.to);
       if (!ends || !a || !b) return;
       idx.push(i);
-      reqs.push(reqFor(ends[0], ends[1], a, b));
+      reqs.push(reqFor(ends[0], ends[1], a, b, e.pic));
+      keys.push(`${e.from}>${e.to}/${e.inlet}/${e.param}/${e.pic}`);
     });
-    const out: (Pt[] | null)[] = patch.edges.map(() => null);
-    routeAll(rects, reqs).forEach((p, k) => (out[idx[k]] = p));
+    const out: (Route | null)[] = patch.edges.map(() => null);
+    const o = laid;
+    const sameEnds = (k: number, j: number) => close(reqs[k].a, o!.reqs[j].a) && close(reqs[k].b, o!.reqs[j].b);
+    // Panning and zooming measure the inlets anew but move nothing.
+    const same =
+      o && o.ortho === ortho() && (o.whole || dragging()) && o.keys.length === keys.length && o.rects.length === rects.length &&
+      keys.every((s, k) => s === o.keys[k] && sameEnds(k, k)) &&
+      rects.every((r, k) => close([r.l, r.t], [o.rects[k].l, o.rects[k].t]) && close([r.r, r.b], [o.rects[k].r, o.rects[k].b]));
+    if (!same) {
+      const keep = o && dragging() && !ortho() && !o.ortho ? keys.map((s, k) => { const j = o.keys.indexOf(s); return j >= 0 && sameEnds(k, j) ? o.got[j] : null; }) : undefined;
+      laid = { rects, reqs, keys, got: routeAll(rects, reqs, ortho(), keep), ortho: ortho(), whole: !keep };
+    }
+    laid!.got.forEach((p, k) => (out[idx[k]] = p));
     return out;
   });
   /** The cable passing within `r` canvas pixels of (x, y), for dropping a node onto it. */
@@ -1447,7 +1517,7 @@ export default function NodeWindow() {
     let best = -1;
     let bestD = r;
     routes().forEach((p, i) => {
-      const d = p ? distanceTo(p, x, y) : Infinity;
+      const d = p ? distanceTo(p.pts, x, y) : Infinity;
       if (d < bestD) {
         bestD = d;
         best = i;
@@ -1466,7 +1536,7 @@ export default function NodeWindow() {
     if (!w || !from) return null;
     const a: Pt = w.pic ? picOutPos(from) : outPos(from);
     const rects = patch.nodes.map(rectOf).filter((r) => !(w.x > r.l - MARGIN && w.x < r.r + MARGIN && w.y > r.t - MARGIN && w.y < r.b + MARGIN));
-    return routeAll(rects, [{ a, s: [Math.max(a[0], rectOf(from).r) + MARGIN, a[1]], t: [w.x, w.y], b: null }])[0];
+    return routeAll(rects, [{ net: "wire", a, s: [Math.max(a[0], rectOf(from).r) + MARGIN, a[1]], t: [w.x, w.y], b: null }], ortho())[0];
   });
   const [box, setBox] = createSignal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
@@ -1615,6 +1685,7 @@ export default function NodeWindow() {
       if (!moved) {
         if (Math.hypot(mx - sx, my - sy) < 3) return;
         moved = true;
+        setDragging(true);
         remember();
       }
       setPatch(
@@ -1633,6 +1704,7 @@ export default function NodeWindow() {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
       markDrop(null);
+      setDragging(false);
       if (moved) void dropDragged(ev, sel);
     };
     window.addEventListener("mousemove", move);
@@ -1728,20 +1800,7 @@ export default function NodeWindow() {
     const e = b && patch.edges.find((x) => x.to === b.id && x.inlet === 0 && x.param === undefined);
     const a = e && node(e.from);
     if (!b || !e || !a) return;
-    // To the left of the node, at its height; moved down past any node it would cover.
-    let x = b.pos[0] - NODE_W - 60;
-    let y = b.pos[1];
-    const covers = (px: number, py: number) => patch.nodes.some((m) => Math.abs(m.pos[0] - px) < NODE_W + 20 && Math.abs(m.pos[1] - py) < 200);
-    for (let i = 0; i < 20 && covers(x, y); i++) y += 60;
-    const mix = await addNode({ key: "builtin_mix_to_stereo" }, x + NODE_W / 2, y + 20);
-    // Scrolled into view when it lands outside it, as an inserted preset is (decided 2026-12-09).
-    {
-      const r = canvas.getBoundingClientRect();
-      const v = view();
-      const left = v.x + x * v.zoom;
-      const top = v.y + y * v.zoom;
-      if (left < 0 || top < 0 || left + NODE_W * v.zoom > r.width || top + 200 * v.zoom > r.height) setView({ ...v, x: 40 - x * v.zoom, y: 40 - y * v.zoom });
-    }
+    const mix = await addPlaced({ key: "builtin_mix_to_stereo" }, b.pos[0] - NODE_W - 60, b.pos[1], -1);
     setPatch("edges", (es) => [
       ...es.filter((x) => !(x.to === b.id && x.inlet === 0 && x.param === undefined)),
       { from: a.id, to: mix, inlet: 0 },
@@ -1756,7 +1815,7 @@ export default function NodeWindow() {
     if (!c || !a || !b) return;
     const [x1, y1] = outPos(a);
     const [x2, y2] = inPos(b, c.inlet);
-    const id = await addNode({ utility: c.kind }, (x1 + x2) / 2, (y1 + y2) / 2);
+    const id = await addPlaced({ utility: c.kind }, (x1 + x2 - NODE_W) / 2, (y1 + y2) / 2 - 20, 0);
     setPatch("edges", (es) => [
       ...es.filter((x) => !(x.to === c.to && x.inlet === c.inlet && x.param === undefined)),
       { from: c.from, to: id, inlet: 0 },
@@ -1996,9 +2055,8 @@ export default function NodeWindow() {
     if (plan.kind === "pic") return void addPictureNode(t.node);
     if (plan.kind === "env" && t.kind === "env") return createEnvelope(t.node, t.param);
     remember();
-    const ids = await patchIn(t, plan, async (x, y) => {
-      const [cx, cy] = clearSpot(x, y);
-      const id = await addNode(item, cx + NODE_W / 2, cy + 20, true);
+    const ids = await patchIn(t, plan, async (x, y, end) => {
+      const id = await addPlaced(item, x, y, end === "head" ? 1 : -1, true);
       return { head: id, tail: id };
     });
     if (ids) setSelected(new Set([ids.head]));
@@ -2009,10 +2067,7 @@ export default function NodeWindow() {
     const n = node(t.node);
     if (!n || plan.kind === "pic" || plan.kind === "env") return null;
     const step = NODE_W + 60;
-    const at = async (what: DragItem, x: number, y: number) => {
-      const [cx, cy] = clearSpot(x, y);
-      return addNode(what, cx + NODE_W / 2, cy + 20, true);
-    };
+    const at = (what: DragItem, x: number, y: number) => addPlaced(what, x, y, plan.kind === "out" ? 1 : -1, true);
     const chain = (from: number, to: number, inlet: number, via: number | null): PEdge[] =>
       via === null ? [{ from, to, inlet }] : [{ from, to: via, inlet: 0 }, { from: via, to, inlet }];
     if (plan.kind === "out") {
@@ -2085,13 +2140,17 @@ export default function NodeWindow() {
     }
     return null;
   }
-  /** Moves the dragged nodes so `anchor` sits at a free spot near (x, y). */
-  function moveBlock(sel: Set<number>, anchor: number, x: number, y: number) {
+  /** Moves the dragged nodes so `anchor` sits at (x, y), or the whole block at the free spot
+   *  nearest to that. */
+  function moveBlock(sel: Set<number>, anchor: number, x: number, y: number, dir: -1 | 1) {
     const a = node(anchor);
     if (!a) return;
-    const [cx, cy] = clearSpot(x, y, sel);
-    const [dx, dy] = [cx - a.pos[0], cy - a.pos[1]];
-    setPatch(produce((p) => p.nodes.forEach((n) => sel.has(n.id) && (n.pos = [Math.round(n.pos[0] + dx), Math.round(n.pos[1] + dy)]))));
+    const block = patch.nodes.filter((n) => sel.has(n.id)).map(rectNow);
+    const [l, t] = [Math.min(...block.map((r) => r.l)), Math.min(...block.map((r) => r.t))];
+    const [w, h] = [Math.max(...block.map((r) => r.r)) - l, Math.max(...block.map((r) => r.b)) - t];
+    const [fx, fy] = nearestFree(drawnRects(sel), l + x - a.pos[0], t + y - a.pos[1], w, h, dir);
+    setPatch(produce((p) => p.nodes.forEach((n) => sel.has(n.id) && (n.pos = [Math.round(n.pos[0] + fx - l), Math.round(n.pos[1] + fy - t)]))));
+    showNode(anchor);
   }
   /** On release of a node drag: patch the dragged chain in at the port under the pointer. */
   async function dropDragged(ev: MouseEvent, sel: Set<number>) {
@@ -2103,17 +2162,17 @@ export default function NodeWindow() {
     const n = node(hit.t.node)!;
     const step = NODE_W + 60;
     if (plan.kind === "pic") {
-      moveBlock(sel, c.head, n.pos[0] + step, n.pos[1]);
+      moveBlock(sel, c.head, n.pos[0] + step, n.pos[1], 1);
       setPatch("edges", (es) => [...es.filter((e) => !(e.to === c.head && e.pic)), { from: hit.t.node, to: c.head, inlet: 0, pic: true }]);
       return;
     }
     if (plan.kind === "env" && hit.t.kind === "env") {
-      moveBlock(sel, c.head, n.pos[0] - step, n.pos[1]);
+      moveBlock(sel, c.head, n.pos[0] - step, n.pos[1], -1);
       connectEnvelope(c.head, hit.t.node, hit.t.param, true);
       return;
     }
     await patchIn(hit.t, plan, async (x, y, end) => {
-      moveBlock(sel, end === "head" ? c.head : c.tail, x, y);
+      moveBlock(sel, end === "head" ? c.head : c.tail, x, y, end === "head" ? 1 : -1);
       return { head: c.head, tail: c.tail };
     });
   }
@@ -3286,19 +3345,12 @@ export default function NodeWindow() {
       ? [{ label: "Add picture node", run: () => void addPictureNode(id) }]
       : [{ label: "Add mixer", run: () => void addMixerBefore(id) }];
   }
-  /** Moves (x, y) down until it covers no node. */
-  function clearSpot(x: number, y: number, except?: Set<number>): [number, number] {
-    const covers = (px: number, py: number) => patch.nodes.some((m) => !except?.has(m.id) && Math.abs(m.pos[0] - px) < NODE_W + 20 && Math.abs(m.pos[1] - py) < 200);
-    for (let i = 0; i < 20 && covers(x, y); i++) y += 60;
-    return [x, y];
-  }
   /** Picture outlet ▸ Add picture node: a Picture node right of the source, cabled to the
    * outlet (so the source draws), even when the outlet already feeds one. */
   async function addPictureNode(id: number) {
     const a = node(id);
     if (!a) return;
-    const [x, y] = clearSpot(a.pos[0] + NODE_W + 60, a.pos[1]);
-    const pic = await addNode({ utility: "picture" }, x + NODE_W / 2, y + 20);
+    const pic = await addPlaced({ utility: "picture" }, a.pos[0] + NODE_W + 60, a.pos[1], 1);
     setPatch("edges", (es) => [...es, { from: id, to: pic, inlet: 0, pic: true }]);
   }
   /** Output inlet ▸ Add mixer: a Mixer left of Output; what fed Output goes into the Mixer's
@@ -3307,8 +3359,7 @@ export default function NodeWindow() {
     const b = node(id);
     if (b?.kind.type !== "output") return;
     const fed = patch.edges.find((x) => x.to === id && x.inlet === 0 && x.param === undefined);
-    const [x, y] = clearSpot(b.pos[0] - NODE_W - 60, b.pos[1]);
-    const mix = await addNode({ key: MIXER_KEY }, x + NODE_W / 2, y + 20);
+    const mix = await addPlaced({ key: MIXER_KEY }, b.pos[0] - NODE_W - 60, b.pos[1], -1);
     setPatch("edges", (es) => [
       ...es.filter((x) => !(x.to === id && x.inlet === 0 && x.param === undefined)),
       ...(fed ? [{ from: fed.from, to: mix, inlet: 0 }] : []),
@@ -3644,7 +3695,7 @@ export default function NodeWindow() {
               onClick={() => {
                 const r = canvas.getBoundingClientRect();
                 const [x, y] = toCanvas(r.left + r.width / 2, r.top + r.height / 2);
-                void addNode(u.item, x, y);
+                void addPlaced(u.item, x - NODE_W / 2, y - 20, 0);
               }}
             >
               {u.label}
@@ -3818,10 +3869,12 @@ export default function NodeWindow() {
           }}
           onDrop={onDrop}
         >
-          {/* Pan as a whole-pixel translate, zoom as CSS zoom: WebKitGTK drops parts of glyphs in a
-              scale() transform, while zoom lays the text out at its real size. */}
+          {/* Pan as a whole-pixel translate, zoom in as CSS zoom, which lays the text out at
+              its real size (WebKitGTK drops parts of glyphs in a scale() transform). Zoom out as
+              scale(): WebKit draws no text under 9 px, so with CSS zoom the text stayed large
+              while the nodes shrank, and the labels wrapped. */}
           <div class="nw-pan" style={{ transform: `translate(${Math.round(view().x)}px, ${Math.round(view().y)}px)` }}>
-          <div class="nw-layer" style={{ zoom: view().zoom }}>
+          <div class="nw-layer" style={view().zoom < 1 ? { transform: `scale(${view().zoom})`, "transform-origin": "0 0" } : { zoom: view().zoom }}>
             <svg class="nw-cables" width="1" height="1">
               <Index each={patch.edges}>
                 {(e, i) => {
@@ -3831,14 +3884,14 @@ export default function NodeWindow() {
                   return (
                     <Show when={ends()}>
                       <path
-                        d={cablePath(routes()[i])}
+                        d={routes()[i]?.d ?? ""}
                         class="nw-cable"
                         classList={{ sel: selectedEdge() === i, set: type() === "audioSet" }}
                         stroke={type() === ("picture" as PortType) ? pictureColor() : TYPE_COLOR[type()]}
                         stroke-dasharray={check().warnings.some((w) => w.edge === i) ? "5 4" : type() === "snapshot" ? "3 3" : undefined}
                       />
                       <path
-                        d={cablePath(routes()[i])}
+                        d={routes()[i]?.d ?? ""}
                         class="nw-cable-hit"
                         onMouseDown={(ev) => {
                           ev.stopPropagation();
@@ -3856,7 +3909,7 @@ export default function NodeWindow() {
                   return (
                     <Show when={from()}>
                       <path
-                        d={cablePath(wireRoute())}
+                        d={wireRoute()?.d ?? ""}
                         class="nw-cable"
                         stroke={w().pic ? pictureColor() : TYPE_COLOR[outletType(from()!) ?? "audio"]}
                       />
@@ -3885,6 +3938,7 @@ export default function NodeWindow() {
                       left: `${live().pos[0]}px`,
                       top: `${live().pos[1]}px`,
                       "z-index": zOf(n.id),
+                      visibility: placing().has(n.id) ? "hidden" : undefined,
                       "min-height": `${PORT_Y0 + PORT_DY * Math.max(0, inletTypes(live()).length - 1, pictureToggles(live()).length ? 1 : 0) + 22}px`,
                       ...(live().kind.type === "picture" ? { width: `${(live().kind as { w: number }).w + 20}px` } : {}),
                     }}
@@ -4088,7 +4142,7 @@ export default function NodeWindow() {
                 const mid = () => {
                   void e();
                   const p = routes()[i];
-                  return p ? midpoint(p) : null;
+                  return p ? midpoint(p.pts) : null;
                 };
                 return (
                   <Show when={p() && mid()}>

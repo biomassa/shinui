@@ -179,7 +179,7 @@ def f1(s):
 def duplicate(s):
     fresh_window(s)
     m = app.add_chip(s, "Mixer")
-    env = app.add_chip(s, "Envelope", -300, 0)
+    env = app.add_chip(s, "Envelope")
     # Envelope node drives Branch A gain (param 2)
     app.wire(s, env["id"], f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]')
     # Branch B gain (param 4) gets its own curve
@@ -229,7 +229,7 @@ def disconnect_all(s):
     it = {i["label"]: i for i in rclick_node(s, m["id"])}
     assert not it["Disconnect all"]["enabled"], "Disconnect all enabled with no cables"
     s.key("esc")
-    env = app.add_chip(s, "Envelope", -300, 60)
+    env = app.add_chip(s, "Envelope")
     app.wire(s, ns["Input"], f'.nw-node[data-id="{m["id"]}"] .nw-port.in[data-inlet="0"]')
     app.wire(s, m["id"], f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]')
     app.wire(s, env["id"], f'.nw-env-port[data-env-node="{m["id"]}"][data-env-param="2"]')
@@ -378,7 +378,7 @@ def disconnect_one(s):
     it = {i["label"]: i for i in app.open_menu_items(s)}
     assert not it["Disconnect"]["enabled"], "Disconnect enabled with nothing driving"
     s.key("esc")
-    env = app.add_chip(s, "Envelope", -300, 0)
+    env = app.add_chip(s, "Envelope")
     app.wire(s, env["id"], port)
     s.find(port).rclick()
     app.click_menu_label(s, "Disconnect")
@@ -1034,11 +1034,11 @@ def cable_routes_around(s):
     m = app.add_chip(s, "Envelope", 0, 300)
     _drag_head_to(s, m["id"], ((i[0] + o[0]) / 2 - 90, i[1] + 5))
     eq(_audio_edges(app.patch_json(s, "rt")), [(ns["Input"], ns["Output"], 0)], "still one cable")
-    # Smooth sweeps by default (decided 2026-12-21), right angles with View ▸ Orthogonal cables.
+    # Free curves by default (2026-12-23), right angles with View ▸ Orthogonal cables.
     eq(app.menu_item(s, "View", "Orthogonal cables")["checked"], False, "Orthogonal cables at the start")
     _clear_of_nodes(s)
     d = _cable_d(s)
-    assert "Q" in d and "A" not in d, f"not smooth: {d}"
+    assert "C" in d and "L" not in d, f"not one free curve: {d}"
     app.menu(s, "View", "Orthogonal cables")
     time.sleep(0.3)
     try:
@@ -1046,20 +1046,97 @@ def cable_routes_around(s):
         _clear_of_nodes(s)
         d = _cable_d(s)
         import re
-        cmds = re.findall(r"([MLA])([^MLA]*)", d)
-        assert {c for c, _ in cmds} <= {"M", "L", "A"}, d
-        assert any(c == "A" for c, _ in cmds), f"no rounded bends: {d}"
+        cmds = re.findall(r"([MLQ])([^MLQ]*)", d)
+        assert re.sub(r"[-\d., e]", "", d).strip("MLQ") == "", d
+        assert any(c == "Q" for c, _ in cmds), f"no rounded bends: {d}"
         prev = None
         for c, args in cmds:
             nums = [float(v) for v in re.findall(r"-?[\d.]+", args)]
             end = nums[-2:]
             if c == "L" and prev:
                 assert abs(end[0] - prev[0]) < 0.01 or abs(end[1] - prev[1]) < 0.01, f"slanted segment {prev}→{end} in {d}"
-            if c == "A":
-                assert nums[0] <= 10.01, f"bend radius {nums[0]}"
+            if c == "Q" and prev:
+                r = max(abs(nums[0] - prev[0]), abs(nums[1] - prev[1]))
+                assert r <= 8.01, f"bend radius {r}"
             prev = end
     finally:
         app.menu(s, "View", "Orthogonal cables")   # back to the default for the other tests
+
+
+FS = "New nodes find free space"
+
+
+def _overlaps(s, gap=0):
+    """Pairs of nodes closer than `gap` canvas pixels, as drawn."""
+    ns = s.js("""return [...document.querySelectorAll('.nw-node')].map(n=>({id:+n.dataset.id,l:parseFloat(n.style.left),t:parseFloat(n.style.top),
+        r:parseFloat(n.style.left)+n.offsetWidth,b:parseFloat(n.style.top)+n.offsetHeight,hidden:getComputedStyle(n).visibility==='hidden'}))""")
+    eq([n["id"] for n in ns if n["hidden"]], [], "nodes left hidden")
+    return [(a["id"], b["id"]) for i, a in enumerate(ns) for b in ns[i + 1:]
+            if a["l"] < b["r"] + gap and b["l"] < a["r"] + gap and a["t"] < b["b"] + gap and b["t"] < a["b"] + gap]
+
+
+def _in_view(s, nid):
+    r = s.js(f"""const c=document.querySelector('.nw-canvas').getBoundingClientRect(); const n=document.querySelector('.nw-node[data-id="{nid}"]').getBoundingClientRect();
+        return [n.left-c.left, n.top-c.top, c.right-n.right, c.bottom-n.bottom]""")
+    assert min(r) >= -1, f"node {nid} not fully in view: left, top, right, bottom room {r}"
+
+
+def _positions(s):
+    return {n["id"]: (n["left"], n["top"]) for n in app.nodes(s)}
+
+
+@check("15", "Add mixer on Output's inlet with nodes in the way", FS)
+def mixer_free_spot(s):
+    fresh_window(s)
+    ns = {n["title"]: n["id"] for n in app.nodes(s)}
+    app.move_node(s, app.add_chip(s, "Envelope")["id"], 0, 60)
+    for _ in range(2):
+        was = _positions(s)
+        s.find(f'.nw-node[data-id="{ns["Output"]}"] .nw-port.in[data-inlet="0"]').rclick()
+        time.sleep(0.2)
+        app.click_menu_label(s, "Add mixer")
+        time.sleep(0.8)
+        now = _positions(s)
+        new = [i for i in now if i not in was]
+        eq(len(new), 1, "new nodes")
+        eq({i: now[i] for i in was}, was, "the other nodes")
+        eq([p for p in _overlaps(s, 39) if new[0] in p], [], "nodes nearer than 40 px to the Mixer")
+        _in_view(s, new[0])
+
+
+@check("15", "Add picture node and Create envelope with nodes in the way", FS)
+def port_menus_free_spot(s):
+    import helpers_s12_13 as h12
+    fresh_window(s)
+    p = h12.nw_search_drag(s, "Bayesian Drone Weaver", "Bayesian Drone Weaver", h12.canvas_pt(s, 0.5, 0.6))
+    for label, param in (("Add picture node", 0), ("Add picture node", 0), ("Create envelope", 2), ("Create envelope", 4)):
+        if label == "Create envelope" and param == 2:
+            fresh_window(s)
+            m = app.add_chip(s, "Mixer")
+        on = m["id"] if param else p["id"]
+        was = _positions(s)
+        if param:
+            s.find(f'.nw-env-port[data-env-node="{on}"][data-env-param="{param}"]').rclick()
+        else:
+            s.find(f'.nw-node[data-id="{p["id"]}"] .nw-port.out[title="Picture"]').rclick()
+        time.sleep(0.2)
+        app.click_menu_label(s, label)
+        time.sleep(0.8)
+        now = _positions(s)
+        new = [i for i in now if i not in was]
+        eq(len(new), 1, f"new nodes after {label}")
+        eq({i: now[i] for i in was}, was, "the other nodes")
+        eq([q for q in _overlaps(s, 39) if new[0] in q], [], f"nodes nearer than 40 px after {label}")
+        _in_view(s, new[0])
+
+
+@check("15", "Click a toolbar chip twice", FS)
+def chips_free_spot(s):
+    fresh_window(s)
+    for label in ("Mixer", "Mixer", "Picture"):
+        app.add_chip(s, label)
+        time.sleep(0.4)
+    eq(_overlaps(s, 39), [], "nodes nearer than 40 px")
 
 
 def _cable_d(s):
@@ -1120,3 +1197,22 @@ def output_length(s):
     j = app.patch_json(s, "len")
     out = next(n for n in j["nodes"] if n["kind"]["type"] == "output")
     eq(out["kind"].get("length"), {"type": "exactly", "secs": 0.5}, "saved length")
+
+
+@check("15", "Zooming out keeps proportions.", "Zoom in the node window")
+def zoom_out_proportions(s):
+    fresh_window(s)
+    app.add_chip(s, "Mixer")
+    measure = """return [...document.querySelectorAll('.nw-node')].map(n=>{const r=n.getBoundingClientRect();
+        const t=n.querySelector('.nw-head').getBoundingClientRect(); return [r.width,r.height,t.height]})"""
+    full = s.js(measure)
+    for dy in (300, 300, 300):
+        s.js("""const c=document.querySelector('.nw-canvas'); const r=c.getBoundingClientRect();
+            c.dispatchEvent(new WheelEvent('wheel',{deltaY:arguments[0],clientX:r.left+200,clientY:r.top+200,bubbles:true,cancelable:true}))""", dy)
+        time.sleep(0.4)
+        now = s.js(measure)
+        z = now[0][0] / full[0][0]
+        assert z < 0.95, f"didn't zoom out: {z}"
+        for a, b in zip(full, now):
+            for x, y in zip(a, b):
+                assert abs(y - x * z) < 1.5, f"at {z:.2f}: {b} instead of {[round(v * z, 1) for v in a]}"
