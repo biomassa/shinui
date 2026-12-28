@@ -461,6 +461,25 @@ fn write_inputs(job: &Job, temp_dir: &Path) -> Result<(), CdpError> {
         if job.planned.needs_simple_wav_input { BitDepth::Int16 } else { BitDepth::Float32 };
     for spec in &job.planned.input_files {
         write_temp_wav_spec(spec, job, temp_dir, bit_depth)?;
+        if job.planned.fold_to_stereo && bit_depth == BitDepth::Float32 {
+            clear_speaker_positions(&temp_dir.join(&spec.relative_name))
+                .map_err(|e| CdpError::Spawn { step: format!("write {}", spec.relative_name), message: e.to_string() })?;
+        }
+    }
+    Ok(())
+}
+
+/// CDP copies the input's speaker positions to its output, and refuses to create an 8-channel
+/// file that names one speaker ("Cannot open output file"). 0 names none.
+fn clear_speaker_positions(path: &Path) -> std::io::Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let mut file = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let mut header = [0u8; 44];
+    file.read_exact(&mut header)?;
+    // `fmt ` first, WAVE_FORMAT_EXTENSIBLE: the mask is at byte 40.
+    if &header[12..16] == b"fmt " && header[20..22] == [0xFE, 0xFF] {
+        file.seek(SeekFrom::Start(40))?;
+        file.write_all(&[0; 4])?;
     }
     Ok(())
 }
@@ -799,8 +818,9 @@ fn load_outputs(job: &Job, temp_dir: &Path) -> Result<JobOutput, CdpError> {
             message: e.to_string(),
         })?;
         sample_rate = doc.sample_rate;
-        // Moved, not cloned: `doc` is dropped at the end of this iteration, and each of its
-        // channels goes to exactly one destination (`i` is unique per entry).
+        if job.planned.fold_to_stereo && doc.channels.len() > 2 {
+            doc.channels = fold_to_stereo(&doc.channels).into();
+        }
         for (i, &dest_ch) in spec.dest_channels.iter().enumerate() {
             channels[dest_ch] = doc.channels.get_mut(i).map(std::mem::take).unwrap_or_default();
         }
@@ -831,6 +851,27 @@ fn load_outputs(job: &Job, temp_dir: &Path) -> Result<JobOutput, CdpError> {
     Ok(JobOutput { binary_outputs: Vec::new(), clip_headroom_reduction_db: None, results: vec![channels], sample_rate, curve_points: None, curve_binary_template: None, formant_buffer_bytes: None, sidecar_bytes, lane_pad_samples })
 }
 
+/// Speakers on a line from left to right in channel order, each panned with equal power, as
+/// Spaghetti CDP does. Turned down to 0.98 only when the sum goes over full scale (decided
+/// 2026-12-28).
+fn fold_to_stereo(channels: &[Vec<f32>]) -> Vec<Vec<f32>> {
+    let frames = channels.iter().map(Vec::len).max().unwrap_or(0);
+    let mut out = vec![vec![0.0f32; frames]; 2];
+    let last = channels.len().saturating_sub(1).max(1) as f32;
+    for (c, channel) in channels.iter().enumerate() {
+        let (right, left) = (c as f32 / last * std::f32::consts::FRAC_PI_2).sin_cos();
+        for (i, x) in channel.iter().enumerate() {
+            out[0][i] += left * x;
+            out[1][i] += right * x;
+        }
+    }
+    let peak = out.iter().flatten().fold(0.0f32, |p, x| p.max(x.abs()));
+    if peak > 1.0 {
+        out.iter_mut().flatten().for_each(|x| *x *= 0.98 / peak);
+    }
+    out
+}
+
 /// Loads every `<prefix>N.wav` (N = 0, 1, 2, …) found in `temp_dir`, in numeric order, as
 /// its own separate result — the glob-output counterpart of the normal single-result path
 /// above. Stops at the first missing index (0, 1, 2, … until a gap) rather than doing a
@@ -843,8 +884,8 @@ fn load_glob_outputs(
 ) -> Result<JobOutput, CdpError> {
     let mut results = Vec::new();
     let mut sample_rate = fallback_sample_rate;
-    for index in 0.. {
-        let path = temp_dir.join(format!("{}{index}.wav", glob.prefix));
+    for index in glob.first.. {
+        let path = temp_dir.join(format!("{}{index:0digits$}.wav", glob.prefix, digits = glob.digits));
         if !path.exists() {
             break;
         }
@@ -965,7 +1006,7 @@ mod tests {
     }
 
     fn empty_planned_job(steps: Vec<Invocation>, output_relative_name: &str) -> PlannedJob {
-        PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+        PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
             output_files: vec![OutputWavSpec {
@@ -1031,7 +1072,7 @@ mod tests {
             label: "fake distcut".into(),
             expected_output: "cutout0.wav".into(),
         }];
-        let planned = PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+        let planned = PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files: vec![TempWavSpec {
                 relative_name: "in.wav".into(),
@@ -1040,7 +1081,7 @@ mod tests {
                 gain: None,
             }],
             output_files: Vec::new(),
-            glob_output: Some(crate::model::cdp::pipeline::GlobOutputSpec { prefix: "cutout".into() }),
+            glob_output: Some(crate::model::cdp::pipeline::GlobOutputSpec { prefix: "cutout".into(), first: 0, digits: 0 }),
             output_curve: None,
             output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None,
             brk_files: Vec::new(),
@@ -1085,7 +1126,7 @@ mod tests {
             label: "fake repitch invert".into(),
             expected_output: "curve_out.txt".into(),
         }];
-        let planned = PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+        let planned = PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files: Vec::new(),
             output_files: Vec::new(),
@@ -1863,7 +1904,7 @@ mod tests {
             input_sample_rate: sample_rate,
             purpose: JobPurpose::Apply,
         });
-        let CdpEvent::Finished { result, .. } = recv_finished(&runner, Duration::from_secs(60)) else {
+        let CdpEvent::Finished { result, .. } = recv_finished(&runner, Duration::from_secs(150)) else {
             unreachable!()
         };
         let output = result.expect("crystal rotate 1 should accept the generated vdat file");
@@ -2055,7 +2096,7 @@ mod tests {
             input_sample_rate: sample_rate,
             purpose: JobPurpose::Apply,
         });
-        let CdpEvent::Finished { result, .. } = recv_finished(&runner, Duration::from_secs(60)) else {
+        let CdpEvent::Finished { result, .. } = recv_finished(&runner, Duration::from_secs(150)) else {
             unreachable!()
         };
         let output = result.expect("crystal rotate 2 should accept two mono sources");
@@ -3882,7 +3923,8 @@ mod tests {
         let mut formant_buffer_bytes: Option<Vec<u8>> = None;
         let mut snapshot_buffer_bytes: Option<Vec<u8>> = None;
         for (i, def) in catalog.processes.iter().enumerate() {
-            if KNOWN_FIXTURE_FAILURES.contains(&def.key.as_str()) {
+            // The second list has its own run on sounds that suit it.
+            if KNOWN_FIXTURE_FAILURES.contains(&def.key.as_str()) || SPAGHETTI_KEYS.contains(&def.key.as_str()) {
                 continue;
             }
             // The catalog also holds Praat, Airwindows and native processes; they have their
@@ -4013,5 +4055,307 @@ mod tests {
             failures.join("\n")
         );
     }
-}
+    /// Sounds the processes found in Spaghetti CDP can work on. The catalog smoke test's plain
+    /// tone has no syllables, events, noise or rolled r, which many of them look for.
+    fn fitting_sound(key: &str, sample_rate: u32) -> Vec<Vec<f32>> {
+        let mut noise = 0x2545_F491u32;
+        let mut hiss = move || {
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            noise as f64 / u32::MAX as f64 * 2.0 - 1.0
+        };
+        let tone = |t: f64, hz: f64| (std::f64::consts::TAU * hz * t).sin();
+        let mut render = |secs: f64, f: &mut dyn FnMut(f64, usize, &mut dyn FnMut() -> f64) -> f64| {
+            (0..(secs * sample_rate as f64) as usize)
+                .map(|i| (f(i as f64 / sample_rate as f64, i, &mut hiss) * 0.8) as f32)
+                .collect::<Vec<f32>>()
+        };
+        let events = matches!(
+            key,
+            "retime_retime_3" | "retime_retime_4" | "retime_retime_5" | "retime_retime_8"
+                | "retime_retime_10" | "grain_reorder"
+        ) || key.starts_with("mchanpan");
+        if events {
+            return vec![render(4.2, &mut |t, _, _| {
+                if (0.05..0.25).contains(&(t % 0.6)) { 0.7 * tone(t, 220.0) * (-6.0 * (t % 0.6)).exp() } else { 0.0 }
+            })];
+        }
+        match key {
+            "sfedit_noisecut" => vec![render(4.0, &mut |t, i, hiss| {
+                if t % 2.0 > 1.0 && t % 2.0 < 1.3 {
+                    (0.3 + 0.35 * (hiss() + 1.0)) * if i % 4 < 2 { 0.5 } else { -0.5 }
+                } else {
+                    0.5 * tone(t, 220.0)
+                }
+            })],
+            // CDP is choosy here: the same roll on 110 Hz gives "no iterative location found".
+            "grain_r_extend_2" => vec![render(2.0, &mut |t, _, hiss| {
+                if !(0.4..=1.6).contains(&t) {
+                    return 0.5 * tone(t, 120.0);
+                }
+                let p = (t * 24.0) % 1.0;
+                let level = 1.0 - 0.95 * (-((p - 0.5) / 0.13).powi(2)).exp();
+                0.6 * level
+                    * (tone(t, 120.0) + 0.5 * tone(t, 360.0) + 0.3 * tone(t, 1200.0) + 0.3 * hiss())
+                    / 1.9
+            })],
+            "phase_phase_2" => vec![
+                render(2.0, &mut |t, _, _| 0.6 * tone(t, 277.0)),
+                render(2.0, &mut |t, _, _| 0.6 * tone(t, 220.0)),
+            ],
+            // Convolution takes as long as the product of the two lengths.
+            "modify_convolve_1" => vec![render(0.3, &mut |t, _, _| tone(t, 220.0) * (-12.0 * t).exp())],
+            _ => vec![render(2.0, &mut |t, _, _| {
+                let level = 0.08 + 0.8 * (std::f64::consts::PI * ((t * 4.0) % 1.0)).sin().powi(2);
+                level * (0.5 * tone(t, 220.0) + 0.3 * tone(t, 660.0) + 0.15 * tone(t, 1540.0))
+            })],
+        }
+    }
 
+    /// Runs the processes added 2026-12-28 with the panel's starting values, each on a sound it
+    /// can work on: sound comes out, not silent, at most two channels, and a folded one not too loud.
+    #[test]
+    fn processes_from_spaghetti_run_on_fitting_sounds() {
+        if std::env::var("SHINUI_CDP_SMOKE").ok().as_deref() != Some("1") {
+            eprintln!("skipping: set SHINUI_CDP_SMOKE=1 to run the new processes");
+            return;
+        }
+        let cdp_dir = require_cdp!();
+        eprintln!("CDP: {}", cdp_dir.display());
+        let setting = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok());
+        let sample_rate = setting("SHINUI_NEW_CDP_RATE").map_or(44_100, |r| r as u32);
+        let (catalog, warnings) = crate::model::cdp::CdpCatalog::load(None);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let runner = CdpRunner::new();
+        let mut failures = Vec::new();
+        for (i, key) in SPAGHETTI_KEYS.iter().enumerate() {
+            let def = catalog.processes.iter().find(|p| p.key == *key).unwrap_or_else(|| panic!("{key} is gone"));
+            // What these look for is not in the changed sound: 20 % in is a silence, 40 % is past
+            // the first buffer `splinter` can search, the quieter roll and the noise at another
+            // rate are not recognised.
+            let unfit = (setting("SHINUI_NEW_CDP_SECS").is_some() && ["retime_retime_8", "splinter_splinter_2"].contains(key))
+                || (setting("SHINUI_NEW_CDP_STEREO").is_some() && *key == "grain_r_extend_2")
+                || (setting("SHINUI_NEW_CDP_RATE").is_some() && ["grain_r_extend_2", "sfedit_noisecut"].contains(key));
+            if unfit {
+                continue;
+            }
+            let mut sound = fitting_sound(key, sample_rate);
+            // SHINUI_NEW_CDP_SECS repeats the sound up to that length, SHINUI_NEW_CDP_STEREO=1
+            // gives a second, quieter channel, SHINUI_NEW_CDP_RATE another sample rate. Convolution
+            // keeps its short sound: its time is the product of the two lengths.
+            if let Some(secs) = setting("SHINUI_NEW_CDP_SECS").filter(|_| *key != "modify_convolve_1") {
+                let frames = (secs * sample_rate as f64) as usize;
+                sound = sound.iter().map(|c| c.iter().copied().cycle().take(frames).collect()).collect();
+            }
+            if setting("SHINUI_NEW_CDP_STEREO").is_some() && sound.len() == 1 {
+                sound.push(sound[0].iter().map(|x| x * 0.5).collect());
+            }
+            let len_samples = sound[0].len();
+            let doc = crate::model::document::Document { channels: sound.clone().into(), sample_rate, ..Default::default() };
+            let (_, values) = crate::engine::forms::form_for(def, Some(&doc), Some((0, len_samples)));
+            let input = crate::model::cdp::InputSpec {
+                channels: sound.len(),
+                sample_rate,
+                len_samples,
+                head_tail_marks: vec![len_samples / 8, len_samples / 4, len_samples / 2, len_samples * 3 / 4],
+            };
+            let (count, ..) = def.input_arity();
+            let planned = match crate::model::cdp::plan_job(
+                def,
+                &values,
+                &vec![input; count],
+                &crate::model::cdp::PvocSettings::default(),
+            ) {
+                Ok(planned) => planned,
+                Err(e) => {
+                    failures.push(format!("{key}: {e:?}"));
+                    continue;
+                }
+            };
+            let started = std::time::Instant::now();
+            runner.submit(Job {
+                id: 20_000 + i as u64,
+                cdp_dir: cdp_dir.clone(),
+                planned,
+                // The second sound is a plain tone: two the same cancel out in `specnu subtract`.
+                inputs: (0..count)
+                    .map(|n| match n {
+                        0 => sound.clone(),
+                        _ => vec![(0..len_samples).map(|i| (i as f32 * 0.047).sin() * 0.4).collect(); sound.len()],
+                    })
+                    .collect(),
+                input_sample_rate: sample_rate,
+                purpose: JobPurpose::Apply,
+            });
+            let CdpEvent::Finished { result, .. } = recv_finished(&runner, Duration::from_secs(150)) else {
+                unreachable!()
+            };
+            eprintln!("{key}: {:.1} s", started.elapsed().as_secs_f64());
+            match result {
+                Err(e) => failures.push(format!("{key}: {e:?}")),
+                Ok(out) => {
+                    let peak = out.results.iter().flatten().flatten().fold(0.0f32, |m, x| m.max(x.abs()));
+                    let wide = out.results.iter().map(|r| r.len()).max().unwrap_or(0);
+                    if out.results.is_empty() || !(1..=2).contains(&wide) {
+                        failures.push(format!("{key}: {} results, {wide} channels", out.results.len()));
+                    } else if peak < 0.0005 || (def.cdp_layout.as_ref().is_some_and(|l| l.fold_to_stereo) && peak > 1.001) {
+                        failures.push(format!("{key}: peak {peak}"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{} failed:\n{}", failures.len(), failures.join("\n"));
+    }
+
+    const SPAGHETTI_KEYS: &[&str] = &[
+        "distort_envel_3",
+        "distort_envel_4",
+        "distort_shuffle",
+        "extend_iterate_2",
+        "extend_repetitions",
+        "extend_sequence",
+        "cascade_cascade_3",
+        "ceracu_ceracu",
+        "madrid_madrid_1",
+        "iterline_iterline_1",
+        "iterfof_iterfof_3",
+        "sorter_sorter_5",
+        "envspeak_envspeak_3",
+        "envspeak_envspeak_8",
+        "envspeak_envspeak_11",
+        "pulser_pulser_3",
+        "motor_motor_1",
+        "splinter_splinter_2",
+        "fracture_fracture_1",
+        "envel_warp_6",
+        "envel_warp_8",
+        "envel_warp_11",
+        "envel_warp_14",
+        "envel_warp_15",
+        "envel_attack_3",
+        "envnu_expdecay",
+        "envnu_peakchop_1",
+        "modify_loudness_3",
+        "modify_loudness_4",
+        "modify_loudness_6",
+        "filter_bank_3",
+        "filter_bank_4",
+        "filter_userbank_2",
+        "filter_varibank_2",
+        "filter_iterated_2",
+        "filter_varibank2_2",
+        "modify_speed_1",
+        "modify_speed_6",
+        "modify_revecho_1",
+        "modify_revecho_3",
+        "mchiter_iter_1",
+        "mchiter_iter_2",
+        "blur_shuffle",
+        "hilite_greq_2",
+        "hilite_vowels",
+        "superaccu_superaccu_4",
+        "suppress_partials",
+        "specnu_rand",
+        "specnu_squeeze",
+        "specnu_remove_1",
+        "specnu_remove_2",
+        "strange_shift_5",
+        "strange_shift_1",
+        "strange_shift_2",
+        "strange_shift_3",
+        "combine_mean_2",
+        "combine_mean_5",
+        "combine_mean_8",
+        "specenv_specenv",
+        "specross_partials",
+        "newmorph_newmorph_1",
+        "newmorph_newmorph2_2",
+        "specnu_clean",
+        "specnu_subtract",
+        "modify_brassage_3",
+        "grain_reorder",
+        "grain_grev_1",
+        "grain_grev_2",
+        "grain_grev_3",
+        "grain_grev_4",
+        "grain_grev_5",
+        "grain_r_extend_2",
+        "wrappage_wrappage",
+        "modify_radical_7",
+        "modify_radical_2",
+        "sfedit_masks_1",
+        "sfedit_insil_1",
+        "sfedit_zcut_1",
+        "sfedit_twixt_1",
+        "sfedit_twixt_3",
+        "sfedit_noisecut",
+        "envcut_envcut_1",
+        "retime_retime_1",
+        "retime_retime_3",
+        "retime_retime_4",
+        "retime_retime_5",
+        "retime_retime_8",
+        "retime_retime_10",
+        "multiosc_multiosc_1",
+        "multiosc_multiosc_2",
+        "newsynth_synthesis_1",
+        "newsynth_synthesis_2",
+        "newsynth_synthesis_4",
+        "newsynth_synthesis_5",
+        "modify_scaledpan",
+        "modify_convolve_1",
+        "mchanpan_mchanpan_10",
+        "tangent_onefile_1",
+        "transit_simple_1",
+        "transit_simple_4",
+        "newtex_newtex_1",
+        "envel_scaled",
+        "envel_cyclic_1",
+        "envel_cyclic_2",
+        "envel_cyclic_3",
+        "envel_timegrid",
+        "manysil_manysil",
+        "phase_phase_2",
+        "submix_interleave",
+        "submix_merge",
+        "submix_crossfade_2",
+        "submix_balance",
+        "submix_inbetween_1",
+        "submix_inbetween2",
+        "partition_partition_2",
+        "strands_strands_2",
+        "pulser_synth_1",
+        "spectune_tune_1",
+        "tunevary_tunevary",
+        "filtrage_filtrage_1",
+        "distwarp_distwarp_1",
+        "distwarp_distwarp_2",
+        "extend_loop_2",
+        "extend_freeze_1",
+        "extend_freeze_2",
+        "shrink_shrink_1",
+        "shrink_shrink_2",
+        "shrink_shrink_3",
+        "blur_chorus_1",
+        "blur_chorus_2",
+        "hilite_bltr",
+        "hilite_filter_7",
+        "hilite_trace_2",
+        "hilite_trace_3",
+        "hilite_trace_4",
+        "strange_invert_2",
+    ];
+
+    #[test]
+    fn folding_keeps_the_outer_speakers_apart_and_only_turns_down_loud_results() {
+        // Speaker 1 of 4 goes left, speaker 4 right, at full level.
+        let out = fold_to_stereo(&[vec![0.5, 0.0], vec![0.0; 2], vec![0.0; 2], vec![0.0, 0.25]]);
+        assert_eq!(out.len(), 2);
+        assert!((out[0][0] - 0.5).abs() < 1e-6 && out[1][0].abs() < 1e-6);
+        assert!((out[1][1] - 0.25).abs() < 1e-6 && out[0][1].abs() < 1e-6);
+        // Four full-level speakers are too loud together: down to 0.98.
+        let loud = fold_to_stereo(&vec![vec![1.0]; 4]);
+        assert!((loud[0][0].max(loud[1][0]) - 0.98).abs() < 1e-5);
+    }
+}

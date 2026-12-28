@@ -1764,6 +1764,24 @@ its name when both don't fit; segmented buttons wrap their text.
   Thin (Drop Weakest). Still open: specfnu 19 (Randomise Partials, Keep Formants) crashes on
   exit after it writes its sound, and pitch transp 1/3 crash at the maximum setting. The
   patched build is not yet tested on a Mac.
+- [x] 136 CDP processes that Spaghetti CDP has and shinui lacked (user, 2026-12-28), at the end
+  of catalog_extra.toml, written from CDP's own usage texts. `CdpLayout` (def.rs) holds what
+  differs from CDP's usual command: steps before it, argument order, the file it writes,
+  settings left out at 0, mixing to stereo (equal power, down to 0.98 only above 1). Checked by
+  `processes_from_spaghetti_run_on_fitting_sounds` (SHINUI_CDP_SMOKE=1, SHINUI_CDP_DIR=~/cdp;
+  the repository's own ./cdp folder is an old CDP). SHINUI_NEW_CDP_SECS,
+  SHINUI_NEW_CDP_STEREO and SHINUI_NEW_CDP_RATE run it on longer, stereo and other-rate sounds.
+  A stereo sound is mixed to mono for those that spread one sound over speakers. Known
+  CDP faults: splinter finds its moment only in about the first 5 seconds, grain r_extend can
+  hang on some sounds. Eight need the fixed CDP and say so on an
+  older one. distwarp is built into our CDP (third_party/cdp8/distwarp.patch). Not added,
+  because shinui has the same command: Glide Between Moments (morph glide), Reverse Tails
+  (distmore segsbkwd 1).
+- [x] Help in the main window (user, 2026-12-28): src/HelpPanel.tsx, a floating panel left of the
+  process panel, opened by a ? button beside the title or F1, also in the curve editor. Lists only
+  settings that have an explanation (none in Praat, 136 of 1750 in Airwindows).
+- [ ] Process list by category (user chose mockup A, 2026-12-28: folding headings). Ask first:
+  heading names, a "By category / By engine" switch, Favourites.
 
 ---
 

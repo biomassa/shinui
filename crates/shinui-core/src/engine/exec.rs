@@ -63,6 +63,8 @@ pub enum NodeError {
     PraatSetup(String),
     Plan(PlanError),
     Cdp(CdpError),
+    /// A process that needs shinui's CDP fixes failed on a CDP without them.
+    OldCdp(CdpError),
     Praat(PraatError),
     Airwindows(crate::airwindows::runner::Error),
     Envelope(BankError),
@@ -312,6 +314,16 @@ impl RealExecutor {
         Ok(CurveValue { points: Arc::new(points), template: out.curve_binary_template.map(Arc::new), len_secs: audio.duration_secs() })
     }
 
+    /// `distwarp` is in shinui's CDP build only from the first version with every fix, so its
+    /// absence tells an older CDP.
+    fn process_err(&self, def: &ProcessDef, e: CdpError) -> NodeError {
+        let needs_fixes = def.cdp_layout.as_ref().is_some_and(|l| l.needs_cdp_fixes);
+        match cdp_err(e) {
+            NodeError::Cdp(e) if needs_fixes && !self.config.cdp_dir.join(format!("distwarp{}", std::env::consts::EXE_SUFFIX)).exists() => NodeError::OldCdp(e),
+            other => other,
+        }
+    }
+
     /// `formants get` on the first channel.
     fn extract_formants(&self, audio: &AudioValue, mode: FormantExtractionMode, pvoc: &PvocSettings, purpose: JobPurpose, ctx: &TaskCtx) -> Result<Vec<u8>, NodeError> {
         let first = audio.channels.first().cloned().unwrap_or_default();
@@ -376,10 +388,19 @@ impl RealExecutor {
         // before enabling Apply; here it is an error rather than a silent fallback).
         if let Some(Value::Audio(a)) = task.inputs.first() {
             if let Some(Err(reason)) = def.input_source_channels(a.channels.len()) {
-                let too_many = def.input_channels == Some(crate::model::cdp::def::InputChannels::MonoOrStereo) && a.channels.len() > 2;
+                use crate::model::cdp::def::InputChannels;
+                let too_many = matches!(def.input_channels, Some(InputChannels::MonoOrStereo | InputChannels::MonoFromStereo)) && a.channels.len() > 2;
                 return Err(if too_many { NodeError::TooManyChannels(reason) } else { NodeError::Channels(reason) });
             }
         }
+
+        let mixed;
+        let task = if def.input_channels == Some(crate::model::cdp::def::InputChannels::MonoFromStereo) {
+            mixed = NodeTask { inputs: task.inputs.iter().map(mixed_to_mono).collect(), ..task.clone() };
+            &mixed
+        } else {
+            task
+        };
 
         match def.backend() {
             Backend::Cdp if matches!(def.input, IoKind::Ana | IoKind::DualAna) => {
@@ -387,7 +408,7 @@ impl RealExecutor {
                 let inputs: Vec<&SpectralValue> = (0..task.inputs.len()).map(|i| spectral_input(task, i)).collect::<Result<_, _>>()?;
                 let mut job = spectral::spectral_job(0, self.config.cdp_dir.clone(), def, &values, &inputs, task.purpose).map_err(NodeError::Plan)?;
                 job.planned.binary_input_files.extend(binary_inputs);
-                let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+                let out = run_cdp(&job, ctx).map_err(|e| self.process_err(def, e))?;
                 Ok(plain(Value::Spectral(spectral::spectral_value(out, inputs[0]))))
             }
             Backend::Cdp => self.run_cdp_audio(task, def, &values, binary_inputs, ctx),
@@ -418,7 +439,7 @@ impl RealExecutor {
         let mut planned = plan_job(def, values, &specs, &PvocSettings::default()).map_err(NodeError::Plan)?;
         planned.binary_input_files.extend(binary_inputs);
         let job = CdpJob { id: 0, cdp_dir: self.config.cdp_dir.clone(), planned, inputs, input_sample_rate: rate, purpose: task.purpose };
-        let out = run_cdp(&job, ctx).map_err(cdp_err)?;
+        let out = run_cdp(&job, ctx).map_err(|e| self.process_err(def, e))?;
         let mut side = SideOutputs { sidecar: out.sidecar_bytes.filter(|b| !b.is_empty()), ..SideOutputs::default() };
         if let Some(db) = out.clip_headroom_reduction_db {
             side.notices.push(Notice::ClipHeadroom { db });
@@ -712,6 +733,18 @@ fn run_native(task: &NodeTask, def: &ProcessDef, values: &[ParamValue]) -> Resul
     Ok(plain(Value::Audio(AudioValue::new(result, rate))))
 }
 
+/// Left and right averaged, for the processes that spread one sound over speakers; other values
+/// and mono sounds unchanged.
+fn mixed_to_mono(value: &Value) -> Value {
+    match value {
+        Value::Audio(a) if a.channels.len() == 2 => {
+            let mono = a.channels[0].iter().zip(&a.channels[1]).map(|(l, r)| (l + r) * 0.5).collect();
+            Value::Audio(AudioValue { channels: Arc::new(vec![mono]), ..a.clone() })
+        }
+        other => other.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -726,6 +759,18 @@ mod tests {
 
     fn task(kind: NodeKind, def: Option<ProcessDef>, inputs: Vec<Value>) -> NodeTask {
         NodeTask { kind, def, inputs, envelopes: EnvelopeBank::default(), purpose: JobPurpose::Preview, formant_pvoc: Ok(PvocSettings::default()) }
+    }
+
+    #[test]
+    fn spreading_processes_get_both_channels_mixed_to_mono() {
+        let mut stereo = AudioValue::new(vec![vec![0.5, 1.0], vec![-0.5, 0.5]], 44_100);
+        stereo.markers = vec![1];
+        let Value::Audio(mono) = mixed_to_mono(&Value::Audio(stereo)) else { panic!() };
+        assert_eq!(*mono.channels, vec![vec![0.0, 0.75]]);
+        assert_eq!(mono.markers, vec![1]);
+        let spreading: Vec<_> = CdpCatalog::load(None).0.processes.into_iter()
+            .filter(|p| p.input_channels == Some(crate::model::cdp::def::InputChannels::MonoFromStereo)).collect();
+        assert!(!spreading.is_empty() && spreading.iter().all(|p| p.output_is_stereo));
     }
 
     fn run(t: NodeTask) -> Result<NodeOutput, NodeError> {

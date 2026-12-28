@@ -904,6 +904,7 @@ mod tests {
             script_presets: Vec::new(),
             params,
             param_notes: Vec::new(),
+            cdp_layout: None,
         }
     }
 
@@ -1013,7 +1014,7 @@ mod tests {
     fn a_datafile_shaped_param_is_refused_with_its_name() {
         let def = praat_def(vec![with_kind(
             "Taps",
-            ParamKind::Table { columns: vec![], time_column: None, transposed: false },
+            ParamKind::Table { columns: vec![], time_column: None, transposed: false, default_rows: vec![], group_rows: false, fill_with_zero_level: false, join_previous_file: false },
         )]);
         assert_eq!(
             plan_praat_job(&def, &[ParamValue::Table(vec![])], Path::new("/p")),

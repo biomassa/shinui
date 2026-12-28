@@ -19,6 +19,7 @@ import { createCurveEditor, CurveGraph, CurvePanel } from "./CurveEditor";
 import { BandsPanel, FormantPicture } from "./Formants";
 import Browser from "./Browser";
 import Palette from "./Palette";
+import { helpAvailable, toggleHelp } from "./HelpPanel";
 import ProcessPanel, { type AutomationResult } from "./ProcessPanel";
 import AutomationEditor, { type AutomationSpec } from "./AutomationEditor";
 import MarkerEditor, { type MarkerSpec } from "./MarkerEditor";
@@ -266,7 +267,7 @@ export default function App() {
     "playStop", "pause", "goStart", "goEnd", "loop", "cursorFollows", "viewFollows",
     "curLeft", "curRight", "curLeftFine", "curRightFine", "pageBack", "pageFwd",
     "extLeft", "extRight", "extLeftFine", "extRightFine", "extStart", "extEnd", "extPageBack", "extPageFwd",
-    "nextFile", "prevFile", "shortcuts", "about", "checkUpdates", "nodeWindow", "b:builtin_remove_empty_channels",
+    "nextFile", "prevFile", "shortcuts", "help", "about", "checkUpdates", "nodeWindow", "b:builtin_remove_empty_channels",
     "undo", "redo", "mPrev", "mNext", "mExtPrev", "mExtNext", "mThrUp", "mThrDown",
   ]);
 
@@ -570,7 +571,9 @@ export default function App() {
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      // Help's function key works from a setting's field too.
+      const help = /^F\d+$/.test(e.key) && !!commands.help.keys?.some((k) => matches(k, e));
+      if (t && !help && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (paletteOpen()) return;
       for (const [id, c] of Object.entries(commands)) {
         if (c.keys?.some((k) => matches(k, e))) {
@@ -2010,6 +2013,7 @@ export default function App() {
     shortcutsPanel: { label: "Shortcuts panel", keys: ["Ctrl+/"], run: () => setShortcutsPanel(!shortcutsPanel()), checked: shortcutsPanel },
     ...builtinCommands(),
     browse: { label: "Browse processes…", keys: ["Ctrl+K"], run: () => setPaletteOpen(true) },
+    help: { label: "Help", keys: ["F1"], run: toggleHelp, enabled: helpAvailable },
     nodeWindow: { label: "Node window", keys: ["Ctrl+Shift+N"], run: () => void openNodeWindow() },
     about: { label: "About shinui", run: () => void about() },
     checkUpdates: { label: "Check for updates", run: () => void checkNow(), enabled: updatesAvailable },
@@ -2797,7 +2801,7 @@ export default function App() {
       </div>
       </div>
       <Show when={selectedRow()?.kind === "curve"}>
-        <CurvePanel ed={curveEd} onSave={() => { const id = selectedData(); if (id !== null) void saveCurveAs(id); }} onDone={() => setSelectedData(null)} />
+        <CurvePanel ed={curveEd} helpKey={keyOf("help", "")} onSave={() => { const id = selectedData(); if (id !== null) void saveCurveAs(id); }} onDone={() => setSelectedData(null)} />
       </Show>
       <Show when={bandsPanel()}>
         {(unit) => (
@@ -2821,6 +2825,7 @@ export default function App() {
         {(key) => (
           <ProcessPanel
             processKey={key()}
+            helpKey={keyOf("help", "")}
             buffer={file()}
             buffers={buffers()}
             selection={selection()}

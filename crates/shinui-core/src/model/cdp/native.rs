@@ -382,6 +382,7 @@ pub(crate) fn native_def(key: &str, bin: &str, title: &str, short: &str, descrip
         script_presets: Vec::new(),
         params,
         param_notes: Vec::new(),
+        cdp_layout: None,
     }
 }
 

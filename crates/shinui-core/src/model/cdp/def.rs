@@ -165,6 +165,10 @@ pub enum InputChannels {
     /// members; several plugins are also genuinely stereo-coupled, so running a 30-channel take
     /// as 15 independent pairs would silently produce something defensible-looking and wrong.
     MonoOrStereo,
+    /// One channel; a stereo sound is mixed to mono first (`exec.rs`). For a process that spreads
+    /// a mono sound over speakers and comes back in stereo, in place: wider files are refused,
+    /// because the stereo result would leave their other channels nothing of their own.
+    MonoFromStereo,
 }
 
 /// Where a process's output channel count comes from, when it is neither the input's count
@@ -257,6 +261,11 @@ pub enum NumberScale {
     /// Clamps to `len_samples - 1` for the same reason `CappedAtInputDuration` subtracts a
     /// small margin: a start position exactly at the end leaves no audio to work with.
     CappedAtInputSamples,
+    /// A pitch CDP looks for in Hz: `specross partials` takes no more than a sixteenth of the
+    /// sample rate (2756.25 at 44.1 kHz, 1378.1 at 22.05 kHz).
+    HzCappedToSixteenthRate,
+    /// A multiple of the input's length (`shrink`'s GAP, which can't be shorter than the sound).
+    TimesInputDuration,
     /// A time step (seconds) bounded at *both* ends by data: at least two analysis frames
     /// long, and no longer than the input itself.
     ///
@@ -525,6 +534,76 @@ pub struct TableColumn {
     /// already present (see `App::sync_cdp_table_to_input_count`).
     #[serde(default)]
     pub must_be_distinct: bool,
+    /// The column picks one of these; the cell holds the index and the file gets the text
+    /// (`hilite vowels`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+}
+
+/// The two letter-pattern forms CDP reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LetterPattern {
+    /// `distort shuffle`, `blur shuffle`: `abcd-dcba`.
+    Shuffle,
+    /// `grain reorder`: `adb:c`.
+    Reorder,
+}
+
+impl LetterPattern {
+    /// `Err` holds the whole message shown to the user (wording decided 2026-12-28).
+    pub fn check(self, text: &str) -> Result<(), String> {
+        let letters = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase());
+        let (ok, message) = match self {
+            LetterPattern::Shuffle => (
+                text.split_once('-').is_some_and(|(from, to)| letters(from) && letters(to) && to.chars().all(|c| from.contains(c))),
+                "Write the pattern as letters, a dash, letters, for example abcd-dcba.",
+            ),
+            LetterPattern::Reorder => (
+                text.split_once(':').is_some_and(|(order, next)| letters(order) && letters(next) && next.len() == 1),
+                "Write the pattern as letters, a colon, one letter, for example adb:c.",
+            ),
+        };
+        if ok { Ok(()) } else { Err(message.into()) }
+    }
+}
+
+/// How a process's command differs from CDP's usual `bin subprog mode in out params…`.
+///
+/// Arguments are templates: `{in}`, `{in2}`, `{out}`, `{length}` (the input's seconds),
+/// `{Parameter Name}` (its value with its flag, or nothing when it is off) and `{rest}` (every
+/// parameter no template names, in order). `{tmp}` starts a scratch file's name, so channels
+/// run side by side keep their own.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CdpLayout {
+    /// Commands run before the main one.
+    pub before: Vec<CdpStep>,
+    /// The main command's arguments after the program; empty means the usual order.
+    pub args: Vec<String>,
+    /// The main command's program, when it isn't `ProcessDef::bin`.
+    pub bin: Option<String>,
+    /// The file the main command writes, when CDP changes the name it is given.
+    pub writes: Option<String>,
+    /// More than two channels come back mixed to stereo.
+    pub fold_to_stereo: bool,
+    /// Number parameters left out of the command at 0: CDP takes the flag's absence as "off"
+    /// and refuses the 0.
+    pub omit_at_zero: Vec<String>,
+    /// Fails on a CDP without shinui's fixes (`third_party/cdp8`).
+    pub needs_cdp_fixes: bool,
+    /// Numbered outputs: what stands between the name and the number, the first number, and
+    /// how many digits it has.
+    pub glob_separator: String,
+    pub glob_first: usize,
+    pub glob_digits: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CdpStep {
+    pub bin: String,
+    pub args: Vec<String>,
+    pub writes: String,
 }
 
 /// The shape of one parameter: its range/default for a slider, or its set of named options.
@@ -585,6 +664,21 @@ pub enum ParamKind {
         /// needs updating.
         #[serde(default)]
         transposed: bool,
+        /// The rows a new table starts with; empty means one row of column defaults.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        default_rows: Vec<Vec<f64>>,
+        /// Rows that share the first column (a time) are written as one line, the time once:
+        /// how CDP takes "any number of pairs per line". CDP wants the same number on every
+        /// line, so a shorter group is filled from the group before it.
+        #[serde(default)]
+        group_rows: bool,
+        /// With `group_rows`, a filled-in row gets 0 in its last column (a level).
+        #[serde(default)]
+        fill_with_zero_level: bool,
+        /// The rows go into the file of the parameter before this one, after a `#` line
+        /// (`filter varibank2` takes its notes and partials in one file).
+        #[serde(default)]
+        join_previous_file: bool,
     },
     /// `focus freeze`'s bespoke marker-prefixed time list (CDP-Ext-Plan.md Tier 1b) — always
     /// required, same rationale as `Table`. `markers` is the catalog-declared set of valid
@@ -653,7 +747,15 @@ pub enum ParamKind {
     /// files. It is the user's own machine and their own typed input, so this is not a sandbox
     /// escape — but the param's description says plainly that the text is evaluated, so it is a
     /// choice rather than a surprise.
-    Text { default: String },
+    Text {
+        default: String,
+        /// Ready-made values offered next to the field.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        presets: Vec<String>,
+        /// A letter pattern CDP reads (`abcd-dcba`), checked before the run.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pattern: Option<LetterPattern>,
+    },
     /// A directory on disk, picked with the file browser rather than typed.
     ///
     /// Distinct from [`FilePath`] because the browser has to stop *at* a directory instead of
@@ -748,7 +850,7 @@ impl ParamKind {
             // The script's own default list, which is a working configuration — unlike
             // `required_list`, which starts empty on purpose and blocks Apply until filled.
             ParamKind::NumberList { default, .. } => ParamValue::List(default.clone()),
-            ParamKind::Text { default } => ParamValue::Text(default.clone()),
+            ParamKind::Text { default, .. } => ParamValue::Text(default.clone()),
             // No sensible default directory exists to invent, and `cdp_validate_fields` blocks
             // Apply until one is picked — same "never set" start as `FilePath`.
             ParamKind::FolderPath => ParamValue::Text(String::new()),
@@ -756,6 +858,7 @@ impl ParamKind {
             ParamKind::FolderList { .. } => ParamValue::Text(String::new()),
             // One row, each column at its own default — mirrors how the UI seeds a
             // never-yet-configured table field (`App::open_cdp_table_editor`).
+            ParamKind::Table { default_rows, .. } if !default_rows.is_empty() => ParamValue::Table(default_rows.clone()),
             ParamKind::Table { columns, .. } => {
                 ParamValue::Table(vec![columns.iter().map(|c| c.default).collect()])
             }
@@ -1832,6 +1935,8 @@ pub struct ProcessDef {
     /// text to preserve. See [`ParamNote`].
     #[serde(default)]
     pub param_notes: Vec<ParamNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cdp_layout: Option<CdpLayout>,
 }
 
 /// One line of explanatory text that belongs *between* a process's parameters rather than to
@@ -1896,7 +2001,7 @@ impl ParamDef {
             ParamKind::Toggle { default } => ParamValue::Toggle(*default),
             ParamKind::Choice { default, .. } => ParamValue::Choice(*default),
             ParamKind::NumberList { default, .. } => ParamValue::List(default.clone()),
-            ParamKind::Text { default } | ParamKind::ScalaScale { default } => ParamValue::Text(default.clone()),
+            ParamKind::Text { default, .. } | ParamKind::ScalaScale { default } => ParamValue::Text(default.clone()),
             ParamKind::FolderList { .. } => ParamValue::Text(String::new()),
             ParamKind::MarkerTimeList { .. } => ParamValue::MarkerTimeList(Vec::new()),
             ParamKind::Table { .. } => ParamValue::Table(Vec::new()),
@@ -2146,6 +2251,12 @@ impl ProcessDef {
         channels > 1 && self.channel_split_value_index(values, 0).is_some()
     }
 
+    /// Whether parameter `i` stays out of the command at this value (`CdpLayout::omit_at_zero`).
+    pub fn omits(&self, i: usize, value: &ParamValue) -> bool {
+        matches!(value, ParamValue::Number(n) if *n == 0.0)
+            && self.cdp_layout.as_ref().is_some_and(|l| l.omit_at_zero.contains(&self.params[i].name))
+    }
+
     /// Which of a `channels`-wide selection's channels go into this process's input file, or
     /// `None` for a process that declares no [`InputChannels`] and so keeps the old
     /// `stereo_native`-driven behaviour.
@@ -2170,7 +2281,8 @@ impl ProcessDef {
             // runner feeds channel 0 to both legs; the refusal above three is the point.
             InputChannels::MonoOrStereo if channels == 2 => Ok(vec![0, 1]),
             InputChannels::MonoOrStereo if channels == 1 => Ok(vec![0]),
-            InputChannels::MonoOrStereo => Err(format!(
+            InputChannels::MonoFromStereo if channels <= 2 => Ok(vec![0]),
+            InputChannels::MonoOrStereo | InputChannels::MonoFromStereo => Err(format!(
                 "this process is mono or stereo only; the selection has {channels} channels"
             )),
         })
@@ -2218,6 +2330,42 @@ impl ProcessDef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letter_patterns_are_checked_before_cdp_sees_them() {
+        for good in ["abcd-dcba", "abcd-aacc", "ab-abab", "a-a"] {
+            assert_eq!(LetterPattern::Shuffle.check(good), Ok(()), "{good}");
+        }
+        for bad in ["", "abcd", "abcd-", "-abcd", "abcd-xyz", "ABCD-DCBA", "ab cd-dc"] {
+            let message = LetterPattern::Shuffle.check(bad).unwrap_err();
+            assert_eq!(message, "Write the pattern as letters, a dash, letters, for example abcd-dcba.");
+        }
+        for good in ["adb:c", "ca:b", "aabb:c"] {
+            assert_eq!(LetterPattern::Reorder.check(good), Ok(()), "{good}");
+        }
+        for bad in ["", "adb", "adb:", ":c", "adb:cd", "adb-c"] {
+            let message = LetterPattern::Reorder.check(bad).unwrap_err();
+            assert_eq!(message, "Write the pattern as letters, a colon, one letter, for example adb:c.");
+        }
+    }
+
+    /// Every preset of a pattern field is a pattern its own check accepts.
+    #[test]
+    fn pattern_presets_are_valid() {
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let mut seen = 0;
+        for def in &catalog.processes {
+            for p in &def.params {
+                if let ParamKind::Text { default, presets, pattern: Some(pattern) } = &p.kind {
+                    seen += 1;
+                    for text in presets.iter().chain([default]) {
+                        assert_eq!(pattern.check(text), Ok(()), "{}: {text}", def.key);
+                    }
+                }
+            }
+        }
+        assert!(seen >= 3, "only {seen} pattern fields");
+    }
 
     /// A seed whose 0 means "new each run" asks for a new variation only at 0 (2026-12-15).
     #[test]
@@ -2350,6 +2498,7 @@ mod tests {
             script_presets: Vec::new(),
             params: vec![sample_number()],
             param_notes: Vec::new(),
+            cdp_layout: None,
         };
 
         let text = toml::to_string(&def).expect("serialize");
@@ -2495,6 +2644,7 @@ mod tests {
             script_presets: Vec::new(),
             params: vec![toggle, choice],
             param_notes: Vec::new(),
+            cdp_layout: None,
         };
 
         let text = toml::to_string(&def).expect("serialize");
@@ -2544,6 +2694,7 @@ mod tests {
                 columns: vec![
                     TableColumn {
                         must_be_distinct: false,
+                        options: Vec::new(),
                         name: "Time".into(),
                         min: 0.0,
                         max: 60.0,
@@ -2554,6 +2705,7 @@ mod tests {
                     },
                     TableColumn {
                         must_be_distinct: false,
+                        options: Vec::new(),
                         name: "Amp".into(),
                         min: 0.0,
                         max: 1.0,
@@ -2564,6 +2716,7 @@ mod tests {
                     },
                     TableColumn {
                         must_be_distinct: false,
+                        options: Vec::new(),
                         name: "Pan".into(),
                         min: -1.0,
                         max: 1.0,
@@ -2575,6 +2728,10 @@ mod tests {
                 ],
                 time_column: Some(0),
                 transposed: false,
+                default_rows: Vec::new(),
+                group_rows: false,
+                fill_with_zero_level: false,
+                join_previous_file: false,
             },
         };
         let def = ProcessDef {
@@ -2644,6 +2801,7 @@ mod tests {
             script_presets: Vec::new(),
             params: vec![table],
             param_notes: Vec::new(),
+            cdp_layout: None,
         };
 
         let text = toml::to_string(&def).expect("serialize");
@@ -2764,6 +2922,7 @@ mod tests {
             script_presets: Vec::new(),
             params: vec![param],
             param_notes: Vec::new(),
+            cdp_layout: None,
         };
 
         let text = toml::to_string(&def).expect("serialize");
@@ -2777,6 +2936,7 @@ mod tests {
     #[test]
     fn hilite_band_param_round_trips_through_toml() {
         let bounds = |name: &str, min, max, default| TableColumn {
+            options: Vec::new(),
             must_be_distinct: false,
             name: name.into(),
             min,
@@ -2892,6 +3052,7 @@ mod tests {
             script_presets: Vec::new(),
             params: vec![param],
             param_notes: Vec::new(),
+            cdp_layout: None,
         };
 
         let text = toml::to_string(&def).expect("serialize");
@@ -3007,6 +3168,7 @@ mod tests {
             min_inputs: None,
             params,
             param_notes: Vec::new(),
+            cdp_layout: None,
         }
     }
 

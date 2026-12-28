@@ -118,6 +118,9 @@ fn seeded(p: &ParamDef, duration: f64) -> ParamValue {
                 ParamValue::List(vec![if *integer { default.round() } else { *default }])
             }
         }
+        (ParamKind::Table { default_rows, .. }, ParamValue::Table(rows)) if rows.is_empty() && !default_rows.is_empty() => {
+            ParamValue::Table(default_rows.clone())
+        }
         (ParamKind::Table { columns, .. }, ParamValue::Table(rows)) if rows.is_empty() => {
             ParamValue::Table(vec![columns.iter().map(|c| if c.integer { c.default.round() } else { c.default }).collect()])
         }
@@ -263,6 +266,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!((own, pitch), (12, 27));
+        assert_eq!((own, pitch), (16, 27));
     }
 }

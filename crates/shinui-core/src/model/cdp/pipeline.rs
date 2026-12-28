@@ -186,6 +186,9 @@ pub struct GlobOutputSpec {
     /// Prefix shared by every produced file, e.g. `"cutout"` for `cutout0.wav`,
     /// `cutout1.wav`, ….
     pub prefix: String,
+    /// The first file's number, and how many digits numbers have (`o001.wav`).
+    pub first: usize,
+    pub digits: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -263,6 +266,8 @@ pub struct PlannedJob {
     /// explicit spectral node reads `.ana` files). `resolve_deferred_window_param` uses it to
     /// turn a percentage of the analysis window count into a number.
     pub source_len_samples: Option<usize>,
+    /// More than two channels come back mixed to stereo (`CdpLayout::fold_to_stereo`).
+    pub fold_to_stereo: bool,
 }
 
 /// How far a `CLIP_HEADROOM_PROCESSES` entry's input is attenuated before it reaches CDP.
@@ -408,6 +413,8 @@ pub enum PlanError {
     /// param values and the real input count are in hand. `reason` is written to be shown
     /// verbatim (see `CrystalVdat::validate`); `param` names the field it belongs to.
     InvalidParamData { param: String, reason: String },
+    /// A letter pattern CDP can't read; the whole message (`LetterPattern::check`).
+    InvalidPattern { message: String },
     /// A DISTMORE-family process (`ProcessDef.needs_head_tail_marks`) was run against a
     /// selection holding fewer than [`MIN_HEAD_TAIL_PAIRS`] complete Head/Tail pairs. Unlike
     /// every other error here this isn't about the *parameters* at all — the marks live on the
@@ -550,12 +557,14 @@ fn scale_number_value(
         // already declares), so this clamps down and never up — unlike
         // `HzCappedToAnalysisRange`, whose lower bound is data-dependent too.
         NumberScale::HzCappedToNyquist => raw.min(sample_rate as f64 / 2.0),
+        NumberScale::HzCappedToSixteenthRate => raw.min(sample_rate as f64 / 16.0),
         // `duration_secs * sample_rate` recovers the input's sample count exactly —
         // `InputSpec::duration_secs` is `len_samples / sample_rate`, so this is that division
         // undone, not an approximation. Reconstructing it here keeps `len_samples` off this
         // function's signature and out of all seven of its call sites for the sake of one
         // scale. `- 1.0` for the same reason `CappedAtInputDuration` keeps a margin: a start
         // position exactly at end-of-file leaves nothing to process.
+        NumberScale::TimesInputDuration => raw * duration_secs,
         NumberScale::CappedAtInputSamples => {
             raw.min((duration_secs * sample_rate as f64 - 1.0).max(0.0)).round()
         }
@@ -686,6 +695,12 @@ fn plan_param(
         // the catalog's `required_list` params today use `PercentOfAnaWindowCount`, so
         // unlike `Breakpoints` above this doesn't need a deferred-rewrite path — every
         // scale resolves outright via `scale_number_value`.
+        // Written on one line: `superaccu`'s tuning reads only that, the others read either.
+        ParamValue::List(values) if matches!(param.kind, super::def::ParamKind::NumberList { .. }) => {
+            let relative_name = format!("list_{brk_index}.txt");
+            brk_files.push((relative_name.clone(), values.iter().map(|&v| format_number(v)).collect::<Vec<_>>().join(" ") + "\n"));
+            ParamPlan { arg: format_arg(&param.flag, &relative_name), deferred: None }
+        }
         ParamValue::List(values) => {
             let super::def::ParamKind::Number { scale, .. } = &param.kind else {
                 unreachable!("List value paired with non-Number ParamKind")
@@ -706,18 +721,30 @@ fn plan_param(
         // just with more than one value per line. None of the catalog's table params use
         // `PercentOfAnaWindowCount`, so — like `List` — every column resolves outright.
         ParamValue::Table(rows) => {
-            let super::def::ParamKind::Table { columns, transposed, .. } = &param.kind else {
+            let super::def::ParamKind::Table {
+                columns, transposed, group_rows, fill_with_zero_level, join_previous_file, ..
+            } = &param.kind
+            else {
                 unreachable!("Table value paired with non-Table ParamKind")
             };
             let relative_name = format!("table_{brk_index}.txt");
             let cell = |col_index: usize, v: f64| {
+                if let Some(text) = columns.get(col_index).and_then(|c| c.options.get(v.max(0.0).round() as usize)) {
+                    return text.clone();
+                }
                 let scale = columns.get(col_index).map(|c| c.scale).unwrap_or(NumberScale::Plain);
                 format_number(scale_number_value(scale, v, duration_secs, pvoc, sample_rate))
             };
             // Transposed (`tesselate`): one line per column, holding every row's value for
             // that column. Scaling is still looked up per *column*, exactly as in the normal
             // layout — only where the newlines fall changes. See `ParamKind::Table.transposed`.
-            let contents = if *transposed {
+            let contents = if *group_rows {
+                grouped_rows(rows, *fill_with_zero_level)
+                    .iter()
+                    .map(|line| line.iter().map(|&(c, v)| cell(c, v)).collect::<Vec<_>>().join(" "))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else if *transposed {
                 (0..columns.len())
                     .map(|c| {
                         rows.iter()
@@ -740,6 +767,13 @@ fn plan_param(
                     .collect::<Vec<_>>()
                     .join("\n")
             };
+            if *join_previous_file {
+                if let Some((_, file)) = brk_files.last_mut() {
+                    file.push_str("\n#\n");
+                    file.push_str(&contents);
+                }
+                return ParamPlan { arg: None, deferred: None };
+            }
             brk_files.push((relative_name.clone(), contents));
             ParamPlan { arg: format_arg(&param.flag, &relative_name), deferred: None }
         }
@@ -879,6 +913,114 @@ fn write_crystal_vdat(vdat: &super::def::CrystalVdat) -> String {
     out
 }
 
+/// `(column, value)` lines of a table whose rows share a first column (`group_rows`): the time
+/// once, then the other columns of each row. Times ascend, and every line gets as many rows as
+/// the longest, filled from the line before (or the line's own last row).
+fn grouped_rows(rows: &[Vec<f64>], zero_level: bool) -> Vec<Vec<(usize, f64)>> {
+    let mut groups: Vec<(f64, Vec<Vec<f64>>)> = Vec::new();
+    for row in rows.iter().filter(|r| !r.is_empty()) {
+        match groups.iter_mut().find(|(t, _)| *t == row[0]) {
+            Some((_, g)) => g.push(row[1..].to_vec()),
+            None => groups.push((row[0], vec![row[1..].to_vec()])),
+        }
+    }
+    groups.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let most = groups.iter().map(|(_, g)| g.len()).max().unwrap_or(0);
+    for i in 0..groups.len() {
+        while groups[i].1.len() < most {
+            let at = groups[i].1.len();
+            let before = i.checked_sub(1).and_then(|p| groups[p].1.get(at)).or_else(|| groups[i].1.last());
+            let mut fill = before.cloned().unwrap_or_default();
+            if zero_level {
+                if let Some(level) = fill.last_mut() {
+                    *level = 0.0;
+                }
+            }
+            groups[i].1.push(fill);
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(t, g)| std::iter::once((0, t)).chain(g.into_iter().flat_map(|r| r.into_iter().enumerate().map(|(c, v)| (c + 1, v)))).collect())
+        .collect()
+}
+
+/// The steps of one run of `def` on `infiles`: usually one, more with `CdpLayout::before`.
+/// `tag` keeps the scratch files of channels that run side by side apart. The deferred targets
+/// come with the index (from 0) of their step.
+#[allow(clippy::too_many_arguments)]
+fn process_steps(
+    def: &ProcessDef,
+    values: &[ParamValue],
+    infiles: &[&str],
+    outfile: &str,
+    duration_secs: f64,
+    pvoc: &PvocSettings,
+    sample_rate: u32,
+    head_tail_marks: &[usize],
+    brk_files: &mut Vec<(String, String)>,
+    label: &str,
+    tag: &str,
+) -> Result<(Vec<Invocation>, Vec<DeferredWindowTarget>), PlanError> {
+    let layout = def.cdp_layout.as_ref();
+    let templated = layout.filter(|l| !l.args.is_empty());
+    let Some(layout) = templated else {
+        let (args, deferred) = build_process_args(
+            def, values, infiles, outfile, duration_secs, pvoc, sample_rate, head_tail_marks, brk_files, 0,
+        )?;
+        let expected_output = layout.and_then(|l| l.writes.clone()).unwrap_or_else(|| outfile.to_string());
+        return Ok((vec![Invocation { bin: def.bin.clone(), args, label: label.to_string(), expected_output }], deferred));
+    };
+    if values.len() != def.params.len() {
+        return Err(PlanError::ParamCountMismatch { expected: def.params.len(), actual: values.len() });
+    }
+    let mut tokens: Vec<Option<String>> = Vec::with_capacity(values.len());
+    for (i, (param, value)) in def.params.iter().zip(values).enumerate() {
+        if let ParamValue::EnvelopeRef(r) = value {
+            return Err(PlanError::UnresolvedEnvelopeRef { param: param.name.clone(), name: r.name.clone() });
+        }
+        let plan = plan_param(param, value, duration_secs, pvoc, sample_rate, brk_files, i);
+        debug_assert!(plan.deferred.is_none(), "{}: a templated command can't use window counts", def.key);
+        tokens.push(if def.omits(i, value) || def.is_ui_only_param(i) { None } else { plan.arg });
+    }
+    let every: Vec<&String> = layout.before.iter().flat_map(|s| &s.args).chain(&layout.args).collect();
+    let named = |i: usize| every.iter().any(|a| **a == format!("{{{}}}", def.params[i].name));
+    let expand = |templates: &[String]| -> Vec<String> {
+        let mut out = Vec::new();
+        for t in templates {
+            match t.as_str() {
+                "{in}" => out.extend(infiles.first().map(|f| f.to_string())),
+                "{in2}" => out.extend(infiles.get(1).map(|f| f.to_string())),
+                "{out}" => out.push(outfile.to_string()),
+                "{length}" => out.push(format_number(duration_secs)),
+                "{rest}" => out.extend((0..tokens.len()).filter(|&i| !named(i)).filter_map(|i| tokens[i].clone())),
+                t => match def.params.iter().position(|p| t == format!("{{{}}}", p.name)) {
+                    Some(i) => out.extend(tokens[i].clone()),
+                    None => out.push(t.replace("{tmp}", tag)),
+                },
+            }
+        }
+        out
+    };
+    let mut steps: Vec<Invocation> = layout
+        .before
+        .iter()
+        .map(|s| Invocation {
+            bin: s.bin.clone(),
+            args: expand(&s.args),
+            label: format!("{} {}", s.bin, s.args.first().map_or("", String::as_str)),
+            expected_output: s.writes.replace("{tmp}", tag),
+        })
+        .collect();
+    steps.push(Invocation {
+        bin: layout.bin.clone().unwrap_or_else(|| def.bin.clone()),
+        args: expand(&layout.args),
+        label: label.to_string(),
+        expected_output: layout.writes.clone().unwrap_or_else(|| outfile.to_string()),
+    });
+    Ok((steps, Vec::new()))
+}
+
 /// Appends `def`'s positional args (subprog, mode) then param args, resolving scales
 /// against `duration_secs`/`pvoc`. `brk_files` accumulates side effects that apply to the
 /// whole job, not just this one invocation. The returned `Vec` holds one
@@ -936,7 +1078,7 @@ fn build_process_args(
     // than erroring. Only flagged params move; bare positionals keep their usual slot.
     if def.flags_before_infile {
         for (i, (param, value)) in def.params.iter().zip(values).enumerate() {
-            if param.flag.is_none() || def.is_ui_only_param(i) {
+            if param.flag.is_none() || def.is_ui_only_param(i) || def.omits(i, value) {
                 continue;
             }
             let plan = plan_param(param, value, duration_secs, pvoc, sample_rate, brk_files, brk_index_base + i);
@@ -965,7 +1107,7 @@ fn build_process_args(
     // first pass simply emits nothing and the second pass is byte-identical to the old
     // single-pass loop.
     for (i, (param, value)) in def.params.iter().zip(values).enumerate() {
-        if !param.before_outfile || (def.flags_before_infile && param.flag.is_some()) || def.is_ui_only_param(i) {
+        if !param.before_outfile || (def.flags_before_infile && param.flag.is_some()) || def.is_ui_only_param(i) || def.omits(i, value) {
             continue;
         }
         let plan = plan_param(param, value, duration_secs, pvoc, sample_rate, brk_files, brk_index_base + i);
@@ -1023,7 +1165,7 @@ fn build_process_args(
     for (i, (param, value)) in def.params.iter().zip(values).enumerate() {
         // A ui-only param (the ChannelSplit toggle and its per-channel values) is read by
         // the app to decide *how* to run the binary, and has no argv token of its own.
-        if param.before_outfile || (def.flags_before_infile && param.flag.is_some()) || def.is_ui_only_param(i) {
+        if param.before_outfile || (def.flags_before_infile && param.flag.is_some()) || def.is_ui_only_param(i) || def.omits(i, value) {
             continue;
         }
         let plan = plan_param(param, value, duration_secs, pvoc, sample_rate, brk_files, brk_index_base + i);
@@ -1119,6 +1261,16 @@ pub fn independent_lanes(job: &PlannedJob) -> Option<Vec<Vec<usize>>> {
     (lanes.len() > 1).then_some(lanes)
 }
 
+/// Stops a letter pattern CDP can't read before anything runs.
+fn check_patterns(def: &ProcessDef, values: &[ParamValue]) -> Result<(), PlanError> {
+    for (param, value) in def.params.iter().zip(values) {
+        if let (super::def::ParamKind::Text { pattern: Some(pattern), .. }, ParamValue::Text(text)) = (&param.kind, value) {
+            pattern.check(text).map_err(|message| PlanError::InvalidPattern { message })?;
+        }
+    }
+    Ok(())
+}
+
 /// Plans the full sequence of CDP invocations to apply `def` (with `values` in the same
 /// order as `def.params`) to `inputs` — empty for a synthesis process, one entry for the
 /// selection being processed, two for dual-input processes (the selection plus a second
@@ -1178,6 +1330,7 @@ pub fn plan_job(
     // or a process spawned, so the user sees the real reason inline in the params dialog
     // rather than CDP's own message after a full job launch. See
     // `PlanError::InvalidParamData`.
+    check_patterns(def, values)?;
     check_compound_param_data(def, values, inputs.len())?;
 
     // `WavGlob` (an unknown number of numbered output files) is a distinct enough result
@@ -1197,12 +1350,12 @@ pub fn plan_job(
         if matches!(def.input, IoKind::VariadicWav | IoKind::GroupedWav) {
             return plan_variadic_wav(def, values, inputs, pvoc);
         }
-        let Some(first) = inputs.first() else {
+        if inputs.is_empty() {
             return Err(PlanError::UnsupportedInV1 {
                 reason: "a glob-output process without an audio input is not supported yet".into(),
             });
-        };
-        return plan_wav_glob(def, values, first, pvoc);
+        }
+        return plan_wav_glob(def, values, inputs, pvoc);
     }
 
     apply_clip_headroom(def, plan_job_inner(def, values, inputs, pvoc)?)
@@ -1227,6 +1380,10 @@ fn apply_clip_headroom(def: &ProcessDef, mut job: PlannedJob) -> Result<PlannedJ
     }
     job.clip_headroom_restore = Some(1.0 / CLIP_HEADROOM_ATTENUATION);
     Ok(job)
+}
+
+fn folds(def: &ProcessDef) -> bool {
+    def.cdp_layout.as_ref().is_some_and(|l| l.fold_to_stereo)
 }
 
 fn plan_job_inner(
@@ -1356,9 +1513,12 @@ fn check_compound_param_data(
 fn plan_wav_glob(
     def: &ProcessDef,
     values: &[ParamValue],
-    input: &InputSpec,
+    inputs: &[InputSpec],
     pvoc: &PvocSettings,
 ) -> Result<PlannedJob, PlanError> {
+    let input = &inputs[0];
+    let second = inputs.get(1).filter(|_| def.input == IoKind::DualWav);
+    let layout = def.cdp_layout.clone().unwrap_or_default();
     let mut brk_files = Vec::new();
     let duration = input.duration_secs();
     let prefix = "cutout".to_string();
@@ -1388,7 +1548,7 @@ fn plan_wav_glob(
     let (args, deferred) = build_process_args(
         def,
         values,
-        &[process_input.as_str()],
+        &if second.is_some() { vec![process_input.as_str(), "in_b.wav"] } else { vec![process_input.as_str()] },
         &prefix,
         duration,
         pvoc,
@@ -1420,14 +1580,21 @@ fn plan_wav_glob(
         bin: def.bin.clone(),
         args,
         label: process_label(def),
-        expected_output: format!("{prefix}0.wav"),
+        expected_output: format!("{prefix}{}{:0digits$}.wav", layout.glob_separator, layout.glob_first, digits = layout.glob_digits),
     });
 
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+    // One mono lane, unless the program takes the channels it is given.
+    let lanes = if def.stereo_native { inputs.iter().map(|i| i.channels).max().unwrap_or(1).max(1) } else { 1 };
+    let channels = |i: &InputSpec| (0..lanes).map(|ch| ch.min(i.channels.saturating_sub(1))).collect();
+    let mut input_files = vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: channels(input), gain: None }];
+    if let Some(b) = second {
+        input_files.push(TempWavSpec { relative_name: "in_b.wav".into(), input_index: 1, source_channels: channels(b), gain: None });
+    }
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
         steps,
-        input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
+        input_files,
         output_files: Vec::new(),
-        glob_output: Some(GlobOutputSpec { prefix }),
+        glob_output: Some(GlobOutputSpec { prefix: format!("{prefix}{}", layout.glob_separator), first: layout.glob_first, digits: layout.glob_digits }),
         output_curve: None,
         output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None,
         brk_files,
@@ -1447,20 +1614,16 @@ fn plan_synthesis(
     // only makes sense for a process reading an actual `.ana` file, which a synthesis
     // process (no input at all) never does. Placeholder value is inert for every other
     // scale, and no catalog entry pairs this scale with an `IoKind::None` process.
-    let (args, deferred) =
-        build_process_args(def, values, &[], "out.wav", 0.0, pvoc, 44100, &[], &mut brk_files, 0)?;
+    let (steps, deferred) =
+        process_steps(def, values, &[], "out.wav", 0.0, pvoc, 44100, &[], &mut brk_files, &process_label(def), "")?;
     debug_assert!(deferred.is_empty(), "synthesis processes have no ana-window-count params");
 
+    let written = steps.last().map_or_else(|| "out.wav".to_string(), |s| s.expected_output.clone());
     let dest_channels = if def.output_is_stereo { vec![0, 1] } else { vec![0] };
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
-        steps: vec![Invocation {
-            bin: def.bin.clone(),
-            args,
-            label: process_label(def),
-            expected_output: "out.wav".into(),
-        }],
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
+        steps,
         input_files: Vec::new(),
-        output_files: vec![OutputWavSpec { relative_name: "out.wav".into(), dest_channels }],
+        output_files: vec![OutputWavSpec { relative_name: written, dest_channels }],
         brk_files,
         binary_input_files: Vec::new(),
         glob_output: None,
@@ -1626,7 +1789,7 @@ fn plan_matrix_with_gain_calibration(
             output_files.push(OutputWavSpec { relative_name: outfile, dest_channels: vec![ch] });
         }
 
-        Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+        Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files,
             output_files,
@@ -1750,7 +1913,7 @@ fn plan_matrix_apply_with_gain_calibration(
             output_files.push(OutputWavSpec { relative_name: outfile, dest_channels: vec![ch] });
         }
 
-        Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+        Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
             steps,
             input_files,
             output_files,
@@ -1799,7 +1962,7 @@ fn plan_wav(
     {
         let source_channels: Vec<usize> =
             declared_channels.unwrap_or_else(|| (0..input.channels.max(1)).collect());
-        let (args, deferred) = build_process_args(
+        let (new_steps, deferred) = process_steps(
             def,
             values,
             &["in.wav"],
@@ -1809,7 +1972,8 @@ fn plan_wav(
             input.sample_rate,
             &input.head_tail_marks,
             &mut brk_files,
-            0,
+            &process_label(def),
+            "",
         )?;
         debug_assert!(deferred.is_empty(), "wav processes never carry ana-window-count params");
         // A `stereo_native` process's real output channel count is `def.output_is_stereo`,
@@ -1833,13 +1997,8 @@ fn plan_wav(
             None if def.output_is_stereo => vec![0, 1],
             None => source_channels.clone(),
         };
-        return Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
-            steps: vec![Invocation {
-                bin: def.bin.clone(),
-                args,
-                label: process_label(def),
-                expected_output: "out.wav".into(),
-            }],
+        return Ok(PlannedJob { fold_to_stereo: folds(def), output_binary_files: Vec::new(), source_len_samples: None,
+            steps: new_steps,
             input_files: vec![TempWavSpec {
                 relative_name: "in.wav".into(),
                 input_index: 0,
@@ -1884,7 +2043,7 @@ fn plan_wav(
             }
             _ => values.to_vec(),
         };
-        let (args, deferred) = build_process_args(
+        let (new_steps, deferred) = process_steps(
             def,
             &lane_values,
             &[infile.as_str()],
@@ -1897,11 +2056,11 @@ fn plan_wav(
             // describe positions on the timeline, not per-channel data.
             &input.head_tail_marks,
             &mut brk_files,
-            0,
+            &format!("{}{}", process_label(def), channel_label(ch, input.channels)),
+            &format!("c{}_", ch + 1),
         )?;
         debug_assert!(deferred.is_empty());
-        let label = format!("{}{}", process_label(def), channel_label(ch, input.channels));
-        steps.push(Invocation { bin: def.bin.clone(), args, label, expected_output: outfile.clone() });
+        steps.extend(new_steps);
         input_files.push(TempWavSpec { relative_name: infile, input_index: 0, source_channels: vec![ch], gain: None });
         output_files.push(OutputWavSpec { relative_name: outfile, dest_channels: vec![ch] });
         if ch == 0 {
@@ -1909,7 +2068,7 @@ fn plan_wav(
         }
     }
 
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 /// Dual-input time-domain process: `bin subprog [mode] inA inB out params...`. Lanes work
@@ -1926,10 +2085,13 @@ fn plan_dual_wav(
 ) -> Result<PlannedJob, PlanError> {
     let mut brk_files = Vec::new();
     let duration = a.duration_secs();
-    let lanes = if def.stereo_native { 1 } else { a.channels.max(b.channels).max(1) };
+    // Two mono files made into a stereo one (`submix interleave`): each input's first channel.
+    let mono = def.output_is_stereo && !def.stereo_native;
+    let source = |i: &InputSpec| if mono { vec![0] } else { (0..i.channels.max(1)).collect() };
+    let lanes = if def.stereo_native || mono { 1 } else { a.channels.max(b.channels).max(1) };
 
     if lanes == 1 {
-        let (args, deferred) = build_process_args(
+        let (new_steps, deferred) = process_steps(
             def,
             values,
             &["in_a.wav", "in_b.wav"],
@@ -1939,29 +2101,25 @@ fn plan_dual_wav(
             a.sample_rate,
             &[],
             &mut brk_files,
-            0,
+            &process_label(def),
+            "",
         )?;
         debug_assert!(deferred.is_empty());
-        return Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
-            steps: vec![Invocation {
-                bin: def.bin.clone(),
-                args,
-                label: process_label(def),
-                expected_output: "out.wav".into(),
-            }],
+        return Ok(PlannedJob { fold_to_stereo: folds(def), output_binary_files: Vec::new(), source_len_samples: None,
+            steps: new_steps,
             input_files: vec![
                 TempWavSpec {
                     relative_name: "in_a.wav".into(),
                     input_index: 0,
-                    source_channels: (0..a.channels.max(1)).collect(), gain: None },
+                    source_channels: source(a), gain: None },
                 TempWavSpec {
                     relative_name: "in_b.wav".into(),
                     input_index: 1,
-                    source_channels: (0..b.channels.max(1)).collect(), gain: None },
+                    source_channels: source(b), gain: None },
             ],
             output_files: vec![OutputWavSpec {
                 relative_name: "out.wav".into(),
-                dest_channels: (0..a.channels.max(1)).collect(),
+                dest_channels: if def.output_is_stereo { vec![0, 1] } else { (0..a.channels.max(1)).collect() },
             }],
             brk_files,
             binary_input_files: Vec::new(),
@@ -1980,7 +2138,7 @@ fn plan_dual_wav(
         let infile_a = format!("in_a_c{}.wav", ch + 1);
         let infile_b = format!("in_b_c{}.wav", ch + 1);
         let outfile = format!("out_c{}.wav", ch + 1);
-        let (args, deferred) = build_process_args(
+        let (new_steps, deferred) = process_steps(
             def,
             values,
             &[infile_a.as_str(), infile_b.as_str()],
@@ -1990,11 +2148,11 @@ fn plan_dual_wav(
             a.sample_rate,
             &[],
             &mut brk_files,
-            0,
+            &format!("{}{}", process_label(def), channel_label(ch, lanes)),
+            &format!("c{}_", ch + 1),
         )?;
         debug_assert!(deferred.is_empty());
-        let label = format!("{}{}", process_label(def), channel_label(ch, lanes));
-        steps.push(Invocation { bin: def.bin.clone(), args, label, expected_output: outfile.clone() });
+        steps.extend(new_steps);
         input_files.push(TempWavSpec {
             relative_name: infile_a,
             input_index: 0,
@@ -2006,7 +2164,7 @@ fn plan_dual_wav(
         output_files.push(OutputWavSpec { relative_name: outfile, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 /// Variadic-input time-domain process: `bin subprog [mode] in_1.wav in_2.wav … out.wav
@@ -2068,7 +2226,7 @@ fn plan_variadic_wav(
         .collect();
 
     let is_glob = def.output == IoKind::WavGlob;
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
         steps: vec![Invocation {
             bin: def.bin.clone(),
             args,
@@ -2086,7 +2244,7 @@ fn plan_variadic_wav(
                 dest_channels: if def.output_is_stereo { vec![0, 1] } else { vec![0] },
             }]
         },
-        glob_output: is_glob.then(|| GlobOutputSpec { prefix: "out_".into() }),
+        glob_output: is_glob.then(|| GlobOutputSpec { prefix: "out_".into(), first: 0, digits: 0 }),
         brk_files,
         binary_input_files: Vec::new(),
         output_curve: None,
@@ -2217,7 +2375,7 @@ fn plan_dual_ana(
             }
         };
 
-        let (args, deferred) = build_process_args(
+        let (new_steps, deferred) = process_steps(
             def,
             values,
             &[proc_in_a.as_str(), proc_in_b.as_str()],
@@ -2227,15 +2385,11 @@ fn plan_dual_ana(
             a.sample_rate,
             &[],
             &mut brk_files,
-            0,
+            &format!("{}{label_suffix}", process_label(def)),
+            &format!("c{}_", ch + 1),
         )?;
         debug_assert!(deferred.is_empty(), "no dual-input process uses the ana-window-count scale");
-        steps.push(Invocation {
-            bin: def.bin.clone(),
-            args,
-            label: format!("{}{label_suffix}", process_label(def)),
-            expected_output: ana_out.clone(),
-        });
+        steps.extend(new_steps);
 
         steps.push(Invocation {
             bin: "pvoc".into(),
@@ -2246,7 +2400,7 @@ fn plan_dual_ana(
         output_files.push(OutputWavSpec { relative_name: wav_out, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params: Vec::new(), needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 fn plan_ana(
@@ -2288,7 +2442,7 @@ fn plan_ana(
         });
 
         let process_step_index = steps.len();
-        let (args, deferred) = build_process_args(
+        let (new_steps, deferred) = process_steps(
             def,
             values,
             &[ana_in.as_str()],
@@ -2298,7 +2452,8 @@ fn plan_ana(
             input.sample_rate,
             &[],
             &mut brk_files,
-            0,
+            &format!("{}{label_suffix}", process_label(def)),
+            &format!("c{}_", ch + 1),
         )?;
         // Every lane analyzes its own .ana file, so each accumulates its own entry rather
         // than overwriting a job-wide slot (see DeferredWindowParam's doc comment).
@@ -2307,12 +2462,7 @@ fn plan_ana(
             step_index: process_step_index,
             target,
         }));
-        steps.push(Invocation {
-            bin: def.bin.clone(),
-            args,
-            label: format!("{}{label_suffix}", process_label(def)),
-            expected_output: ana_out.clone(),
-        });
+        steps.extend(new_steps);
 
         steps.push(Invocation {
             bin: "pvoc".into(),
@@ -2323,7 +2473,7 @@ fn plan_ana(
         output_files.push(OutputWavSpec { relative_name: wav_out, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params, needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None, steps, input_files, output_files, glob_output: None, output_curve: None, output_curve_binary_template: None, output_formant_buffer: None, output_sidecar: None, matrix_gain_calibration: None, brk_files, binary_input_files: Vec::new(), deferred_window_params, needs_simple_wav_input: def.requires_simple_wav_input , clip_headroom_restore: None})
 }
 
 /// Plans a run of 2+ consecutive single-input spectral (`IoKind::Ana`-in/`IoKind::Ana`-out)
@@ -2427,7 +2577,7 @@ pub fn plan_ana_chain(
         output_files.push(OutputWavSpec { relative_name: wav_out, dest_channels: vec![ch] });
     }
 
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
         steps: invocations,
         input_files,
         output_files,
@@ -2535,7 +2685,7 @@ pub fn plan_curve_transform_job(
         },
     ];
 
-    Ok(PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+    Ok(PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: Vec::new(),
         output_files: Vec::new(),
@@ -2610,7 +2760,7 @@ pub fn plan_extract_pitch_curve(pvoc: &PvocSettings) -> PlannedJob {
             expected_output: "pitch.txt".into(),
         },
     ];
-    PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+    PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
         output_files: Vec::new(),
@@ -2693,7 +2843,7 @@ pub fn plan_extract_formants(pvoc: &PvocSettings, mode: FormantExtractionMode) -
             expected_output: "out.for".into(),
         },
     ];
-    PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+    PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: vec![TempWavSpec { relative_name: "in.wav".into(), input_index: 0, source_channels: vec![0], gain: None }],
         output_files: Vec::new(),
@@ -2727,7 +2877,7 @@ pub fn plan_oneform_get(formant_buffer_bytes: &[u8], time_secs: f64) -> PlannedJ
         label: "oneform get".into(),
         expected_output: "moment.1f.wav".into(),
     }];
-    PlannedJob { output_binary_files: Vec::new(), source_len_samples: None,
+    PlannedJob { fold_to_stereo: false, output_binary_files: Vec::new(), source_len_samples: None,
         steps,
         input_files: Vec::new(),
         output_files: Vec::new(),
@@ -2861,6 +3011,7 @@ pub fn plan_spectral_node(
     if inputs.len() != expected {
         return Err(PlanError::InputCountMismatch { expected, actual: inputs.len() });
     }
+    check_patterns(def, values)?;
     let a = inputs[0];
     let lanes = inputs.iter().map(|i| i.lanes).max().unwrap_or(1).max(1);
     let duration = a.duration_secs();
@@ -2922,19 +3073,14 @@ pub fn plan_spectral_node(
         let ana_out = format!("out_c{}.ana", ch + 1);
         let refs: Vec<&str> = infiles.iter().map(String::as_str).collect();
         let process_step_index = steps.len();
-        let (args, deferred) =
-            build_process_args(def, values, &refs, &ana_out, duration, pvoc, a.sample_rate, &[], &mut brk_files, 0)?;
+        let (new_steps, deferred) =
+            process_steps(def, values, &refs, &ana_out, duration, pvoc, a.sample_rate, &[], &mut brk_files, &format!("{}{label_suffix}", process_label(def)), &format!("c{}_", ch + 1))?;
         deferred_window_params.extend(deferred.into_iter().map(|target| DeferredWindowParam {
             ana_relative_name: infiles[0].clone(),
             step_index: process_step_index,
             target,
         }));
-        steps.push(Invocation {
-            bin: def.bin.clone(),
-            args,
-            label: format!("{}{label_suffix}", process_label(def)),
-            expected_output: ana_out.clone(),
-        });
+        steps.extend(new_steps);
         outputs.push(ana_out);
     }
     Ok(PlannedJob {
@@ -3058,6 +3204,7 @@ mod tests {
             requires_simple_wav_input: false, sidecar_extension: None, min_inputs: None,
             params: vec![number_param("Speed", -96.0, 96.0, 0.0, NumberScale::Plain)],
             param_notes: Vec::new(),
+            cdp_layout: None,
         }
     }
 
@@ -4026,6 +4173,9 @@ mod tests {
             .processes
             .iter()
             .filter(|p| p.input_channels.is_some() && p.backend() == Backend::Cdp)
+            // Stereo in, stereo out: the count stays (`phase phase 2`). `MonoFromStereo` takes at
+            // most two channels and gives two, so it never narrows either.
+            .filter(|p| p.key != "phase_phase_2" && p.input_channels != Some(InputChannels::MonoFromStereo))
         {
             seen += 1;
             assert!(
@@ -4665,6 +4815,53 @@ mod tests {
         // why merging independently-numbered file sets across stereo lanes isn't supported).
         assert_eq!(job.input_files.len(), 1);
         assert_eq!(job.input_files[0].source_channels, vec![0]);
+    }
+
+    /// In the panel and in the node window's spectral chain alike.
+    #[test]
+    fn a_wrong_letter_pattern_never_reaches_cdp() {
+        let (catalog, _) = crate::model::cdp::CdpCatalog::load(None);
+        let mut seen = 0;
+        for key in ["distort_shuffle", "blur_shuffle", "grain_reorder"] {
+            let def = catalog.find(key).unwrap();
+            let values: Vec<ParamValue> = def.params.iter().map(|p| p.kind.default_value()).collect();
+            let wrong: Vec<ParamValue> = values
+                .iter()
+                .map(|v| if matches!(v, ParamValue::Text(_)) { ParamValue::Text("abcd-xyz".into()) } else { v.clone() })
+                .collect();
+            let input = InputSpec { channels: 1, sample_rate: 44100, len_samples: 88200, ..Default::default() };
+            let run = |v: &[ParamValue]| plan_job(def, v, std::slice::from_ref(&input), &PvocSettings::default());
+            assert!(run(&values).is_ok(), "{key}");
+            assert!(matches!(run(&wrong), Err(PlanError::InvalidPattern { .. })), "{key}");
+            if def.input == IoKind::Ana {
+                let spectral = SpectralInputSpec { lanes: 1, sample_rate: 44100, len_samples: 88200 };
+                assert!(matches!(plan_spectral_node(def, &wrong, &[spectral], &PvocSettings::default()), Err(PlanError::InvalidPattern { .. })));
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 1);
+    }
+
+    /// A parameter CDP takes only when it isn't 0 (`CdpLayout::omit_at_zero`) stays out of the
+    /// command at 0, in the usual order as well as in a templated one.
+    #[test]
+    fn a_parameter_is_left_out_at_zero() {
+        use crate::model::cdp::def::CdpLayout;
+        for args in [vec![], vec!["{in}".to_string(), "{out}".into(), "{rest}".into()]] {
+            let mut def = base_def(IoKind::Wav, IoKind::Wav);
+            let mut gap = number_param("Gap", 0.0, 10.0, 0.0, NumberScale::Plain);
+            gap.flag = Some("-b".into());
+            def.params = vec![gap, number_param("Size", 0.0, 10.0, 0.0, NumberScale::Plain)];
+            def.cdp_layout = Some(CdpLayout { args, omit_at_zero: vec!["Gap".into()], ..Default::default() });
+            let input = InputSpec { channels: 1, sample_rate: 44100, len_samples: 44100, ..Default::default() };
+            let run = |gap: f64| {
+                let values = [ParamValue::Number(gap), ParamValue::Number(0.0)];
+                plan_job(&def, &values, std::slice::from_ref(&input), &PvocSettings::default()).unwrap().steps.pop().unwrap().args
+            };
+            assert!(!run(0.0).iter().any(|a| a.starts_with("-b")));
+            assert_eq!(run(0.0).last().map(String::as_str), Some("0"), "only the named parameter goes");
+            assert!(run(2.0).contains(&"-b2".to_string()));
+        }
     }
 
     /// An `Ana`-input glob-output process gets a `pvoc anal` pre-pass first, reads that

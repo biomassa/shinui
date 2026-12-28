@@ -20,7 +20,8 @@ import { newRow, type TableColumn, type TableSpec } from "./TableEditor";
 import type { LanesSpec } from "./LanesEditor";
 import { type Arc, type ArcsSpec } from "./ArcsEditor";
 import type { PicturePages } from "./PictureViewer";
-import ParamList, { shownNow, type Curve, type ParamListCtx } from "./ParamList";
+import HelpButton from "./HelpPanel";
+import ParamList, { shownNow, visibleParams, type Curve, type ParamListCtx } from "./ParamList";
 import StochasticPanel from "./StochasticPanel";
 import ChoiceField from "./ChoiceField";
 
@@ -40,6 +41,8 @@ type Status = { kind: "idle" } | { kind: "rendering" } | { kind: "ready"; key: s
 
 export default function ProcessPanel(props: {
   processKey: string;
+  /** The key that opens Help, for the button's tooltip. */
+  helpKey: string;
   buffer: BufferInfo | null;
   buffers: BufferInfo[];
   selection: { start: number; end: number } | null;
@@ -1346,6 +1349,11 @@ export default function ProcessPanel(props: {
               </div>
               <div class="panel-title">
                 <h2 title={d().description}>{d().title}</h2>
+                <HelpButton
+                  def={d()}
+                  keyLabel={props.helpKey}
+                  params={() => visibleParams({ def: () => d(), values, inputCount, curveOf, hidden: (p: ParamDef, i: number) => i === presetParam() || isPlayToggle(p) || trajHidden(p) } as unknown as ParamListCtx)}
+                />
                 <button class="icon" aria-label={collapsed() ? "Expand" : "Collapse"} onClick={() => setCollapsed(!collapsed())}>
                   {collapsed() ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
                 </button>

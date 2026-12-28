@@ -55,6 +55,8 @@ fn lines(e: &NodeError) -> Vec<String> {
     match e {
         NodeError::Cancelled => vec!["Cancelled.".into()],
         NodeError::Cdp(err) => cdp_lines(err),
+        // Wording decided 2026-12-28.
+        NodeError::OldCdp(err) => std::iter::once("This process needs a newer CDP. Update shinui to get it.".to_string()).chain(cdp_lines(err)).collect(),
         NodeError::Praat(err) => praat_lines(err),
         NodeError::Plan(err) => vec![plan_message(err)],
         NodeError::Airwindows(err) => vec![err.to_string()],
@@ -163,6 +165,7 @@ fn plan_message(err: &PlanError) -> String {
         }
         PlanError::InvalidParamData { param, reason } => format!("{param}: {reason}"),
         PlanError::InputChannelCount { reason } => reason.clone(),
+        PlanError::InvalidPattern { message } => message.clone(),
     }
 }
 
@@ -191,6 +194,12 @@ pub fn describe_apply(e: &crate::engine::apply::ApplyError, title: &str) -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_an_older_cdp_cannot_run_says_so() {
+        let e = NodeError::OldCdp(CdpError::NonZeroExit { step: "envcut envcut".into(), code: Some(1), output: "ERROR: bad".into() });
+        assert_eq!(describe(&e).0, "This process needs a newer CDP. Update shinui to get it.");
+    }
 
     #[test]
     fn the_reason_is_the_programs_own_message_and_the_details_keep_everything() {

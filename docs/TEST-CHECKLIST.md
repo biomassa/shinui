@@ -653,11 +653,20 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] Help ▸ Keyboard shortcuts opens it expanded.
 - [ ] On/off and expanded survive a restart.
 
+- [ ] Help in the process panel (2026-12-28): the ? button by the title opens a panel left of the process panel with the description and each setting that has an explanation; ?, × and Esc close it; it can be dragged by its title.
+- [ ] F1 opens and closes Help in the process panel, also while a setting's field is being edited; a Praat process shows only its description.
+- [ ] Help in the curve editor (2026-12-28): the ? button and F1 on a transform's settings; Esc closes Help first, not the editor.
+
 ## 17. Install (2026-12-20)
 - [ ] `./install.sh` on a fresh Linux checkout: asks before each install, builds gently, links `~/.local/bin/shinui` and adds the menu entry; shinui starts from the menu.
 - [ ] `./install.sh` again → "already up to date", no build.
 - [ ] CDP missing → the three choices; "build CDP8 from source" fills `~/cdp` and the CDP processes run.
 - [ ] CDP with the fixes (2026-12-28; needs CDP built after that date): Glisten with Pitch Shift 6 and 12 give different sounds; Cascade Echoes with a rising curve on Echoes changes along the sound; Psow Space Grains with separation 1 and -1 differ; Hilite Arpeggiate (On) gives the same sound twice; Waveset Thin (Drop Weakest) is not longer than its input.
+- [ ] New CDP process with a pattern (2026-12-28): Waveset Shuffle has a pattern field with preset buttons; abcd-xyz shows "Write the pattern as letters, a dash, letters, for example abcd-dcba."
+- [ ] New CDP process in the node window (2026-12-28): Waveset Shuffle's preset buttons and pattern field are on the node.
+- [ ] New CDP process with 8 speakers (2026-12-28): Granulate in a Circle gives a stereo result.
+- [ ] New CDP process with a table (2026-12-28): Filter Bank (Your Notes) shows its notes as a table; rows can be added.
+- [ ] With an older CDP folder set, Iterate Through Filters shows "This process needs a newer CDP. Update shinui to get it."
 - [ ] Python: the base set (with python-rtmidi), then the analysis, Qt (Generative Exploration Map) and machine-learning tiers asked separately (`--yes` never answers the 2.5 GB one). A Python without tkinter gets a warning naming the 6 window scripts.
 - [ ] On a Mac: shinui.app in ~/Applications opens; Praat processes run. praat_bin is set to Praat's full path even when Terminal already finds `praat` (Homebrew), unless praat_bin was set before.
 - [ ] On a Mac with praat_bin empty and Praat from Homebrew or in /Applications or ~/Applications → shinui opened from Finder still runs Praat processes.

@@ -212,20 +212,28 @@ step_praat
 step "CDP"
 cdp_ok() { [ -x "$1/blur" ] && [ -x "$1/pvoc" ]; }
 CDP_DIR="$(get_config cdp_dir)"; CDP_DIR="${CDP_DIR:-$CDP_DEFAULT}"
+pick=0
 if cdp_ok "$CDP_DIR"; then
   ok "CDP programs found in $CDP_DIR"
+  # distwarp comes only with the CDP of third_party/cdp8, so its absence means an older one.
+  if [ ! -x "$CDP_DIR/distwarp" ] && confirm "The CDP in $CDP_DIR is older, and 8 processes need a newer one. Build it now? It takes a few minutes and replaces the programs in $CDP_DIR."; then
+    CDP_DEFAULT="$CDP_DIR"
+    pick=1
+  fi
 else
   info "CDP's ~220 programs run about 400 of the processes. shinui looks for them in $CDP_DIR."
   pick=$(choose 3 "build CDP8 from source into $CDP_DEFAULT (needs cmake and a C compiler; a few minutes)" \
                   "use a folder that already has the CDP programs" \
                   "skip (set the folder in shinui later)")
+fi
+if [ "$pick" != 0 ]; then
   case "$pick" in
     1)
       have cmake || install_packages "building CDP" cmake || true
       have cmake || [ "$DRY_RUN" = 1 ] || die "cmake is required to build CDP"
       SRC="$CACHE_HOME/cdp8-src"
       # The commit and the fixes are in third_party/cdp8. The checkout undoes the fixes of an
-      # earlier run; the patch has LF line ends, CDP8 has CRLF.
+      # earlier run; the patches have LF line ends, CDP8 has CRLF.
       CDP_COMMIT="$(cat "$HERE/third_party/cdp8/COMMIT")"
       if [ ! -d "$SRC/.git" ]; then
         run git init --quiet "$SRC"
@@ -233,7 +241,7 @@ else
       fi
       git -C "$SRC" cat-file -e "$CDP_COMMIT^{commit}" 2>/dev/null || run git -C "$SRC" fetch --quiet --depth 1 origin "$CDP_COMMIT"
       run git -C "$SRC" -c advice.detachedHead=false checkout --quiet --force "$CDP_COMMIT"
-      run git -C "$SRC" apply --ignore-whitespace --whitespace=nowarn "$HERE/third_party/cdp8/cdp8-fixes.patch"
+      run git -C "$SRC" apply --ignore-whitespace --whitespace=nowarn "$HERE/third_party/cdp8/cdp8-fixes.patch" "$HERE/third_party/cdp8/distwarp.patch"
       info "CDP8 by the Composers Desktop Project (LGPL): $CDP_REPO"
       info "built without its play/record programs, which shinui does not use (no PortAudio needed)"
       run mkdir -p "$SRC/build"

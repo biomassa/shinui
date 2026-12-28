@@ -558,6 +558,7 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .prm-env { position: relative; }
 .table-grid td.has-suffix { white-space: nowrap; }
 .table-grid td.has-suffix input { width: calc(100% - 18px); }
+.text-presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .cell-suffix { margin-left: 3px; color: var(--subtext0); font-size: 11.5px; }
 
 /* The Save As panel (M1′ A). */
@@ -811,3 +812,21 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .keys-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
 .keys-panel.full { max-height: 40vh; display: flex; flex-direction: column; }
 .keys-body.shortcuts { max-width: none; max-height: none; border: none; border-radius: 0; background: none; overflow: auto; padding: 8px 12px 12px; box-shadow: none; }
+
+/* Help in the main window (decided 2026-12-28): the look of the node window's Help. */
+.help-panel {
+  position: fixed; width: 330px; z-index: 24; display: flex; flex-direction: column; font-size: 13px;
+  background: var(--mantle); border: 1px solid var(--surface1); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.help-head {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--surface0);
+  font-size: 14px; font-weight: 600; cursor: move;
+}
+.help-head span { flex: 1; min-width: 0; }
+.help-x { border: 0; background: none; color: var(--subtext0); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.help-x:hover { color: var(--text); }
+.help-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+.help-desc { margin: 0 0 10px; white-space: pre-wrap; }
+.help-param { padding: 6px 0; border-top: 1px solid var(--surface0); }
+.help-name { font-weight: 600; }
+.help-text { color: var(--subtext0); white-space: pre-wrap; }

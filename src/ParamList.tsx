@@ -686,7 +686,19 @@ export default function ParamList(props: { ctx: ParamListCtx; limit?: number }) 
           <div class="prm-label">
             <span>{labelOf(p)}</span>
           </div>
-          <input class="prm-text" type="text" value={(v()?.Text as string) ?? ""} onChange={(e) => setValue(i, { Text: e.currentTarget.value })} />
+          <input class="prm-text" type="text" aria-label={p.name} value={(v()?.Text as string) ?? ""} onChange={(e) => setValue(i, { Text: e.currentTarget.value })} />
+          {/* Ready-made values under the field; any other can be typed (decided 2026-12-28). */}
+          <Show when={(k.presets as string[] | undefined)?.length}>
+            <div class="text-presets">
+              <For each={k.presets as string[]}>
+                {(x) => (
+                  <button class="btn small" classList={{ on: v()?.Text === x }} onClick={() => setValue(i, { Text: x })}>
+                    {x}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
       );
     }

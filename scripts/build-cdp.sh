@@ -19,8 +19,8 @@ trap 'rm -rf "$TMP"' EXIT
 SRC="$TMP/CDP8"
 git clone --quiet "$REPO" "$SRC"
 git -C "$SRC" checkout --quiet "$COMMIT"
-# The patch has LF line ends, CDP8 has CRLF.
-git -C "$SRC" apply --index --ignore-whitespace --whitespace=nowarn "$CDP8/cdp8-fixes.patch"
+# The patches have LF line ends, CDP8 has CRLF.
+git -C "$SRC" apply --index --ignore-whitespace --whitespace=nowarn "$CDP8/cdp8-fixes.patch" "$CDP8/distwarp.patch"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 git -C "$SRC" archive --format=tar.gz --prefix="CDP8-$COMMIT/" -o "$OUT/cdp8-$COMMIT-source.tar.gz" "$(git -C "$SRC" write-tree)"
@@ -34,5 +34,5 @@ mkdir -p "$OUT/cdp"
 cp -f "$SRC"/NewRelease/* "$OUT/cdp/"
 cp -f "$SRC/LICENSE" "$OUT/CDP-LICENSE.txt"
 printf '%s\n' "$COMMIT" > "$OUT/cdp/COMMIT"
-[ -x "$OUT/cdp/blur" ] && [ -x "$OUT/cdp/pvoc" ] || { echo "CDP build has no blur/pvoc" >&2; exit 1; }
+[ -x "$OUT/cdp/blur" ] && [ -x "$OUT/cdp/pvoc" ] && [ -x "$OUT/cdp/distwarp" ] || { echo "CDP build has no blur/pvoc/distwarp" >&2; exit 1; }
 echo "CDP8 $COMMIT built into $OUT/cdp"

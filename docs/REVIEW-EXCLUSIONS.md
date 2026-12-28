@@ -69,3 +69,8 @@ For Interactive Vocal Tract Lab (2026-12-22): `PySide6-Essentials` 6.12.1 (with 
 | Corpus Concatenative Codec | Draw mode's Demo window: its corpus-brightness shading and histogram, and its Undo/Reset/Stretch/Sine/Triangle/Angular/cycles/Faster/Slower/Preview buttons; Import_textgrid (locked off); the Polyphonic layers source copy; the note "Leave the folder empty to choose it in a dialog."; the stems folder dialog (the folder is a required row); Play_result | the contour is drawn in shinui's curve editor; the grains would be too many markers (decided) |
 | CorpusMosaic | its folder dialog during the run (the corpus folder is a required row); Praat's trust question (granted in shinui's run copy) | panel rows instead of dialogs |
 | Bolero Delay Machine | Save_performance, Save_folder; the plan review dialog; the "Ask" choice of If_returns_exceed_the_window; Praat's trust question | replaced by "Open the repetitions as files"; the review goes to the Report; trust is granted in shinui's run copy |
+
+## Spaghetti CDP processes left out (2026-12-28)
+
+- Glide Between Moments (`morph glide`): shinui has it as Spectral Bridge.
+- Reverse Tails (`distmore segsbkwd 1`): shinui has it.

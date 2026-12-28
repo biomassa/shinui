@@ -8,6 +8,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { X } from "lucide-solid";
 import * as api from "./api";
 import type { DataInfo, ParamValue, ProcessDef } from "./api";
+import HelpButton from "./HelpPanel";
 import ParamList from "./ParamList";
 
 type Pt = [number, number];
@@ -244,7 +245,7 @@ export function CurveGraph(props: {
 const ROW_H = 24;
 
 /** The right-hand panel. */
-export function CurvePanel(props: { ed: CurveEditorState; onSave: () => void; onDone: () => void }) {
+export function CurvePanel(props: { ed: CurveEditorState; helpKey: string; onSave: () => void; onDone: () => void }) {
   const ed = props.ed;
   const row = () => ed.row();
   const [mode, setMode] = createSignal<"table" | "list" | "params">("table");
@@ -436,6 +437,7 @@ export function CurvePanel(props: { ed: CurveEditorState; onSave: () => void; on
             <div class="panel-sec">
               <div class="panel-title">
                 <h2 title={d().description}>{d().title}</h2>
+                <HelpButton def={d()} keyLabel={props.helpKey} params={() => d().params.map((_, i) => i)} />
                 <button class="icon" aria-label="Back" onClick={() => { ed.setPreview(null); setMode("list"); }}>
                   <X size={16} />
                 </button>

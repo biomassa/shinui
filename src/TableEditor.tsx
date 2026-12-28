@@ -4,6 +4,7 @@
 // selection, everything else as stems (first column across, second up). In the wide editor,
 // click adds a row, drag moves it, double-click or Delete removes it; the full grid sits below.
 import { createSignal, For, Index, onCleanup, onMount } from "solid-js";
+import ChoiceField from "./ChoiceField";
 import { Show } from "./Show";
 
 export interface TableColumn {
@@ -17,7 +18,12 @@ export interface TableColumn {
   must_be_distinct?: boolean;
   /** Shown after each value, e.g. "%" for a node's time column (decided 2026-12-08). */
   suffix?: string;
+  /** The cell picks one of these and holds its index (Vowels). */
+  options?: string[];
 }
+
+/** What stands after a column's values. */
+const suffixOf = (c: TableColumn) => c.suffix ?? (c.scale === "percent_of_input_duration" ? "%" : undefined);
 
 export interface TableSpec {
   name: string;
@@ -89,19 +95,31 @@ export function TableGrid(props: {
               <tr classList={{ on: props.selected === i }} onClick={() => props.onSelect?.(i)}>
                 <Index each={row()}>
                   {(x, j) => (
-                    <td classList={{ "has-suffix": !!props.columns[j].suffix }}>
-                      <input
-                        type="number"
-                        value={x()}
-                        step={props.columns[j].integer ? 1 : props.columns[j].step || "any"}
-                        aria-label={`${props.name}, row ${i + 1}, ${props.columns[j].name}`}
-                        onChange={(e) => {
-                          const n = parseFloat(e.currentTarget.value);
-                          if (!isNaN(n)) set(i, j, n);
-                        }}
-                      />
-                      <Show when={props.columns[j].suffix}>
-                        <span class="cell-suffix">{props.columns[j].suffix}</span>
+                    <td classList={{ "has-suffix": !!suffixOf(props.columns[j]) }}>
+                      <Show
+                        when={props.columns[j].options?.length}
+                        fallback={
+                          <input
+                            type="number"
+                            value={x()}
+                            step={props.columns[j].integer ? 1 : props.columns[j].step || "any"}
+                            aria-label={`${props.name}, row ${i + 1}, ${props.columns[j].name}`}
+                            onChange={(e) => {
+                              const n = parseFloat(e.currentTarget.value);
+                              if (!isNaN(n)) set(i, j, n);
+                            }}
+                          />
+                        }
+                      >
+                        <ChoiceField
+                          label={`${props.name}, row ${i + 1}, ${props.columns[j].name}`}
+                          options={props.columns[j].options!.map((o, n) => ({ value: String(n), label: o }))}
+                          value={String(x())}
+                          onChange={(o) => set(i, j, Number(o))}
+                        />
+                      </Show>
+                      <Show when={suffixOf(props.columns[j])}>
+                        <span class="cell-suffix">{suffixOf(props.columns[j])}</span>
                       </Show>
                     </td>
                   )}
