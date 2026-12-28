@@ -1755,6 +1755,15 @@ its name when both don't fit; segmented buttons wrap their text.
   head/tail marks, multichannel tools. Keep a feature-parity checklist against tui-wave's
   README.
 - Packaging (AppImage, .exe, .dmg), including bundling the external engines (see §3).
+- [x] CDP fixes from Spaghetti CDP (user, 2026-12-28): third_party/cdp8 holds the CDP8 commit
+  (COMMIT, 28bc42c) and GnOhm-Labs' patch (LGPL-2.1); scripts/build-cdp.sh and install.sh both
+  read them, so install.sh now builds that commit, not CDP's newest. The release's source
+  tarball has the fixes in. Tested on Linux: 319 of 422 catalog processes, each number setting
+  at default, min and max: 279 give identical output, none got worse. Corrected: Glisten pitch
+  shift, curves on Cascade, negative Psow Space separation, Hilite Arpeggiate levels, Waveset
+  Thin (Drop Weakest). Still open: specfnu 19 (Randomise Partials, Keep Formants) crashes on
+  exit after it writes its sound, and pitch transp 1/3 crash at the maximum setting. The
+  patched build is not yet tested on a Mac.
 
 ---
 

@@ -40,8 +40,10 @@ cat > "$STAGE/SOURCE.md" <<MD
 # Source code of this release
 
 - shinui $VERSION: https://github.com/biomassa/shinui/tree/v$VERSION (MIT, see LICENSE).
-- CDP8 at commit $CDP_COMMIT, built into cdp/: cdp8-$CDP_COMMIT-source.tar.gz on the same
-  release page, and https://github.com/ComposersDesktop/CDP8/tree/$CDP_COMMIT
+- CDP8 at commit $CDP_COMMIT, with fixes by GnOhm-Labs
+  (https://github.com/GnOhm-Labs/spaghetti-cdp), built into cdp/. The source with the fixes in:
+  cdp8-$CDP_COMMIT-source.tar.gz on the same release page. The original source:
+  https://github.com/ComposersDesktop/CDP8/tree/$CDP_COMMIT
   (LGPL-2.1 or later, see licenses/CDP8-LGPL.txt).
 - LAME (mp3lame-sys $LAME_VER), linked into the shinui program: its source is in the
   mp3lame-sys crate on crates.io (LGPL-2.1 or later, see licenses/LAME-LGPL.txt). To link

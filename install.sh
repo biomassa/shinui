@@ -224,12 +224,16 @@ else
       have cmake || install_packages "building CDP" cmake || true
       have cmake || [ "$DRY_RUN" = 1 ] || die "cmake is required to build CDP"
       SRC="$CACHE_HOME/cdp8-src"
-      if [ -d "$SRC/.git" ]; then
-        run git -C "$SRC" pull --quiet --ff-only || warn "could not update $SRC; building what is there"
-      else
-        run mkdir -p "$CACHE_HOME"
-        run git clone --quiet --depth 1 "$CDP_REPO" "$SRC"
+      # The commit and the fixes are in third_party/cdp8. The checkout undoes the fixes of an
+      # earlier run; the patch has LF line ends, CDP8 has CRLF.
+      CDP_COMMIT="$(cat "$HERE/third_party/cdp8/COMMIT")"
+      if [ ! -d "$SRC/.git" ]; then
+        run git init --quiet "$SRC"
+        run git -C "$SRC" remote add origin "$CDP_REPO"
       fi
+      git -C "$SRC" cat-file -e "$CDP_COMMIT^{commit}" 2>/dev/null || run git -C "$SRC" fetch --quiet --depth 1 origin "$CDP_COMMIT"
+      run git -C "$SRC" -c advice.detachedHead=false checkout --quiet --force "$CDP_COMMIT"
+      run git -C "$SRC" apply --ignore-whitespace --whitespace=nowarn "$HERE/third_party/cdp8/cdp8-fixes.patch"
       info "CDP8 by the Composers Desktop Project (LGPL): $CDP_REPO"
       info "built without its play/record programs, which shinui does not use (no PortAudio needed)"
       run mkdir -p "$SRC/build"

@@ -124,6 +124,8 @@ shinui runs the work of these people and projects. Thank you.
 
 - **[CDP](https://www.composersdesktop.com)** (Composers Desktop Project), by Andrew Bentley,
   Archer Endrich, Richard Orton, Trevor Wishart and contributors. LGPL-2.1 or later.
+- **[Spaghetti CDP](https://github.com/GnOhm-Labs/spaghetti-cdp)**, by GnOhm-Labs: fixes to the
+  CDP programs. LGPL-2.1.
 - **[Praat](https://www.praat.org)**, by Paul Boersma and David Weenink, University of
   Amsterdam. GPL-3.0 or later.
 - **[praatAudioTools](https://github.com/ShaiCohen-ops/Praat-plugin_AudioTools)**, by Shai

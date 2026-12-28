@@ -657,6 +657,7 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] `./install.sh` on a fresh Linux checkout: asks before each install, builds gently, links `~/.local/bin/shinui` and adds the menu entry; shinui starts from the menu.
 - [ ] `./install.sh` again → "already up to date", no build.
 - [ ] CDP missing → the three choices; "build CDP8 from source" fills `~/cdp` and the CDP processes run.
+- [ ] CDP with the fixes (2026-12-28; needs CDP built after that date): Glisten with Pitch Shift 6 and 12 give different sounds; Cascade Echoes with a rising curve on Echoes changes along the sound; Psow Space Grains with separation 1 and -1 differ; Hilite Arpeggiate (On) gives the same sound twice; Waveset Thin (Drop Weakest) is not longer than its input.
 - [ ] Python: the base set (with python-rtmidi), then the analysis, Qt (Generative Exploration Map) and machine-learning tiers asked separately (`--yes` never answers the 2.5 GB one). A Python without tkinter gets a warning naming the 6 window scripts.
 - [ ] On a Mac: shinui.app in ~/Applications opens; Praat processes run. praat_bin is set to Praat's full path even when Terminal already finds `praat` (Homebrew), unless praat_bin was set before.
 - [ ] On a Mac with praat_bin empty and Praat from Homebrew or in /Applications or ~/Applications → shinui opened from Finder still runs Praat processes.
