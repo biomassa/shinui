@@ -830,3 +830,23 @@ button.icon:hover { background: var(--surface1); color: var(--text); }
 .help-param { padding: 6px 0; border-top: 1px solid var(--surface0); }
 .help-name { font-weight: 600; }
 .help-text { color: var(--subtext0); white-space: pre-wrap; }
+
+/* The process lists' view switch and stars (decided 2026-12-28), in both windows. */
+.browser .view-switch { margin: 0 8px 6px 10px; }
+.view-switch { flex: none; }
+.proc-line { display: flex; align-items: center; border-radius: 5px; }
+.proc-line .proc-row { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* The margin keeps it clear of the list's scrollbar, which takes presses near the edge. */
+.proc-star { flex: none; display: inline-flex; padding: 3px; margin-right: 14px; border: 0; background: none; color: var(--subtext0); cursor: pointer; opacity: 0; }
+.proc-star.on { color: var(--yellow); }
+.proc-line:hover .proc-star, .nw-item:hover .proc-star, .proc-star:focus-visible { opacity: 1; }
+
+/* Engine names in their colours (decided 2026-12-28), as BACKEND_COLOR in NodeWindow.tsx. */
+.engine-cdp { color: var(--blue); }
+.engine-praat { color: var(--mauve); }
+.engine-airwindows { color: var(--teal); }
+.engine-native { color: var(--green); }
+.engine-builtin { color: var(--pink); }
+
+/* File ▸ Open Recent: the folder beside a file's name, dim; the full path is the tooltip. */
+.menu-detail { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

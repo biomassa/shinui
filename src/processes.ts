@@ -1,6 +1,8 @@
 // The process catalog on the frontend: loaded once, searched by the browser and the palette.
 import { createSignal } from "solid-js";
+import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
+import { message } from "./dialog";
 import type { ProcessSummary } from "./api";
 
 export const BACKEND_LABEL: Record<string, string> = { cdp: "CDP", praat: "Praat", airwindows: "Airwindows", native: "Native", builtin: "Built-in" };
@@ -13,13 +15,39 @@ const [groups, setGroups] = createSignal<{ backend: string; groups: string[] }[]
 const [recent, setRecent] = createSignal<string[]>([]);
 export { all as processes, groups as processGroups, recent as recentProcesses };
 
+// Headings, favourites and the list's view (decided 2026-12-28), shared by both windows.
+const [headings, setHeadings] = createSignal<string[]>([]);
+const [favourites, setFavourites] = createSignal<string[]>([]);
+export { headings, favourites };
+export const isFavourite = (key: string) => favourites().includes(key);
+export async function setFavourite(key: string, on: boolean) {
+  try {
+    await api.setFavourite(key, on);
+  } catch (e) {
+    await message(String(e), { title: "Can't save favourites", kind: "error" });
+  }
+}
+void listen<string[]>("favourites-changed", (e) => setFavourites(e.payload));
+
+const VIEW_KEY = "shinui.processesByEngine";
+const [byEngine, setByEngineNow] = createSignal(localStorage.getItem(VIEW_KEY) === "1");
+export { byEngine };
+export function setByEngine(on: boolean) {
+  localStorage.setItem(VIEW_KEY, on ? "1" : "0");
+  setByEngineNow(on);
+}
+
+export const byTitle = (a: ProcessSummary, b: ProcessSummary) => a.title.localeCompare(b.title);
+
 export async function loadProcesses() {
-  const [list, g, r] = await Promise.all([api.listProcesses(), api.invokeGroups(), api.recentProcesses()]);
+  const [list, g, r, h, f] = await Promise.all([api.listProcesses(), api.invokeGroups(), api.recentProcesses(), api.processHeadings(), api.favourites()]);
   // Combiners only work in the node window; the editor's browser leaves them out, and the curve
   // transforms too: the curve editor's Transform… offers them (decided 2026-12-10).
   setAll(list.filter((p) => !p.combiner && (p.input as string) !== "curve"));
   setEverything(list);
   setGroups(g);
+  setHeadings(h);
+  setFavourites(f);
   setRecent(r);
 }
 

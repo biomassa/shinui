@@ -39,6 +39,9 @@
   display: flex; justify-content: space-between; width: 100%; padding: 10px 4px 4px; border: 0; background: none;
   font: inherit; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
 }
+.nw-group.static { cursor: default; }
+.nw-list .nw-item { overflow-wrap: anywhere; }
+.nw-item-end { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: 6px; }
 .nw-count { color: var(--subtext0); }
 .nw-item {
   display: flex; justify-content: space-between; gap: 6px; width: 100%; padding: 6px 8px; margin-bottom: 3px;

@@ -1,3 +1,4 @@
+pub mod recent_files;
 pub mod atomic;
 pub mod bwf;
 pub mod channel_export;

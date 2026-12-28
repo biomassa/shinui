@@ -247,6 +247,8 @@ struct ProcessSummary {
     backend: &'static str,
     /// The tool's own group (CDP's Blur, Praat's Spectral, Airwindows' Reverb, …).
     group: Option<String>,
+    /// shinui's own heading for it ("By category", `model::cdp::heading`).
+    heading: &'static str,
     short_description: String,
     input: IoKind,
     output: IoKind,
@@ -351,6 +353,7 @@ fn list_processes(state: tauri::State<'_, AppState>) -> Vec<ProcessSummary> {
             title: d.title.clone(),
             backend: backend_name(d.backend()),
             group: shinui_core::model::cdp::cdp_group(d).map(|g| g.name.to_string()),
+            heading: shinui_core::model::cdp::heading::heading(d),
             short_description: d.short_description.clone(),
             input: d.input,
             output: d.output,
@@ -389,6 +392,26 @@ fn process_groups() -> Vec<BackendGroups> {
         BackendGroups { backend: "praat", groups: names(&[Category::Praat]) },
         BackendGroups { backend: "airwindows", groups: names(&[Category::Airwindows]) },
     ]
+}
+
+/// The headings of "By category", in order.
+#[tauri::command]
+fn process_headings() -> &'static [&'static str] {
+    shinui_core::model::cdp::heading::HEADINGS
+}
+
+/// The starred processes (keys), in the order they were starred.
+#[tauri::command]
+fn favourites() -> Vec<String> {
+    shinui_core::model::cdp::favourites::load()
+}
+
+/// Stars or unstars a process and tells both windows.
+#[tauri::command]
+fn set_favourite(key: String, on: bool, app: tauri::AppHandle) -> Result<(), String> {
+    let list = shinui_core::model::cdp::favourites::set(&key, on).map_err(|e| e.to_string())?;
+    let _ = app.emit("favourites-changed", list);
+    Ok(())
 }
 
 /// The 10 most recently applied processes (keys), most recent first (tui-wave's list).
@@ -707,7 +730,31 @@ fn playback_available(state: &AppState, buffer: BufferId) -> bool {
 /// `max_resident_mb` is refused until disk-streamed files are wired into the GUI.
 #[tauri::command]
 fn open_file(path: String, app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<BufferInfo, String> {
-    open_path(&path, &app, &state)
+    let opened = open_path(&path, &app, &state)?;
+    remember_file(&path, &app);
+    Ok(opened)
+}
+
+/// Puts a file at the top of File ▸ Open Recent. A list that can't be written doesn't stop the
+/// open or the save.
+fn remember_file(path: &str, app: &tauri::AppHandle) {
+    if let Err(e) = shinui_core::model::recent_files::record(path) {
+        eprintln!("recent files: {e}");
+    }
+    let _ = app.emit("recent-files-changed", ());
+}
+
+/// File ▸ Open Recent's files that exist now. Off the UI thread: a network folder can be slow.
+#[tauri::command(async)]
+fn recent_files() -> Vec<String> {
+    shinui_core::model::recent_files::load()
+}
+
+#[tauri::command]
+fn clear_recent_files(app: tauri::AppHandle) -> Result<(), String> {
+    shinui_core::model::recent_files::clear().map_err(|e| e.to_string())?;
+    let _ = app.emit("recent-files-changed", ());
+    Ok(())
 }
 
 /// Opens a file: into memory, or streamed and read-only when its decoded size is over the
@@ -853,8 +900,10 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
         state.players.lock().unwrap().remove(&buffer);
         let reopened = open_path(&target.to_string_lossy(), &app, &state)?;
         state.engine.data().reparent(buffer, reopened.buffer);
+        remember_file(&target.to_string_lossy(), &app);
         return Ok(reopened);
     }
+    let save_as = path.is_some();
     let target = match path {
         Some(p) => PathBuf::from(p),
         None => doc.path.clone().ok_or("this file has no path yet; use Save As")?,
@@ -862,6 +911,9 @@ fn save_buffer(buffer: BufferId, path: Option<String>, bits: Option<u16>, dither
     let depth = BitDepth::from_bits(bits.unwrap_or(doc.bits_per_sample));
     save_wav_with(doc, &target, depth, dither && depth.supports_dither()).map_err(|e| format!("{e}"))?;
     shinui_core::model::headstails::save(&target, &doc.head_tail_marks, doc.sample_rate);
+    if save_as {
+        remember_file(&target.to_string_lossy(), &app);
+    }
     let view = buf.view_mut();
     view.path = Some(target);
     view.dirty = false;
@@ -2350,8 +2402,13 @@ pub fn run() {
             transport,
             list_processes,
             process_groups,
+            process_headings,
+            favourites,
+            set_favourite,
             recent_processes,
             record_recent,
+            recent_files,
+            clear_recent_files,
             process_def,
             process_form,
             user_presets,

@@ -20,7 +20,7 @@ interface Row {
   subCancel?: () => void;
 }
 
-export default function MenuBar(props: { menus: MenuDef[]; commands: Record<string, Command> }) {
+export default function MenuBar(props: { menus: MenuDef[]; commands: Record<string, Command>; onOpen?: () => void }) {
   const [open, setOpen] = createSignal<number | null>(null);
   const [focus, setFocus] = createSignal(0);
   /** The open submenu (a row index of the open menu) and its focused entry. */
@@ -31,7 +31,7 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
   const rows = (items: MenuItem[]): Row[] =>
     items.flatMap((item): Row[] => {
       if ("separator" in item) return [{ label: "", enabled: false, separator: true }];
-      if ("dynamic" in item) return item.dynamic().map((d) => d.separator ? { label: "", enabled: false, separator: true } : ({ label: d.label, run: d.run, enabled: !d.heading && !d.note, checked: d.checked, heading: d.heading || d.note, note: d.note, sub: d.sub, subCancel: d.subCancel }));
+      if ("dynamic" in item) return item.dynamic().map((d) => d.separator ? { label: "", enabled: false, separator: true } : ({ label: d.label, run: d.run, enabled: !d.heading && !d.note && !d.disabled, checked: d.checked, heading: d.heading || d.note, note: d.note, sub: d.sub, subCancel: d.subCancel }));
       const c = props.commands[item.command];
       if (!c) return [];
       return [{ label: c.label, keys: c.keys?.[0], run: c.run, enabled: c.enabled ? c.enabled() : true, checked: c.checked?.() }];
@@ -42,6 +42,7 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
   };
 
   function openMenu(i: number) {
+    props.onOpen?.();
     setSub(null);
     setOpen(i);
     setFocus(current().findIndex((r) => !r.separator && r.enabled));
@@ -74,13 +75,14 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
     setOpen(null);
   };
   function run(r: Row) {
+    if (!r.enabled) return;
     if (r.sub) {
       // By label: generated rows are new objects each time the list is built.
       setSub(current().findIndex((x) => x.sub && x.label === r.label));
       setSubFocus(Math.max(0, r.sub.findIndex((x) => x.checked)));
       return;
     }
-    if (!r.enabled || !r.run) return;
+    if (!r.run) return;
     close();
     r.run();
   }
@@ -192,7 +194,7 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
                         disabled={!r.enabled}
                         onMouseEnter={() => {
                           setFocus(k());
-                          if (r.sub) {
+                          if (r.sub && r.enabled) {
                             if (sub() !== k()) {
                               endPreview();
                               setSub(k());
@@ -222,6 +224,7 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
                                   class="menu-item"
                                   role="menuitem"
                                   classList={{ focus: subFocus() === j() }}
+                                  title={x.title}
                                   onMouseEnter={() => focusSub(r, j())}
                                   onMouseDown={(e) => e.preventDefault()}
                                   onClick={(e) => {
@@ -235,7 +238,7 @@ export default function MenuBar(props: { menus: MenuDef[]; commands: Record<stri
                                     </Show>
                                   </span>
                                   <span class="menu-label">{x.label}</span>
-                                  <span class="menu-keys" />
+                                  <span class="menu-keys" classList={{ "menu-detail": !!x.detail }}>{x.detail}</span>
                                 </button>
                               )}
                             </For>

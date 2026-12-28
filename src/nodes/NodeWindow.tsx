@@ -12,7 +12,9 @@ import { homeDir } from "@tauri-apps/api/path";
 import { Headphones, Maximize2, Play, Search, Square } from "lucide-solid";
 import * as api from "../api";
 import type { BufferInfo, EngineEvent, ParamValue, ProcessDef, ProcessSummary } from "../api";
-import { allProcesses, BACKEND_LABEL, loadProcesses, search } from "../processes";
+import { allProcesses, BACKEND_LABEL, byEngine, byTitle, favourites, headings, loadProcesses, search, setByEngine } from "../processes";
+import EngineMark from "../EngineMark";
+import ProcessStar, { ViewSwitch } from "../ProcessStar";
 import ParamList, { labelOf, nodeParams, visibleParams } from "../ParamList";
 import RowMenu, { type RowMenuItem } from "../RowMenu";
 import CurveEditor from "./CurveEditor";
@@ -2876,19 +2878,44 @@ export default function NodeWindow() {
   const pitchRows = () => [...PITCH, ...allProcesses().filter(isCurveTransform).map((p) => ({ label: p.title, item: { key: p.key } as DragItem }))];
   /** Built-ins that are nodes: the range ones (decided 2026-12-09). */
   const nodeable = (p: ProcessSummary) => p.backend !== "native" && (p.backend !== "builtin" || NODE_BUILTINS.has(p.key));
-  const byBackend = (b: string) => allProcesses().filter((p) => p.backend === b && nodeable(p) && !isCurveTransform(p)).sort((a, c) => a.title.localeCompare(c.title));
+  const byBackend = (b: string) => allProcesses().filter((p) => p.backend === b && nodeable(p) && !isCurveTransform(p)).sort(byTitle);
+  // By category (decided 2026-12-28): Utility is the group of utility nodes, with its processes after them.
+  const underHeading = createMemo(() => {
+    const m = new Map<string, ProcessSummary[]>(headings().map((h) => [h, []]));
+    for (const p of allProcesses()) if (nodeable(p) && !isCurveTransform(p)) m.get(p.heading)?.push(p);
+    for (const list of m.values()) list.sort(byTitle);
+    return m;
+  });
+  const utilityProcesses = () => (byEngine() ? [] : (underHeading().get("Utility") ?? []));
+  const starred = () => allProcesses().filter((p) => favourites().includes(p.key) && nodeable(p) && !isCurveTransform(p)).sort(byTitle);
+  const ProcRow = (p: ProcessSummary, engine: boolean) => (
+    <div class="nw-item" classList={{ spectral: isSpectral(p) }} draggable={true} title={p.shortDescription} onDragStart={(e) => dragStart(e, { key: p.key })}>
+      {p.title}
+      <span class="nw-item-end">
+        <Show when={isSpectral(p)}>
+          <span class="nw-badge spectral">spectral</span>
+        </Show>
+        <Show when={engine}>
+          <span class="nw-badge"><EngineMark backend={p.backend} /></span>
+        </Show>
+        <ProcessStar key={p.key} />
+      </span>
+    </div>
+  );
   const results = createMemo(() => {
     const q = query().trim();
     if (!q) return [];
     const words = q.toLowerCase().split(/\s+/);
     const util = [...utilityRows(), ...PITCH]
       .filter((u) => words.every((w) => u.label.toLowerCase().includes(w)))
-      .map((u) => ({ label: u.label, item: u.item, badge: "Utility", spectral: false }));
+      .map((u) => ({ label: u.label, item: u.item, badge: "Utility", backend: null as string | null, spectral: false, key: null as string | null }));
     const procs = search(q, 100, allProcesses().filter(nodeable)).map((p: ProcessSummary) => ({
       label: p.title,
       item: { key: p.key } as DragItem,
-      badge: `${BACKEND_LABEL[p.backend] ?? ""}${isSpectral(p) ? " · spectral" : ""}`,
+      backend: p.backend as string | null,
+      badge: isSpectral(p) ? " · spectral" : "",
       spectral: isSpectral(p),
+      key: p.key,
     }));
     return [...util, ...procs];
   });
@@ -2915,10 +2942,10 @@ export default function NodeWindow() {
     const words = q.split(/\s+/);
     const util = [...utilityRows(), ...PITCH]
       .filter((u) => words.every((w) => u.label.toLowerCase().includes(w)))
-      .map((u) => ({ label: u.label, item: u.item, badge: "Utility" }));
+      .map((u) => ({ label: u.label, item: u.item, badge: "Utility", backend: null as string | null }));
     return [
       ...util,
-      ...search(q, 30, allProcesses().filter(nodeable)).map((p) => ({ label: p.title, item: { key: p.key } as DragItem, badge: BACKEND_LABEL[p.backend] ?? "" })),
+      ...search(q, 30, allProcesses().filter(nodeable)).map((p) => ({ label: p.title, item: { key: p.key } as DragItem, badge: "", backend: p.backend as string | null })),
     ].slice(0, 30);
   });
   function openFinder(e: MouseEvent) {
@@ -3288,7 +3315,12 @@ export default function NodeWindow() {
     const backend = BACKEND_LABEL[summary(key)?.backend ?? ""] ?? "";
     const plain = (x: string) => x.toLowerCase().replace(/[^a-z]/g, "");
     const parts = [d?.category, d?.subcategory].filter((x): x is string => !!x && plain(x) !== plain(backend));
-    return parts.length ? `${backend} · ${parts.join(" › ")}` : backend;
+    return (
+      <>
+        <EngineMark backend={summary(key)?.backend} />
+        {parts.length ? ` · ${parts.join(" › ")}` : ""}
+      </>
+    );
   };
   const isBuiltin = (n: PNode) => n.kind.type === "process" && n.kind.key.startsWith("builtin_");
   const procDef = (n: PNode) => (n.kind.type === "process" ? defs[defKey(n.kind.key, n.kind.inlets)] : undefined);
@@ -3771,6 +3803,7 @@ export default function NodeWindow() {
             <Search size={14} />
             <input aria-label="Search processes" placeholder={`Search ${allProcesses().filter((p) => p.backend !== "builtin" || NODE_BUILTINS.has(p.key)).length} processes`} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} />
           </label>
+          <ViewSwitch byEngine={byEngine()} onChange={setByEngine} />
           <div class="nw-list">
             <Show
               when={!query().trim()}
@@ -3779,13 +3812,36 @@ export default function NodeWindow() {
                   {(r) => (
                     <div class="nw-item" classList={{ spectral: r.spectral }} draggable={true} onDragStart={(e) => dragStart(e, r.item)}>
                       {r.label}
-                      <span class="nw-badge">{r.badge}</span>
+                      <span class="nw-item-end">
+                        <span class="nw-badge">
+                          <Show when={r.backend}>{(b) => <EngineMark backend={b()} />}</Show>
+                          {r.badge}
+                        </span>
+                        <Show when={r.key}>{(k) => <ProcessStar key={k()} />}</Show>
+                      </span>
                     </div>
                   )}
                 </For>
               }
             >
-              <For each={["cdp", "praat", "airwindows", "builtin"]}>
+              <Show when={starred().length > 0}>
+                <div class="nw-group static" style={{ color: C.subtext0 }}>Favourites</div>
+                <For each={starred()}>{(p) => ProcRow(p, true)}</For>
+              </Show>
+              <For each={byEngine() ? [] : headings().filter((h) => h !== "Utility" && (underHeading().get(h)?.length ?? 0) > 0)}>
+                {(h) => (
+                  <>
+                    <button class="nw-group" style={{ color: C.subtext0 }} onClick={() => toggleGroup(`h/${h}`)}>
+                      <span>{h}</span>
+                      <span class="nw-count">{underHeading().get(h)?.length ?? 0}</span>
+                    </button>
+                    <Show when={openGroups().has(`h/${h}`)}>
+                      <For each={underHeading().get(h) ?? []}>{(p) => ProcRow(p, true)}</For>
+                    </Show>
+                  </>
+                )}
+              </For>
+              <For each={byEngine() ? ["cdp", "praat", "airwindows", "builtin"] : []}>
                 {(b) => (
                   <>
                     <button class="nw-group" style={{ color: BACKEND_COLOR[b] }} onClick={() => toggleGroup(b)}>
@@ -3793,16 +3849,7 @@ export default function NodeWindow() {
                       <span class="nw-count">{byBackend(b).length}</span>
                     </button>
                     <Show when={openGroups().has(b)}>
-                      <For each={byBackend(b)}>
-                        {(p) => (
-                          <div class="nw-item" classList={{ spectral: isSpectral(p) }} draggable={true} title={p.shortDescription} onDragStart={(e) => dragStart(e, { key: p.key })}>
-                            {p.title}
-                            <Show when={isSpectral(p)}>
-                              <span class="nw-badge spectral">spectral</span>
-                            </Show>
-                          </div>
-                        )}
-                      </For>
+                      <For each={byBackend(b)}>{(p) => ProcRow(p, false)}</For>
                     </Show>
                   </>
                 )}
@@ -3823,7 +3870,7 @@ export default function NodeWindow() {
               </Show>
               <button class="nw-group" style={{ color: C.subtext0 }} onClick={() => toggleGroup("utility")}>
                 <span>Utility</span>
-                <span class="nw-count">{utilityRows().length}</span>
+                <span class="nw-count">{utilityRows().length + utilityProcesses().length}</span>
               </button>
               <Show when={openGroups().has("utility")}>
                 <For each={utilityRows()}>
@@ -3833,6 +3880,7 @@ export default function NodeWindow() {
                     </div>
                   )}
                 </For>
+                <For each={utilityProcesses()}>{(p) => ProcRow(p, true)}</For>
               </Show>
             </Show>
           </div>
@@ -4568,7 +4616,10 @@ export default function NodeWindow() {
                     {(r) => (
                       <button class="nw-item" onClick={() => pickFinder(r.item)}>
                         {r.label}
-                        <span class="nw-badge">{r.badge}</span>
+                        <span class="nw-badge">
+                          <Show when={r.backend}>{(b) => <EngineMark backend={b()} />}</Show>
+                          {r.badge}
+                        </span>
                       </button>
                     )}
                   </For>

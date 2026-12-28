@@ -65,6 +65,8 @@ export interface ProcessSummary {
   title: string;
   backend: "cdp" | "praat" | "airwindows" | "native" | "builtin";
   group: string | null;
+  /** shinui's own heading ("By category"). */
+  heading: string;
   shortDescription: string;
   input: string;
   output: string;
@@ -113,6 +115,9 @@ export const saveResultSideFile = (key: string, path: string) => invoke<void>("s
 export const stopResult = () => invoke<void>("stop_result");
 export const resultTransport = () => invoke<{ key: string | null; playing: boolean; position: number }>("result_transport");
 
+/** File ▸ Open Recent: the files that exist now, most recent first. */
+export const recentFiles = () => invoke<string[]>("recent_files");
+export const clearRecentFiles = () => invoke<void>("clear_recent_files");
 export const openFile = (path: string) => invoke<BufferInfo>("open_file", { path });
 export const listBuffers = () => invoke<BufferInfo[]>("list_buffers");
 export const bufferInfo = (buffer: BufferId) => invoke<BufferInfo>("buffer_info", { buffer });
@@ -232,6 +237,9 @@ export const onEngineEvent = (handler: (e: EngineEvent) => void): Promise<Unlist
   listen<EngineEvent>("engine", (ev) => handler(ev.payload));
 
 export const invokeGroups = () => invoke<{ backend: string; groups: string[] }[]>("process_groups");
+export const processHeadings = () => invoke<string[]>("process_headings");
+export const favourites = () => invoke<string[]>("favourites");
+export const setFavourite = (key: string, on: boolean) => invoke<void>("set_favourite", { key, on });
 export const recentProcesses = () => invoke<string[]>("recent_processes");
 export const recordRecent = (key: string) => invoke<void>("record_recent", { key });
 /** The PNG a cached result drew (empty when none). */

@@ -1,6 +1,7 @@
 // Ctrl+K quick search (decided 2026-12-07): type, arrows, Enter opens the process.
 import { createMemo, createSignal, For, onMount } from "solid-js";
-import { BACKEND_LABEL, search } from "./processes";
+import EngineMark from "./EngineMark";
+import { search } from "./processes";
 
 export default function Palette(props: { onPick: (key: string) => void; onClose: () => void }) {
   const [query, setQuery] = createSignal("");
@@ -44,7 +45,7 @@ export default function Palette(props: { onPick: (key: string) => void; onClose:
             <button class="palette-row" classList={{ focus: focus() === i() }} onMouseEnter={() => setFocus(i())} onClick={() => pick(i())}>
               <span>{p.title}</span>
               <span class="proc-badge">
-                {BACKEND_LABEL[p.backend]}
+                <EngineMark backend={p.backend} />
                 {p.group ? ` · ${p.group}` : ""}
               </span>
             </button>

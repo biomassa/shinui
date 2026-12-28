@@ -657,6 +657,13 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] F1 opens and closes Help in the process panel, also while a setting's field is being edited; a Praat process shows only its description.
 - [ ] Help in the curve editor (2026-12-28): the ? button and F1 on a transform's settings; Esc closes Help first, not the editor.
 
+- [ ] PROCESSES by category (2026-12-28): "By category" / "By engine" above the list; 17 folding headings with counts, each row with its engine at the right; the choice is kept after a restart.
+- [ ] Engine names are coloured (2026-12-28), as the nodes are: CDP blue, Praat mauve, Airwindows teal, Built-in pink; in both process lists and searches, Ctrl+K, the process panel's top line and the By engine headings; they follow the theme.
+- [ ] Stars in PROCESSES (2026-12-28): pointing at a row shows a star; a starred process is listed under Favourites at the top, also in the node window; the star takes it out again.
+- [ ] The node window's list by category (2026-12-28): the same switch and headings; Pitch and Formants and Utility keep their own nodes, and Utility lists its processes after them; a process can be dragged from a heading to the canvas.
+
+- [ ] File ▸ Open Recent (2026-12-28): the last 10 files opened or saved with Save As, name and dim folder, full path on hover; kept after a restart; a missing file is hidden until it is back; Clear Recent empties it, and the item is greyed out when empty.
+
 ## 17. Install (2026-12-20)
 - [ ] `./install.sh` on a fresh Linux checkout: asks before each install, builds gently, links `~/.local/bin/shinui` and adds the menu entry; shinui starts from the menu.
 - [ ] `./install.sh` again → "already up to date", no build.

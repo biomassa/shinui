@@ -1780,8 +1780,13 @@ its name when both don't fit; segmented buttons wrap their text.
 - [x] Help in the main window (user, 2026-12-28): src/HelpPanel.tsx, a floating panel left of the
   process panel, opened by a ? button beside the title or F1, also in the curve editor. Lists only
   settings that have an explanation (none in Praat, 136 of 1750 in Airwindows).
-- [ ] Process list by category (user chose mockup A, 2026-12-28: folding headings). Ask first:
-  heading names, a "By category / By engine" switch, Favourites.
+- [x] File ▸ Open Recent (user, 2026-12-28), main window: a submenu with the last 10 files opened or
+  saved with Save As (model/recent_files.rs, ~/.config/shinui/recent_files.toml); missing files are
+  hidden, Clear Recent is last, greyed out when empty.
+- [x] Engine names in the node window's colours, everywhere they appear (user, 2026-12-28; src/EngineMark.tsx).
+- [x] Process list by category (user, 2026-12-28), both windows: 17 folding headings
+  (crates/shinui-core/src/model/cdp/heading.rs), "By category" / "By engine" (category first,
+  remembered), stars kept in ~/.config/shinui/favourites.toml, the engine at the right of a row.
 
 ---
 

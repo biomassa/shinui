@@ -20,6 +20,7 @@ import { newRow, type TableColumn, type TableSpec } from "./TableEditor";
 import type { LanesSpec } from "./LanesEditor";
 import { type Arc, type ArcsSpec } from "./ArcsEditor";
 import type { PicturePages } from "./PictureViewer";
+import EngineMark from "./EngineMark";
 import HelpButton from "./HelpPanel";
 import ParamList, { shownNow, visibleParams, type Curve, type ParamListCtx } from "./ParamList";
 import StochasticPanel from "./StochasticPanel";
@@ -1344,7 +1345,7 @@ export default function ProcessPanel(props: {
           <>
             <div class="panel-sec">
               <div class="panel-crumb">
-                {BACKEND_LABEL[summary()?.backend ?? ""]}
+                <EngineMark backend={summary()?.backend} />
                 {summary()?.group && summary()!.group !== BACKEND_LABEL[summary()!.backend] ? ` · ${summary()!.group}` : ""}
               </div>
               <div class="panel-title">

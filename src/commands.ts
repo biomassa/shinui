@@ -25,6 +25,10 @@ export interface SubItem {
   run: () => void;
   checked?: boolean;
   preview?: () => void;
+  /** Dim text after the label (a file's folder). */
+  detail?: string;
+  /** The tooltip. */
+  title?: string;
 }
 export interface DynamicItem {
   label: string;
@@ -34,6 +38,7 @@ export interface DynamicItem {
   /** Called when the submenu closes without a choice, after an entry's `preview`. */
   subCancel?: () => void;
   heading?: boolean;
+  disabled?: boolean;
   /** A dim line of text (an empty group's note). */
   note?: boolean;
   /** A separator line (`label` unused). */

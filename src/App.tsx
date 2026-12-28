@@ -34,7 +34,7 @@ import { ChannelsPanel, ExportPanel, RegionsPanel } from "./ExportPanels";
 import ChoiceField from "./ChoiceField";
 import { Cards, JobsButton } from "./Jobs";
 import * as jobStore from "./jobStore";
-import type { Command, MenuDef } from "./commands";
+import type { DynamicItem, Command, MenuDef } from "./commands";
 import { matches, showKey } from "./commands";
 import { getVersion } from "@tauri-apps/api/app";
 import { hms, niceStep, rulerLabel } from "./format";
@@ -330,6 +330,28 @@ export default function App() {
       await message(`${name}: ${err}`, { title: "Can't open file", kind: "error" });
     }
   }
+
+  // File ▸ Open Recent (decided 2026-12-28): read again each time a menu opens, so files that
+  // came or went are right.
+  const [recentFiles, setRecentFiles] = createSignal<string[]>([], { equals: (a, b) => a.join("\n") === b.join("\n") });
+  const readRecentFiles = () => void api.recentFiles().then(setRecentFiles, () => {});
+  readRecentFiles();
+  const unlistenRecent = listen("recent-files-changed", readRecentFiles);
+  onCleanup(() => void unlistenRecent.then((f) => f()));
+  const recentMenu = (): DynamicItem[] => [{
+    label: "Open Recent",
+    disabled: recentFiles().length === 0,
+    sub: [
+      ...recentFiles().map((path) => {
+        const cut = path.lastIndexOf("/");
+        return { label: path.slice(cut + 1), detail: path.slice(0, cut) || "/", title: path, run: () => void openPath(path) };
+      }),
+      {
+        label: "Clear Recent",
+        run: () => void api.clearRecentFiles().catch((e) => message(String(e), { title: "Can't clear recent files", kind: "error" })),
+      },
+    ],
+  }];
 
   // ---- buffers ------------------------------------------------------------------------------
 
@@ -2113,7 +2135,7 @@ export default function App() {
   }
 
   const menus: MenuDef[] = [
-    { label: "File", mnemonic: "f", items: [{ command: "open" }, { command: "record" }, { command: "recArm" }, { command: "recStartStop" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { command: "reloadFile" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "settings" }, { separator: true }, { command: "close" }, { command: "quit" }] },
+    { label: "File", mnemonic: "f", items: [{ command: "open" }, { dynamic: recentMenu }, { command: "record" }, { command: "recArm" }, { command: "recStartStop" }, { separator: true }, { command: "save" }, { command: "saveAs" }, { command: "saveAll" }, { command: "reloadFile" }, { separator: true }, { command: "exportFile" }, { command: "exportRegions" }, { command: "exportChannels" }, { separator: true }, { command: "settings" }, { separator: true }, { command: "close" }, { command: "quit" }] },
     {
       label: "Edit",
       mnemonic: "e",
@@ -2298,7 +2320,7 @@ export default function App() {
 
   return (
     <div class="app">
-      <MenuBar menus={menus} commands={commands} />
+      <MenuBar onOpen={readRecentFiles} menus={menus} commands={commands} />
       <Show when={settingsOpen()}>
         <SettingsPanel
           commands={Object.entries(commands).map(([id, c]) => ({ id, label: c.label, defaults: defaultKeys[id] }))}
