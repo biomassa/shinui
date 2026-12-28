@@ -574,6 +574,10 @@ impl ChainStep {
     }
 
     fn migrate_legacy(&mut self) {
+        let key = super::renamed::current(&self.process_key);
+        if key != self.process_key {
+            self.process_key = key.to_string();
+        }
         if !self.legacy_side_chain.is_empty() {
             let steps = std::mem::take(&mut self.legacy_side_chain);
             self.branches.push(Branch { source: BranchSource::Buffer, steps });

@@ -2,6 +2,7 @@
 // files by path (buffer ids only live for one run of the app); an Input fed by a result that was
 // never saved as a file is kept without a source.
 import { invoke } from "@tauri-apps/api/core";
+import renamed from "../../crates/shinui-core/src/model/cdp/renamed.json";
 import type { BufferInfo } from "../api";
 import type { Kind, Patch, PEdge, PNode } from "./model";
 
@@ -56,6 +57,19 @@ export function toFile(patch: Patch, view: { x: number; y: number; zoom: number 
   return { text: JSON.stringify(file, null, 2), unsaved };
 }
 
+/** A process's key now: some changed since patches were saved with them (renamed.json). */
+export const currentKey = (key: string) => (Object.hasOwn(renamed, key) ? (renamed as Record<string, string>)[key] : key);
+
+/** Nodes with their processes' current keys. */
+export const withCurrentKeys = <N extends { kind: { type: string } }>(nodes: N[]): N[] =>
+  nodes.map((n) => {
+    const kind = n.kind as { type: string; key?: string };
+    return kind.type === "process" && kind.key && currentKey(kind.key) !== kind.key ? { ...n, kind: { ...kind, key: currentKey(kind.key) } } : n;
+  });
+
+/** The same in a patch's text, as JSON.stringify writes it. */
+export const textWithCurrentKeys = (text: string) => text.replace(/("key": ?")([^"\\]+)"/g, (_, k: string, key: string) => `${k}${currentKey(key)}"`);
+
 export type ParseResult =
   | { ok: true; nodes: PatchFile["nodes"]; edges: PEdge[]; envelopes: Patch["envelopes"]; view: PatchFile["view"]; paths: string[] }
   | { ok: false; reason: "notPatch" | "newer" };
@@ -71,7 +85,7 @@ export function parseFile(text: string): ParseResult {
   if (!f || f.format !== FORMAT || !Array.isArray(f.nodes) || !Array.isArray(f.edges)) return { ok: false, reason: "notPatch" };
   if (typeof f.version !== "number" || f.version > VERSION) return { ok: false, reason: "newer" };
   const paths = [...new Set(f.nodes.flatMap((n) => (n.kind.type === "input" && !n.kind.follow && (n.kind.source.type === "selection" || n.kind.source.type === "whole") ? [n.kind.source.path] : [])))];
-  return { ok: true, nodes: f.nodes, edges: f.edges, envelopes: f.envelopes ?? { envelopes: [] }, view: f.view, paths };
+  return { ok: true, nodes: withCurrentKeys(f.nodes), edges: f.edges, envelopes: f.envelopes ?? { envelopes: [] }, view: f.view, paths };
 }
 
 /** The patch with each Input pointed at the open buffer holding its file (unassigned if none). */

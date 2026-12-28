@@ -19,6 +19,7 @@ pub mod pipeline;
 pub mod preset;
 pub mod process_last;
 pub mod recent;
+pub mod renamed;
 
 pub use catalog::CdpCatalog;
 pub use chain::{

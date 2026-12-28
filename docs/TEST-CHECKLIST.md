@@ -662,6 +662,7 @@ Each: a render of b.wav gives sound, with no Praat error.
 - [ ] Stars in PROCESSES (2026-12-28): pointing at a row shows a star; a starred process is listed under Favourites at the top, also in the node window; the star takes it out again.
 - [ ] The node window's list by category (2026-12-28): the same switch and headings; Pitch and Formants and Utility keep their own nodes, and Utility lists its processes after them; a process can be dragged from a heading to the canvas.
 
+- [ ] Renamed processes (2026-12-28): a patch or patch preset saved with "Whisper Morph (2)" opens with Whisper Morph and its values, without "This process isn't in the catalog"; so does the patch the node window remembers from before the update.
 - [ ] File ▸ Open Recent (2026-12-28): the last 10 files opened or saved with Save As, name and dim folder, full path on hover; kept after a restart; a missing file is hidden until it is back; Clear Recent empties it, and the item is greyed out when empty.
 
 ## 17. Install (2026-12-20)

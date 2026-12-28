@@ -34,7 +34,7 @@ import { Cards } from "../Jobs";
 import PictureViewer from "../PictureViewer";
 import MenuBar from "../MenuBar";
 import { matches, type Command, type MenuDef } from "../commands";
-import { baseName, folderOf, parseFile, PATCH_EXT, readPatchFile, resolveInputs, toFile, writePatchFile } from "./file";
+import { baseName, folderOf, parseFile, PATCH_EXT, readPatchFile, resolveInputs, textWithCurrentKeys, toFile, withCurrentKeys, writePatchFile } from "./file";
 import {
   cacheUsage,
   clearCache,
@@ -122,6 +122,11 @@ export default function NodeWindow() {
   const params = new URLSearchParams(location.search);
   const startBuffer = params.get("buffer") !== null ? Number(params.get("buffer")) : null;
   const stash = loadStash();
+  if (stash) {
+    // Kept from before an update that renamed a process.
+    stash.patch.nodes = withCurrentKeys(stash.patch.nodes);
+    if (stash.saved) stash.saved = textWithCurrentKeys(stash.saved);
+  }
   const [patch, setPatch] = createStore<Patch>(stash?.patch ?? starter(startBuffer));
   // A stashed zoom near 100 % comes back as exactly 100 %: text is sharpest there.
   const [view, setView] = createSignal(((v) => ({ ...v, zoom: Math.abs(v.zoom - 1) < 0.06 ? 1 : v.zoom }))(stash?.view ?? { x: 0, y: 0, zoom: 1 }));

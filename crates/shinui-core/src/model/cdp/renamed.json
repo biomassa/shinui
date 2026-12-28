@@ -1,0 +1,11 @@
+{
+  "praat_analysis_correlation_based_pitch_class_extraction_2": "praat_analysis_correlation_based_pitch_class_extraction",
+  "praat_filter_color_dynamic_formant_sweeper_2": "praat_filter_color_dynamic_formant_sweeper",
+  "praat_filter_color_whisper_morph_2": "praat_filter_color_whisper_morph",
+  "praat_pitch_adaptive_pitch_shifter_2": "praat_pitch_adaptive_pitch_shifter",
+  "praat_pitch_undertone_field_2": "praat_pitch_undertone_field",
+  "praat_spatial_surround_4_channel_canon_2": "praat_spatial_surround_4_channel_canon",
+  "praat_spatial_surround_8_channel_movements_2": "praat_spatial_surround_8_channel_movements",
+  "praat_spatial_surround_8_channel_spectral_shift_2": "praat_spatial_surround_8_channel_spectral_shift",
+  "praat_spectral_self_similarity_spectral_resynthesis_2": "praat_spectral_self_similarity_spectral_resynthesis"
+}

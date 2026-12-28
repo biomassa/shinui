@@ -31,7 +31,7 @@ pub fn set(key: &str, on: bool) -> io::Result<Vec<String>> {
 /// No file is an empty list; an unreadable one is an error, so `set` never overwrites it.
 fn load_in(path: &Path) -> io::Result<Vec<String>> {
     match std::fs::read_to_string(path) {
-        Ok(text) => toml::from_str::<FavouritesFile>(&text).map(|f| f.key).map_err(io::Error::other),
+        Ok(text) => toml::from_str::<FavouritesFile>(&text).map(|f| super::renamed::current_list(f.key)).map_err(io::Error::other),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(e),
     }

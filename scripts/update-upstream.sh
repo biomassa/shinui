@@ -8,7 +8,8 @@
 # praatAudioTools: moves the submodule to upstream main, sets PINNED_COMMIT in install.sh and
 # scripts/install-release.sh, and regenerates the catalog, the lists of left-out and waiting
 # scripts, and the Vector Chain presets. Airwindows: moves the submodule and regenerates its
-# catalog. Scripts deleted upstream go away here too and are listed.
+# catalog. Scripts deleted upstream go away here too and are listed. A process that only gets another
+# name is added to renamed.json, so patches saved with the old one still open.
 #
 # Then it runs the Rust tests, and runs every new or changed Praat script once through Praat at
 # its default settings, silently. Scripts that open a window are only listed.
@@ -24,7 +25,7 @@ PRESETS=docs/vector-chain-presets
 # Everything this script rewrites.
 OWN="$PRAAT $AIRWIN $CATALOGS/praat_catalog.toml $CATALOGS/airwindows_catalog.toml
   install.sh scripts/install-release.sh $PRESETS docs/vector-chain-stages.txt
-  docs/praat-excluded-scripts.md docs/praat-review-queue.md"
+  docs/praat-excluded-scripts.md docs/praat-review-queue.md $CATALOGS/renamed.json"
 
 do_praat=1 do_airwindows=1
 case "${1:-}" in
@@ -106,6 +107,7 @@ echo
 if [ "$do_praat" = 1 ]; then
   python3 scripts/upstream_changes.py praatAudioTools "$CATALOGS/praat_catalog.toml" \
     --submodule "$PRAAT" "$praat_old" "$praat_new" --run "$WORK/run" --manual "$WORK/manual"
+  python3 scripts/renamed_processes.py "$CATALOGS/praat_catalog.toml" "$CATALOGS/renamed.json"
 fi
 if [ "$do_airwindows" = 1 ]; then
   python3 scripts/upstream_changes.py Airwindows "$CATALOGS/airwindows_catalog.toml"

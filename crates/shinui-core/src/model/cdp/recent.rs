@@ -54,7 +54,7 @@ pub fn record_used(key: &str) {
 fn load_recent_in(path: &Path) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     let Ok(file) = toml::from_str::<CdpRecentFile>(&text) else { return Vec::new() };
-    file.key
+    super::renamed::current_list(file.key)
 }
 
 fn record_used_in(path: &Path, key: &str) {

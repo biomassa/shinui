@@ -1780,6 +1780,11 @@ its name when both don't fit; segmented buttons wrap their text.
 - [x] Help in the main window (user, 2026-12-28): src/HelpPanel.tsx, a floating panel left of the
   process panel, opened by a ? button beside the title or F1, also in the curve editor. Lists only
   settings that have an explanation (none in Praat, 136 of 1750 in Airwindows).
+- [x] Renamed processes (user, 2026-12-28; a saved patch said "This process isn't in the catalog"): the
+  fddec51 → f09e8a8 bump gave 9 processes another key ("… (2)" lost its duplicate). model/cdp/renamed.json
+  maps old keys to new; patches, the remembered patch, chains, presets, favourites and recent processes
+  are read through it. scripts/renamed_processes.py keeps it, run by update-upstream.sh. Not repairable:
+  a patch with the deleted first script, whose key the other one has now.
 - [x] File ▸ Open Recent (user, 2026-12-28), main window: a submenu with the last 10 files opened or
   saved with Save As (model/recent_files.rs, ~/.config/shinui/recent_files.toml); missing files are
   hidden, Clear Recent is last, greyed out when empty.

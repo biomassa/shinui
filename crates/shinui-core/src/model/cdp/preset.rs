@@ -100,11 +100,20 @@ pub fn file_stem(name: &str) -> String {
 /// badly) is dropped individually rather than discarding the whole file, so one bad entry
 /// doesn't take every other saved preset for that process down with it.
 fn load_presets_in(dir: &Path, process_key: &str, expected_param_count: usize) -> Vec<CdpPreset> {
-    let path = preset_file_path(dir, process_key);
-    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
-    let Ok(file) = toml::from_str::<CdpPresetFile>(&text) else { return Vec::new() };
-    let mut presets: Vec<CdpPreset> =
-        file.preset.into_iter().filter(|p| p.values.len() == expected_param_count).collect();
+    let read = |key: &str| -> Vec<CdpPreset> {
+        let Ok(text) = std::fs::read_to_string(preset_file_path(dir, key)) else { return Vec::new() };
+        let Ok(file) = toml::from_str::<CdpPresetFile>(&text) else { return Vec::new() };
+        file.preset.into_iter().filter(|p| p.values.len() == expected_param_count).collect()
+    };
+    let mut presets = read(process_key);
+    // Saved while the process had another key; one saved since under the same name wins.
+    for old in super::renamed::former(process_key) {
+        for p in read(old) {
+            if !presets.iter().any(|q| q.name == p.name) {
+                presets.push(p);
+            }
+        }
+    }
     presets.sort_by(|a, b| a.name.cmp(&b.name));
     presets
 }
@@ -132,6 +141,9 @@ fn save_preset_in(dir: &Path, process_key: &str, preset: CdpPreset) {
 /// Best-effort, same silent-failure philosophy as [`save_preset_in`]. A no-op (not an
 /// error) if the process has no preset file, or no preset by that name.
 fn delete_preset_in(dir: &Path, process_key: &str, name: &str) {
+    for old in super::renamed::former(process_key) {
+        delete_preset_in(dir, old, name);
+    }
     let path = preset_file_path(dir, process_key);
     let Ok(text) = std::fs::read_to_string(&path) else { return };
     let Ok(mut file) = toml::from_str::<CdpPresetFile>(&text) else { return };
@@ -182,6 +194,19 @@ mod tests {
         assert_eq!(preset_file_path(dir, "../outside").parent(), Some(dir));
         assert_eq!(preset_file_path(dir, "blur_avrg"), dir.join("blur_avrg.toml"), "ordinary keys keep their files");
     }
+    #[test]
+    fn presets_saved_under_a_former_key_are_found_and_deleted() {
+        let d = TempDir::new("former");
+        let (old, new) = ("praat_filter_color_whisper_morph_2", "praat_filter_color_whisper_morph");
+        let preset = |name: &str, v: f64| CdpPreset { name: name.into(), values: vec![ParamValue::Number(v)], ..Default::default() };
+        save_preset_in(&d.0, old, preset("a", 1.0));
+        save_preset_in(&d.0, old, preset("b", 1.0));
+        save_preset_in(&d.0, new, preset("a", 2.0));
+        assert_eq!(load_presets_in(&d.0, new, 1), [preset("a", 2.0), preset("b", 1.0)]);
+        delete_preset_in(&d.0, new, "a");
+        assert_eq!(load_presets_in(&d.0, new, 1), [preset("b", 1.0)]);
+    }
+
     #[test]
     fn loading_presets_for_an_unknown_process_returns_empty() {
         let dir = TempDir::new("unknown");
